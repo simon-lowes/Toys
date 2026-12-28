@@ -55,16 +55,16 @@ const std::vector<const char*>& patterns() {
 
 const std::vector<ToyMetadata>& buildCatalog() {
     static const std::vector<ToyMetadata> kCatalog = {
-        // 0. Guillotine (Decapitator)
+        // 0. Guillotine
         {ToyId::Guillotine, "Guillotine", "guillotine", "TyGu",
-         "Reimagines Decapitator",
-         "Five-circuit analog saturation, Punish slam, and transient-aware clipping.",
+         "Five-Circuit Analog Saturator",
+         "Five-circuit analog saturation, +18 dB Chop boost, and transient-aware clipping.",
          "X-MOD: Continuous Model Morph, Transient Guard, 2x/4x polyphase oversampling.",
          ToyCategory::Saturation, 0xD95D39, 0x222325, 0x2E2F33, "Fx|Distortion", false,
          {
-             pChoice("style", "Style", {"A (Tape)", "E (TG)", "N (Iron)", "T (Triode)", "P (Pentode)"}, 0),
+             pChoice("style", "Style", {"I · Tape", "II · Germanium", "III · Iron", "IV · Triode", "V · Pentode"}, 0),
              pFloat("drive", "Drive", 0, 10, 3.5f, ""),
-             pBool("punish", "Punish", false),
+             pBool("punish", "Chop", false),
              pFloat("lowcut", "Low Cut", 20, 500, 20.0f, "Hz", 0.4f),
              pBool("thump", "Thump", false),
              pFloat("tone", "Tone", -1, 1, 0.0f, ""),
@@ -80,7 +80,7 @@ const std::vector<ToyMetadata>& buildCatalog() {
          {
              {"Warm Tape Console", "Subtle", {0, 2.8f, 0, 30, 0, 0.05f, 18500, 0, 0, 1, 1, 0, 0, 1}},
              {"Beefy Drum Bus", "Drums", {2, 5.2f, 0, 45, 1, 0.1f, 14500, 0, 0, 1, 0.65f, 0.25f, -0.55f, 1}},
-             {"Punished Snare", "Drums", {4, 6.5f, 1, 100, 1, 0.2f, 11000, 0, -2, 1, 0.55f, 0, 0.4f, 2}},
+             {"Chopped Snare", "Drums", {4, 6.5f, 1, 100, 1, 0.2f, 11000, 0, -2, 1, 0.55f, 0, 0.4f, 2}},
              {"Triode Vocal Edge", "Vocals", {3, 4.2f, 0, 95, 0, 0.25f, 16000, 0, 0, 1, 0.72f, 0, -0.25f, 1}},
              {"Dirty Synth Fuzz", "Synth", {1, 8.2f, 1, 60, 0, -0.15f, 7500, 1, -1, 1, 1, 0.35f, 0.5f, 2}},
              {"808 Sub Growl", "Bass", {2, 6.0f, 0, 35, 1, -0.25f, 4200, 1, -1.5f, 1, 0.78f, 0.3f, 0.25f, 2}},
@@ -90,10 +90,10 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Crunchy Parallel Vox", "Vocals", {4, 5.8f, 1, 160, 0, 0.3f, 13000, 0, -3, 1, 0.32f, -0.2f, -0.4f, 2}}
          }},
 
-        // 1. GlowTube (Radiator)
+        // 1. GlowTube
         {ToyId::GlowTube, "GlowTube", "glowtube", "TyGt",
-         "Reimagines Radiator",
-         "Dual-stage 1567A vacuum tube mixer with interactive passive tone stacks.",
+         "Dual-Stage Vacuum Tube Preamp",
+         "Dual-stage vintage vacuum tube mixer with interactive passive tone stacks.",
          "X-MOD: B+ rail Power Sag compression and Vari-Bias harmonic asymmetry.",
          ToyCategory::Saturation, 0xDF7A2E, 0x262420, 0x33302B, "Fx|Distortion", false,
          {
@@ -108,22 +108,22 @@ const std::vector<ToyMetadata>& buildCatalog() {
              pFloat("bias", "Vari-Bias", 0, 1, 0.35f, "", 1.0f, true)
          },
          {
-             {"Motown DI Warmth", "Bass", {4.5f, 0, 3.0f, -1.5f, 0, 0, 1, 0.45f, 0.3f}},
+             {"Soul DI Warmth", "Bass", {4.5f, 0, 3.0f, -1.5f, 0, 0, 1, 0.45f, 0.3f}},
              {"Sagged Guitar Pre", "Guitar", {7.2f, -1, 1.5f, 2.5f, 1, 0, 0.9f, 0.78f, 0.65f}},
              {"Broadcast Vocal", "Vocals", {3.8f, 0, -1.0f, 3.5f, 0, 0, 0.7f, 0.2f, 0.25f}},
              {"Hot Tube Overload", "Creative", {9.5f, -3, 2.0f, 1.0f, 1, 1, 0.85f, 0.85f, 0.85f}},
              {"Smooth Drum Glue", "Drums", {5.0f, -0.5f, 2.5f, 1.5f, 0, 0, 0.55f, 0.52f, 0.4f}},
-             {"Silk Rhodes Preamp", "Keys", {3.2f, 0, 1.0f, 2.8f, 0, 0, 0.8f, 0.32f, 0.2f}},
+             {"Silk Tine EP Preamp", "Keys", {3.2f, 0, 1.0f, 2.8f, 0, 0, 0.8f, 0.32f, 0.2f}},
              {"Fat Synth Thickener", "Synth", {6.4f, -1.5f, 3.5f, -0.5f, 0, 0, 0.85f, 0.62f, 0.55f}},
              {"Clean Console Line", "Mix Bus", {1.8f, 0, 0.5f, 0.8f, 0, 0, 0.5f, 0.12f, 0.15f}},
              {"Lo-Fi Dusty Mic", "Lo-Fi", {6.8f, -1, -3.5f, -4.0f, 1, 1, 0.9f, 0.7f, 0.75f}},
              {"Punchy Kick Iron", "Drums", {5.8f, -1, 4.5f, 0.0f, 0, 0, 0.7f, 0.68f, 0.42f}}
          }},
 
-        // 2. PocketGlow (Little Radiator)
+        // 2. PocketGlow
         {ToyId::PocketGlow, "PocketGlow", "pocketglow", "TyPg",
-         "Reimagines Little Radiator",
-         "Compact 1566A single-knob tube warmer with vintage transformer bloom.",
+         "Single-Stage Tube Warmer",
+         "Compact single-knob vacuum tube warmer with vintage transformer bloom.",
          "X-MOD: 12 kHz inductive Transformer Air and loudness-matched Auto-Trim.",
          ToyCategory::Saturation, 0xE28E36, 0x262523, 0x34322E, "Fx|Distortion", false,
          {
@@ -147,10 +147,10 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Velvet Keys", "Keys", {3.0f, 0.6f, 0, 0, 0.32f, 1}}
          }},
 
-        // 3. GremlinDeluxe (Devil-Loc Deluxe)
+        // 3. GremlinDeluxe
         {ToyId::GremlinDeluxe, "Gremlin Deluxe", "gremlindeluxe", "TyGd",
-         "Reimagines Devil-Loc Deluxe",
-         "Brutal Level-Loc M62V distance leveler with post-crush transistor clip.",
+         "Program Limiter & Crunch",
+         "Brutal PA distance-limiter smasher with post-crush transistor clip.",
          "X-MOD: SubGuard sidechain HPF/clean sub blend and linked 80s SmashGate.",
          ToyCategory::Saturation, 0xC83E3B, 0x242121, 0x322C2C, "Fx|Dynamics", false,
          {
@@ -175,10 +175,10 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Subtle Density Blend", "Mix Bus", {3.2f, 1.5f, 0, 1.5f, 0.22f, 130, 0}}
          }},
 
-        // 4. Gremlin (Devil-Loc)
+        // 4. Gremlin
         {ToyId::Gremlin, "Gremlin", "gremlin", "TyGm",
-         "Reimagines Devil-Loc",
-         "Instant two-knob Level-Loc smashing for drums, bass, and mangled rooms.",
+         "Two-Knob Dynamics Smasher",
+         "Instant two-knob FET/diode smashing for drums, bass, and mangled rooms.",
          "X-MOD: Built-in Mix, SubGuard bass anchor, and Fast/Slow release trim.",
          ToyCategory::Saturation, 0xB8423F, 0x242222, 0x332E2E, "Fx|Dynamics", false,
          {
@@ -201,9 +201,9 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Synth Pump Crush", "Synth", {8.0f, 5.4f, 0.52f, 0.5f, 1}}
          }},
 
-        // 5. EchoKid (EchoBoy)
+        // 5. EchoKid
         {ToyId::EchoKid, "EchoKid", "echokid", "TyEk",
-         "Reimagines EchoBoy",
+         "Multi-Voice Tape & BBD Echo",
          "Twelve vintage tape, BBD, oil-can, and radio echo voicings with swing groove.",
          "X-MOD: Envelope-following Auto-Duck and bipolar Tape Drift / Octave Shimmer.",
          ToyCategory::Delay, 0x6A8D5E, 0x1F241F, 0x2B332A, "Fx|Delay", false,
@@ -214,8 +214,8 @@ const std::vector<ToyMetadata>& buildCatalog() {
              pChoice("division", "Division", divisions(), 7),
              pFloat("feedback", "Feedback", 0, 1.05f, 0.45f),
              pChoice("style", "Style", {
-                 "Master Tape", "Studio Tape", "Echoplex", "Space Echo",
-                 "Memory Man", "DM-2", "Oil Can", "PCM42",
+                 "Master Tape", "Studio Tape", "Tube Tape", "Multi-Head",
+                 "Chorus BBD", "Dark BBD", "Oil Can", "Studio Digital",
                  "Cheap Tape", "Telephone", "FM Radio", "Ambient"
              }, 1),
              pFloat("groove", "Groove", -1, 1, 0.0f),
@@ -231,7 +231,7 @@ const std::vector<ToyMetadata>& buildCatalog() {
          },
          {
              {"Dotted 8th Ping-Pong", "Vocals", {2, 375, 1, 7, 0.52f, 2, 0.05f, 0, 0.35f, 180, 7200, 0.9f, 0.25f, 0.36f, 0.55f, 0}},
-             {"Dub Space Echo", "Dub", {2, 375, 1, 7, 0.78f, 3, 0.15f, 0.1f, 0.65f, 200, 4200, 0.85f, 0.52f, 0.48f, 0.2f, -0.55f}},
+             {"Dub Multi-Head", "Dub", {2, 375, 1, 7, 0.78f, 3, 0.15f, 0.1f, 0.65f, 200, 4200, 0.85f, 0.52f, 0.48f, 0.2f, -0.55f}},
              {"Shimmering Tape Clouds", "Ambient", {1, 500, 1, 8, 0.64f, 11, 0, 0, 0.25f, 140, 10500, 1.0f, 0.35f, 0.45f, 0.3f, 0.72f}},
              {"Rhythm Groove Taps", "Synth", {3, 375, 1, 5, 0.46f, 4, 0.35f, 0, 0.4f, 160, 5600, 0.95f, 0.3f, 0.4f, 0.3f, 0}},
              {"Vintage Slapback", "Guitar", {0, 115, 0, 2, 0.16f, 1, 0, 0, 0.5f, 120, 6800, 0.45f, 0.2f, 0.38f, 0, 0}},
@@ -239,17 +239,17 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"BBD Dark Analog", "Guitar", {0, 310, 1, 5, 0.58f, 5, 0, 0, 0.42f, 190, 3400, 0.6f, 0.4f, 0.36f, 0.25f, -0.25f}},
              {"Telephone Throw", "Vocals", {2, 250, 1, 5, 0.55f, 9, 0, 0, 0.68f, 540, 2800, 0.75f, 0.12f, 0.42f, 0.65f, 0}},
              {"Oil Can Pulse", "Keys", {0, 280, 0, 6, 0.52f, 6, 0.2f, 0.1f, 0.48f, 210, 4600, 0.8f, 0.75f, 0.4f, 0.15f, -0.35f}},
-             {"Clean PCM42 Micro", "Mix Bus", {1, 45, 0, 1, 0.14f, 7, 0, 0, 0.08f, 180, 13500, 0.92f, 0.08f, 0.22f, 0, 0}}
+             {"Clean Digital Micro", "Mix Bus", {1, 45, 0, 1, 0.14f, 7, 0, 0, 0.08f, 180, 13500, 0.92f, 0.08f, 0.22f, 0, 0}}
          }},
 
-        // 6. EchoKidJr (EchoBoy Jr.)
+        // 6. EchoKidJr
         {ToyId::EchoKidJr, "EchoKid Jr.", "echokidjr", "TyEj",
-         "Reimagines EchoBoy Jr.",
+         "Compact Analog Echo Pedal",
          "Seven iconic tape and analog echo voices in an effortless pedalboard layout.",
          "X-MOD: One-knob Auto-Duck and momentary Dub Hold / Infinite Throw.",
          ToyCategory::Delay, 0x7FA36E, 0x202520, 0x2D342C, "Fx|Delay", false,
          {
-             pChoice("style", "Style", {"Studio", "Plex", "Space", "Memory", "Ambient", "Cheap", "Transmitter"}, 1),
+             pChoice("style", "Style", {"Studio", "Tube Tape", "Multi-Head", "Chorus BBD", "Ambient", "Cheap", "Transmitter"}, 1),
              pFloat("time", "Time", 10, 2000, 320.0f, "ms", 0.45f),
              pBool("sync", "Sync", true),
              pChoice("division", "Division", divisions(), 5),
@@ -263,7 +263,7 @@ const std::vector<ToyMetadata>& buildCatalog() {
          },
          {
              {"Quick Vocal Bounce", "Vocals", {1, 300, 1, 7, 0.42f, 0.35f, 2, 0.35f, 0.35f, 0.55f, 0}},
-             {"Wide Memory Wash", "Guitar", {3, 420, 1, 8, 0.58f, 0.42f, 1, 0.65f, 0.44f, 0.25f, 0}},
+             {"Wide Chorus BBD Wash", "Guitar", {3, 420, 1, 8, 0.58f, 0.42f, 1, 0.65f, 0.44f, 0.25f, 0}},
              {"Transmitter Slap", "Lo-Fi", {6, 140, 0, 2, 0.3f, 0.72f, 0, 0.2f, 0.42f, 0, 0}},
              {"Dub Space Swell", "Dub", {2, 375, 1, 7, 0.78f, 0.55f, 2, 0.55f, 0.5f, 0.2f, 0}},
              {"Ambient Diffused Pad", "Ambient", {4, 520, 1, 10, 0.68f, 0.25f, 1, 0.72f, 0.48f, 0.3f, 0}},
@@ -274,9 +274,9 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Infinite Dub Hold", "Creative", {2, 320, 1, 5, 0.85f, 0.6f, 2, 0.5f, 0.52f, 0, 1}}
          }},
 
-        // 7. TimeWarp93 (PrimalTap)
+        // 7. TimeWarp93
         {ToyId::TimeWarp93, "TimeWarp 93", "timewarp93", "TyTw",
-         "Reimagines PrimalTap",
+         "Dual Clock-Divided Retro Delay",
          "1978 dual retro digital delay with 2x/4x/8x clock-divider lo-fi magic.",
          "X-MOD: Beat-sliced Stutter Freeze and variable mu-law Bit Grit companding.",
          ToyCategory::Delay, 0x4E8E9E, 0x1E2326, 0x293136, "Fx|Delay", false,
@@ -308,9 +308,9 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Polyrhythm 3:4", "Synth", {250, 333, 1, 0.32f, 0.58f, 0, 0.9f, 0.22f, 7600, 0, 0.44f, 0, 0.18f}}
          }},
 
-        // 8. PocketTap (Little PrimalTap)
+        // 8. PocketTap
         {ToyId::PocketTap, "PocketTap", "pockettap", "TyPt",
-         "Reimagines Little PrimalTap",
+         "Lo-Fi Clock-Halving Delay",
          "Focused retro digital delay with lo-fi clock halving and instant Freeze.",
          "X-MOD: Reverse Freeze loop playback and organic VCO Drift.",
          ToyCategory::Delay, 0x629CAD, 0x1F2427, 0x2A3236, "Fx|Delay", false,
@@ -337,9 +337,9 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Short Freeze Hitch", "Drums", {140, 0.5f, 0.55f, 0, 1, 0.6f, 0, 0.15f}}
          }},
 
-        // 9. PrismGrain (Crystallizer)
+        // 9. PrismGrain
         {ToyId::PrismGrain, "PrismGrain", "prismgrain", "TyPr",
-         "Reimagines Crystallizer",
+         "Reverse Granular Pitch Shimmer",
          "Reverse-shift granular echo synth inspired by classic rack shimmer units.",
          "X-MOD: Dual-voice Harmonic Cloud intervals and 3D Stereo Scatter.",
          ToyCategory::Delay, 0xC99B3B, 0x24221C, 0x332F25, "Fx|Delay", false,
@@ -369,14 +369,14 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Micro Detune Cloud", "Keys", {18, 220, 110, 0.4f, 0, 0.1f, 180, 13000, 0.36f, 3, 0.68f}}
          }},
 
-        // 10. UltraPlate (SuperPlate)
+        // 10. UltraPlate
         {ToyId::UltraPlate, "UltraPlate", "ultraplate", "TyUp",
-         "Reimagines SuperPlate",
+         "Five-Tank Electromechanical Plate",
          "Five classic steel & gold-foil plate tanks with Tube/SS/Clean preamps.",
          "X-MOD: Variable mechanical Dispersion Chirp, Transducer Shimmer, and Freeze.",
          ToyCategory::Reverb, 0xB89F62, 0x222321, 0x2F302D, "Fx|Reverb", false,
          {
-             pChoice("model", "Plate Model", {"Classic 140", "Gold 240", "Audicon", "EcoPlate", "Stock 4000"}, 0),
+             pChoice("model", "Plate Model", {"Steel Classic", "Gold Foil", "Studio Bright", "Compact Dark", "Modern Wide"}, 0),
              pChoice("preamp", "Preamp", {"Tube", "Solid-State", "Clean"}, 0),
              pFloat("decay", "Decay", 0.5f, 30.0f, 2.8f, "s", 0.35f),
              pFloat("predelay", "Pre-Delay", 0, 250, 24.0f, "ms"),
@@ -392,22 +392,22 @@ const std::vector<ToyMetadata>& buildCatalog() {
              pBool("freeze", "Freeze", false, true)
          },
          {
-             {"Classic 140 Vocal", "Vocals", {0, 0, 2.6f, 32, 0.75f, 0.35f, 0.3f, 180, 0.18f, 1, 0.32f, 0.35f, 0.05f, 0}},
+             {"Classic Steel Vocal", "Vocals", {0, 0, 2.6f, 32, 0.75f, 0.35f, 0.3f, 180, 0.18f, 1, 0.32f, 0.35f, 0.05f, 0}},
              {"Gold Foil Shimmer", "Synth", {1, 2, 5.8f, 45, 0.95f, 0.55f, 0, 210, 0.45f, 1, 0.45f, 0.25f, 0.55f, 0}},
              {"Snare Plate Snap", "Drums", {2, 1, 1.4f, 14, 0.6f, 0.2f, 0.4f, 160, 0.25f, 0.9f, 0.36f, 0.6f, 0, 0}},
              {"Infinite Steel Tank", "Ambient", {4, 0, 18.0f, 60, 1.2f, 0.62f, 0, 150, 0.3f, 1, 0.62f, 0.5f, 0.38f, 1}},
              {"Short Drum Chamber", "Drums", {3, 1, 0.85f, 12, 0.45f, 0.22f, 0.25f, 140, -0.1f, 0.85f, 0.26f, 0.45f, 0, 0}},
              {"Warm Ballad Hall", "Vocals", {0, 0, 4.4f, 52, 0.68f, 0.42f, 0.38f, 220, -0.18f, 1, 0.38f, 0.32f, 0.08f, 0}},
              {"Bright Pop Lead", "Vocals", {4, 2, 2.1f, 28, 0.82f, 0.3f, 0.48f, 260, 0.42f, 0.95f, 0.28f, 0.25f, 0.12f, 0}},
-             {"Vintage EcoPlate Dark", "Guitar", {3, 0, 3.2f, 22, 0.7f, 0.48f, 0, 180, -0.45f, 0.8f, 0.35f, 0.65f, 0, 0}},
+             {"Vintage Dark Plate", "Guitar", {3, 0, 3.2f, 22, 0.7f, 0.48f, 0, 180, -0.45f, 0.8f, 0.35f, 0.65f, 0, 0}},
              {"Massive Cinematic Tail", "Ambient", {0, 0, 14.0f, 78, 0.55f, 0.65f, 0.15f, 160, 0.15f, 1, 0.55f, 0.58f, 0.42f, 0}},
              {"Tight Guitar Ambience", "Guitar", {1, 1, 1.1f, 8, 0.5f, 0.18f, 0, 130, 0.08f, 0.72f, 0.22f, 0.2f, 0, 0}}
          }},
 
-        // 11. PocketPlate (Little Plate)
+        // 11. PocketPlate
         {ToyId::PocketPlate, "PocketPlate", "pocketplate", "TyPp",
-         "Reimagines Little Plate",
-         "One-slider electromechanical EMT plate warmth with lush infinite decay.",
+         "Compact Studio Plate Reverb",
+         "One-slider electromechanical steel & gold-foil plate warmth with lush infinite decay.",
          "X-MOD: Steel / Gold Foil tank toggle and combined Pre-Delay & Duck knob.",
          ToyCategory::Reverb, 0xC6B27A, 0x242422, 0x31312E, "Fx|Reverb", false,
          {
@@ -431,9 +431,9 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Subtle Room Glue", "Mix Bus", {0.9f, 220, 1, 0.14f, 0, 0.6f}}
          }},
 
-        // 12. NebulaBlender (SpaceBlender)
+        // 12. NebulaBlender
         {ToyId::NebulaBlender, "NebulaBlender", "nebulablender", "TyNb",
-         "Reimagines SpaceBlender (v5.5)",
+         "Non-Linear Swarm Reverb",
          "Imaginary non-linear reverb morphing seamlessly across Gate, Reverse, Decay & Bloom.",
          "X-MOD: Tuned Swarm Resonator (root+5th drone) and rotating Binaural Orbit.",
          ToyCategory::Reverb, 0x3E9B8F, 0x1A2423, 0x233230, "Fx|Reverb", false,
@@ -461,9 +461,9 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Frozen Glass Pad", "Ambient", {0.88f, 8.0f, 0.2f, 0.2f, 0.35f, 1, 0.64f, 8, 0.4f}}
          }},
 
-        // 13. AlterKid (Little AlterBoy)
+        // 13. AlterKid
         {ToyId::AlterKid, "AlterKid", "alterkid", "TyAk",
-         "Reimagines Little AlterBoy",
+         "Vocal Pitch & Formant Shifter",
          "Pitch & formant vocal transformer with hard-tune Quantize, Robot MIDI & tube Drive.",
          "X-MOD: True-stereo phase coherence, Scale Lock quantizer, and Twin Harmony voice.",
          ToyCategory::PitchWidth, 0xCF6A4E, 0x252020, 0x332B2A, "Fx|Pitch Shift", true,
@@ -491,14 +491,14 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Warm Tube Doubler", "Vocals", {0, -1.5f, 0, 0, 4.2f, 0.45f, 0, 3, 0.25f}}
          }},
 
-        // 14. WideShift (MicroShift)
+        // 14. WideShift
         {ToyId::WideShift, "WideShift", "wideshift", "TyWs",
-         "Reimagines MicroShift",
+         "Micro-Pitch Stereo Doubler",
          "Three classic studio ADT micro-pitch wideners with low-frequency Focus crossover.",
          "X-MOD: Orthogonal all-pass MonoSafe Guard eliminates hollow mono-sum cancellation.",
          ToyCategory::PitchWidth, 0x4C86A8, 0x1D2227, 0x272F36, "Fx|Spatial", false,
          {
-             pChoice("style", "Style", {"Style I (H3K)", "Style II (AMS)", "Style III (Lush)"}, 0),
+             pChoice("style", "Style", {"Style I (Tight)", "Style II (Dual)", "Style III (Lush)"}, 0),
              pFloat("mix", "Mix", 0, 1, 0.65f),
              pFloat("focus", "Focus", 80, 2000, 160.0f, "Hz", 0.5f),
              pFloat("delay", "Delay", 0, 1, 0.45f),
@@ -518,9 +518,9 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Subtle Mono-Safe Glue", "Mix Bus", {0, 0.24f, 480, 0.32f, 0.4f, 1.0f}}
          }},
 
-        // 15. PocketShift (Little MicroShift)
+        // 15. PocketShift
         {ToyId::PocketShift, "PocketShift", "pocketshift", "TyPs",
-         "Reimagines Little MicroShift",
+         "One-Knob ADT Stereo Widener",
          "Instant one-knob stereo ADT widening across three iconic hardware voices.",
          "X-MOD: Bass Focus low-mono anchor and instant Mono Audition check button.",
          ToyCategory::PitchWidth, 0x5D97B8, 0x1E2328, 0x283138, "Fx|Spatial", false,
@@ -543,11 +543,11 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Mono Check Reference", "Mix Bus", {0, 0.5f, 0.7f, 1}}
          }},
 
-        // 16. FreakFilter1 (FilterFreak)
+        // 16. FreakFilter1
         {ToyId::FreakFilter1, "FreakFilter 1", "freakfilter1", "TyF1",
-         "Reimagines FilterFreak",
+         "Rhythmic Multi-Pole Analog Filter",
          "Self-oscillating 2–8 pole analog filter with LFO, Envelope, Rhythm & Step mod.",
-         "X-MOD: Ladder / MS-20 Sallen-Key / SEM circuit selector & Stereo Cutoff Spread.",
+         "X-MOD: Ladder / Dual Sallen-Key / State-Variable circuit selector & Stereo Cutoff Spread.",
          ToyCategory::ModFilter, 0xC67B35, 0x24211D, 0x332E27, "Fx|Filter", false,
          {
              pChoice("type", "Type", {"LP", "BP", "HP", "Peak"}, 0),
@@ -562,13 +562,13 @@ const std::vector<ToyMetadata>& buildCatalog() {
              pFloat("depth", "Depth", -1, 1, 0.65f),
              pChoice("pattern", "Pattern", patterns(), 0),
              pFloat("mix", "Mix", 0, 1, 1.0f),
-             pChoice("topology", "Circuit", {"Ladder", "Sallen-Key", "SEM"}, 0, true),
+             pChoice("topology", "Circuit", {"Ladder", "Sallen-Key", "State-Var"}, 0, true),
              pFloat("spread", "Stereo Spread", -1, 1, 0.2f, "", 1.0f, true)
          },
          {
              {"Funk Auto-Wah", "Guitar", {1, 1, 680, 0.72f, 0.35f, 2, 1.5f, 1, 5, 0.85f, 0, 1, 2, 0.15f}},
              {"Rhythmic Ladder Chops", "Synth", {0, 1, 750, 0.62f, 0.45f, 1, 2.0f, 1, 5, 0.78f, 0, 0.95f, 0, 0.55f}},
-             {"Screaming MS-20 Sweep", "Creative", {0, 2, 920, 0.85f, 0.7f, 0, 0.8f, 1, 9, 0.8f, 0, 1, 1, -0.45f}},
+             {"Screaming Sallen Sweep", "Creative", {0, 2, 920, 0.85f, 0.7f, 0, 0.8f, 1, 9, 0.8f, 0, 1, 1, -0.45f}},
              {"8-Pole Sub Swell", "Bass", {0, 3, 420, 0.52f, 0.38f, 0, 0.65f, 1, 11, 0.68f, 0, 1, 0, 0.0f}},
              {"Tresillo Synth Gate", "Synth", {0, 1, 1100, 0.68f, 0.5f, 5, 3.0f, 1, 4, 0.82f, 1, 0.92f, 0, 0.42f}},
              {"Vocal Telephone Band", "Vocals", {1, 1, 1450, 0.42f, 0.32f, 0, 0.4f, 1, 12, 0.12f, 0, 0.9f, 2, 0.1f}},
@@ -578,9 +578,9 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Silky Peak Resonator", "Keys", {3, 0, 1250, 0.6f, 0.2f, 0, 0.9f, 1, 10, 0.5f, 0, 0.65f, 2, 0.5f}}
          }},
 
-        // 17. FreakFilter2 (FilterFreak 2)
+        // 17. FreakFilter2
         {ToyId::FreakFilter2, "FreakFilter 2", "freakfilter2", "TyF2",
-         "Reimagines FilterFreak 2",
+         "Dual Serial/Parallel Formant Filter",
          "Dual resonant analog filters in Serial or Parallel with independent mod depth.",
          "X-MOD: A-E-I-O-U Vowel Formant Morph and Cross-Filter audio-rate FM.",
          ToyCategory::ModFilter, 0xD2863D, 0x25211C, 0x342E26, "Fx|Filter", false,
@@ -616,9 +616,9 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Warm Serial Sculpt", "Bass", {180, 0.48f, 2, 1100, 0.64f, 0, 0, 2, 1.0f, 1, 8, -0.25f, 0.72f, 0.38f, 0.9f, 0, 0.18f}}
          }},
 
-        // 18. PhaseQueen (PhaseMistress)
+        // 18. PhaseQueen
         {ToyId::PhaseQueen, "PhaseQueen", "phasequeen", "TyPq",
-         "Reimagines PhaseMistress",
+         "Multi-Stage Barberpole Phaser",
          "Lush 2–24 stage analog phaser with positive/negative resonance & grit.",
          "X-MOD: Endless Barberpole Shepard sweep and Sub-Bass Bypass crossover.",
          ToyCategory::ModFilter, 0xA8584D, 0x241F1F, 0x332B2B, "Fx|Modulation", false,
@@ -645,14 +645,14 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Slow Falling Spiral", "Ambient", {6, 950, 0.76f, 0, 0.22f, 1, 13, 0.92f, 0.25f, 0.95f, 0.72f, 0, 110}},
              {"Funk Clav 4-Stage", "Keys", {1, 680, 0.72f, 2, 1.5f, 1, 5, 0.78f, 0.28f, 0.35f, 0.62f, 1, 130}},
              {"Heavy Drum Overhead", "Drums", {3, 1800, 0.68f, 1, 1.2f, 1, 8, 0.64f, 0.4f, 0.7f, 0.45f, 1, 180}},
-             {"Moog-Style Bass Phase", "Bass", {2, 540, 0.58f, 0, 0.5f, 1, 10, 0.68f, 0.32f, 0.4f, 0.5f, 1, 210}},
+             {"Ladder-Style Bass Phase", "Bass", {2, 540, 0.58f, 0, 0.5f, 1, 10, 0.68f, 0.32f, 0.4f, 0.5f, 1, 210}},
              {"Hyper 24-Stage Wash", "Creative", {6, 1100, 0.88f, 0, 0.8f, 1, 7, 0.95f, 0.45f, 1.0f, 0.82f, 2, 95}},
-             {"Bi-Phase Rhodes", "Keys", {4, 780, 0.52f, 0, 0.4f, 1, 11, 0.68f, 0.12f, 0.85f, 0.58f, 1, 100}}
+             {"Dual-Phase Tine EP", "Keys", {4, 780, 0.52f, 0, 0.4f, 1, 11, 0.68f, 0.12f, 0.85f, 0.58f, 1, 100}}
          }},
 
-        // 19. PanBox (PanMan)
+        // 19. PanBox
         {ToyId::PanBox, "PanBox", "panbox", "TyPb",
-         "Reimagines PanMan",
+         "Rhythmic Psychoacoustic Auto-Panner",
          "Rhythmic stereo auto-panner with dynamic envelope speed & width triggers.",
          "X-MOD: Psychoacoustic 3D Haas ITD micro-delay and Bass Center Anchor.",
          ToyCategory::ModFilter, 0x6B8FA3, 0x1E2326, 0x283035, "Fx|Modulation", false,
@@ -670,7 +670,7 @@ const std::vector<ToyMetadata>& buildCatalog() {
              pFloat("anchor", "Bass Anchor", 20, 250, 140.0f, "Hz", 0.5f, true)
          },
          {
-             {"Silky Rhodes Ping-Pong", "Keys", {0, 0.72f, 1.2f, 1, 7, 2, 0.15f, 0, 0.15f, 0.52f, 160}},
+             {"Silky Tine EP Ping-Pong", "Keys", {0, 0.72f, 1.2f, 1, 7, 2, 0.15f, 0, 0.15f, 0.52f, 160}},
              {"3D Psychoacoustic Drift", "Ambient", {0, 1.0f, 0.35f, 1, 11, 0, 0.08f, 0, 0.1f, 0.92f, 180}},
              {"Hard Chopping Hats", "Drums", {0, 0.95f, 6.0f, 1, 2, 1, 0.92f, 0.4f, 0.25f, 0.3f, 140}},
              {"Random Perk Scatter", "Drums", {0, 0.88f, 3.0f, 1, 4, 3, 0.45f, 0.0f, 0.12f, 0.65f, 160}},
@@ -682,11 +682,11 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Speed-Up Shimmer", "Synth", {0, 0.92f, 1.5f, 0, 6, 2, 0.28f, 0.88f, 0.22f, 0.7f, 160}}
          }},
 
-        // 20. TremoloBox (Tremolator)
+        // 20. TremoloBox
         {ToyId::TremoloBox, "TremoloBox", "tremolobox", "TyTb",
-         "Reimagines Tremolator",
+         "Harmonic & Rhythmic Tube Tremolo",
          "Opto, bias-tube, and trance-gate tremolo with swing groove & dynamic rate.",
-         "X-MOD: Brownface Harmonic split tremolo and Stereo Phase Spread.",
+         "X-MOD: Vintage amp Harmonic split tremolo and Stereo Phase Spread.",
          ToyCategory::ModFilter, 0x9C8444, 0x24221D, 0x332F27, "Fx|Modulation", false,
          {
              pFloat("depth", "Depth", 0, 1, 0.72f),
@@ -704,22 +704,22 @@ const std::vector<ToyMetadata>& buildCatalog() {
              pFloat("stphase", "Stereo Phase", 0, 1, 0.25f, "", 1.0f, true)
          },
          {
-             {"Brownface Amp Classic", "Guitar", {0.75f, 4.5f, 1, 5, 0.1f, 0, 0, 0, 0.2f, 0, 0.35f, 0.9f, 0.45f}},
+             {"Harmonic Amp Classic", "Guitar", {0.75f, 4.5f, 1, 5, 0.1f, 0, 0, 0, 0.2f, 0, 0.35f, 0.9f, 0.45f}},
              {"Trance Gate 1/16", "Synth", {0.95f, 8.0f, 1, 2, 0.3f, 0, 3, 3, 0, 0, 0.15f, 0, 0.35f}},
              {"Dynamic Pick Speedup", "Guitar", {0.82f, 3.2f, 0, 5, 0, 0, 1, 0, 0.55f, 0.8f, 0.3f, 0.4f, 0.2f}},
-             {"Swung Rhodes Pulse", "Keys", {0.62f, 3.8f, 1, 5, 0.58f, 0.1f, 0, 0, 0, 0, 0.25f, 0.72f, 0.65f}},
+             {"Swung Tine EP Pulse", "Keys", {0.62f, 3.8f, 1, 5, 0.58f, 0.1f, 0, 0, 0, 0, 0.25f, 0.72f, 0.65f}},
              {"Euclidean Chop 5/16", "Creative", {0.9f, 6.0f, 1, 2, 0.15f, 0, 3, 6, 0, 0, 0.28f, 0.2f, 0.5f}},
              {"Slow Underwater Pad", "Ambient", {0.68f, 0.9f, 1, 11, 0, 0, 0, 0, 0, 0, 0.12f, 0.95f, 0.88f}},
              {"Breakbeat Stutter", "Drums", {0.88f, 8.0f, 1, 2, 0.22f, 0, 3, 4, 0, 0, 0.32f, 0, 0.25f}},
-             {"Vibro Twin Surf", "Guitar", {0.78f, 5.4f, 0, 5, 0, 0, 2, 0, 0, 0, 0.4f, 0.25f, 0.15f}},
+             {"Tube Bias Surf", "Guitar", {0.78f, 5.4f, 0, 5, 0, 0, 2, 0, 0, 0, 0.4f, 0.25f, 0.15f}},
              {"Bias Tube Throb", "Bass", {0.58f, 2.8f, 1, 5, 0.32f, 0, 1, 0, 0.3f, 0, 0.45f, 0.55f, 0.0f}},
              {"Hard Stereo Helicopter", "Creative", {1.0f, 7.2f, 1, 2, 0, 0, 3, 1, 0, 0, 0.2f, 0, 1.0f}}
          }},
 
-        // 21. KlangQ (Sie-Q)
+        // 21. KlangQ
         {ToyId::KlangQ, "Klang-Q", "klangq", "TyKq",
-         "Reimagines Sie-Q",
-         "German W295b broadcast EQ with silky 15 kHz air, proportional-Q mid & iron drive.",
+         "Inductor Air Broadcast Equalizer",
+         "Vintage inductor broadcast EQ with silky 15 kHz air, proportional-Q mid & iron drive.",
          "X-MOD: Mid/Side & WideAir stereo modes plus Dynamic Silk harshness tamer.",
          ToyCategory::Eq, 0x8A939B, 0x222528, 0x2D3236, "Fx|EQ", false,
          {
@@ -745,9 +745,9 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Smooth Dark Keys", "Keys", {2.8f, -1.8f, 3, -3.5f, 2.5f, 0, 0, 0.2f}}
          }},
 
-        // 22. ToyBoxRack (Effect Rack)
+        // 22. ToyBoxRack
         {ToyId::ToyBoxRack, "ToyBox Rack", "toyboxrack", "TyRk",
-         "Reimagines Effect Rack",
+         "8-Slot Modular Multi-FX Rack",
          "8-slot modular multi-effect chainer hosting all 22 TOYS processors in series.",
          "X-MOD: Filtered/pitch-shifted safe Recycle loop, Macro morph & Dry-Mid/Wet-Side split.",
          ToyCategory::Rack, 0xD48C38, 0x1E2023, 0x292C30, "Fx", false,

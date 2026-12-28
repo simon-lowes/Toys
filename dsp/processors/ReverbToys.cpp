@@ -10,7 +10,7 @@ using namespace toys::dsp;
 namespace {
 
 // -----------------------------------------------------------------------------
-// 11. UltraPlate (reimagines SuperPlate — 5 electromechanical plate models)
+// 11. UltraPlate (5 electromechanical plate tanks)
 // Params: 0 Model (0..4), 1 Preamp (0=Tube,1=SolidState,2=Clean),
 //         2 DecaySec (0.5..30), 3 PreDelayMs (0..250), 4 ModRate (0.1..5),
 //         5 ModAmount (0..1), 6 AutoDecay (0..1), 7 LowCutHz (20..600),
@@ -65,7 +65,7 @@ public:
         const int preamp = clampi(static_cast<int>(std::round(params_.get(1))), 0, 2);
         const bool freeze = params_.get(13) >= 0.5f;
 
-        // Model damping/scale/dispersion voicing: Classic140, Gold240, Audicon, EcoPlate, Stock4000
+        // Model damping/scale/dispersion voicing: Steel, GoldFoil, StudioBright, CompactDark, ModernWide
         static constexpr std::array<float, 5> kDampHz = {7800.0f, 11500.0f, 6200.0f, 5200.0f, 13200.0f};
         static constexpr std::array<float, 5> kDispBase = {0.45f, 0.25f, 0.65f, 0.72f, 0.52f};
         static constexpr std::array<float, 5> kSizeScale = {1.05f, 0.78f, 1.14f, 0.94f, 1.22f};
@@ -183,7 +183,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 12. PocketPlate (reimagines Little Plate)
+// 12. PocketPlate (compact studio plate reverb)
 // Params: 0 DecaySec (0.5..30), 1 LowCutHz, 2 ModOn (bool), 3 Mix,
 //         4 GoldFoil (bool) [X-MOD], 5 PreDelayDuck (0..1) [X-MOD]
 // -----------------------------------------------------------------------------
@@ -233,7 +233,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 13. NebulaBlender (reimagines SpaceBlender from Soundtoys 5.5)
+// 13. NebulaBlender (non-linear morphable swarm reverb)
 // 32-tap velvet/golden-ratio decorrelated stereo swarm + 4-zone progressive Spectral Evolution
 // Params:
 // 0: ShapeMorph (0=Gate, 0.33=Reverse, 0.66=Decay, 1.0=Bloom)

@@ -11,8 +11,8 @@ const DIVISIONS = ['1/32', '1/16T', '1/16', '1/8T', '1/16D', '1/8', '1/4T', '1/8
 const DIV_BEATS = [0.125, 1 / 6, 0.25, 1 / 3, 0.375, 0.5, 2 / 3, 0.75, 1.0, 4 / 3, 1.5, 2.0, 4.0, 8.0];
 const KLANGQ_MID_FREQS = [700, 1000, 1500, 2300, 3500, 5600];
 const KLANGQ_MID_LABELS = ['700 Hz', '1.0 kHz', '1.5 kHz', '2.3 kHz', '3.5 kHz', '5.6 kHz'];
-const GUILLOTINE_MODELS = ['A', 'E', 'N', 'T', 'P'];
-const GUILLOTINE_SUBS = ['AMP', 'TG', 'NEV', 'TRI', 'PEN'];
+const GUILLOTINE_MODELS = ['I', 'II', 'III', 'IV', 'V'];
+const GUILLOTINE_SUBS = ['TAPE', 'GERM', 'IRON', 'TRI', 'PENT'];
 const GUILLOTINE_TINTS = ['#c98a42', '#b8864d', '#9a8570', '#d96839', '#c84336'];
 const NEBULA_LABELS = ['GATE', 'REV', 'DECAY', 'BLOOM'];
 const NEBULA_POS = [0, 1 / 3, 2 / 3, 1];
@@ -22,7 +22,7 @@ const ALTER_MODES = ['TRANS', 'QUANT', 'ROBOT'];
 const ALTER_SCALES = ['CHROM', 'MAJOR', 'MINOR'];
 const ALTER_HARMS = [0, -12, 7, 12];
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-const PLATE_MODELS = ['140', '240', 'AUD', 'ECO', '4K'];
+const PLATE_MODELS = ['STEEL', 'GOLD', 'BRIGHT', 'DARK', 'WIDE'];
 const ECHO_MODES = ['SINGLE', 'DUAL', 'PING-PONG', 'RHYTHM'];
 const KLANGQ_CHMODES = ['STEREO', 'MID', 'SIDE', 'WIDE AIR'];
 const PHASE_STAGES = [2, 4, 6, 8, 12, 18, 24];
@@ -217,7 +217,7 @@ function evalAnalogCircuit(x, model) {
       const g = x * 1.25;
       return fastTanh(g - (0.12 * g * g * Math.sign(g || 1)) / (1 + Math.abs(g)));
     }
-    case 2: { // N: Neve iron
+    case 2: { // III: Class-A iron
       const y = x * 1.1;
       const cl = clamp(y, -1.5, 1.5);
       const cubic = y - (cl * cl * cl * 0.25) / 3;
@@ -1510,7 +1510,7 @@ export class StudioVisualizer {
         });
         px += used + 3;
       });
-      this._drawPill(c, pR, plot.y + 1, 'PUNISH', punish, '#d94a3a', () => {
+      this._drawPill(c, pR, plot.y + 1, 'CHOP', punish, '#d94a3a', () => {
         this._emitParam(2, punish ? 0 : 1);
       }, 'right');
       // Circuit subtitle

@@ -10,7 +10,7 @@ using namespace toys::dsp;
 namespace {
 
 // 5 distinct analog circuit saturation transfer curves:
-// 0=A (Ampex 350 tape triode), 1=E (EMI TG germanium), 2=N (Neve Class-A iron),
+// 0=I (tape triode), 1=II (germanium console), 2=III (Class-A iron),
 // 3=T (Culture Vulture triode starve), 4=P (Pentode odd-harmonic bite)
 float evalAnalogCircuitAdaa(float x, int model, AdaaTanh& adaaT, AdaaPentode& adaaP) noexcept {
     switch (model) {
@@ -22,7 +22,7 @@ float evalAnalogCircuitAdaa(float x, int model, AdaaTanh& adaaT, AdaaPentode& ad
             const float g = x * 1.25f;
             return adaaT.process(g - 0.12f * g * g * std::copysign(1.0f, g) / (1.0f + std::fabs(g)));
         }
-        case 2: { // N: Thick Neve iron transformer compression
+        case 2: { // III: Thick Class-A iron transformer compression
             const float y = x * 1.1f;
             const float yc = clampf(y, -1.5f, 1.5f);
             const float cubic = y - (1.0f / 3.0f) * yc * yc * yc * 0.25f;
@@ -90,11 +90,11 @@ float evalMorphedCircuitViz(float x, float modelPos) noexcept {
 }
 
 // -----------------------------------------------------------------------------
-// 1. Guillotine (reimagines Decapitator)
+// 1. Guillotine (five-circuit analog saturator)
 // Params:
 // 0: Style (0..4: A, E, N, T, P)
 // 1: Drive (0..10)
-// 2: Punish (bool)
+// 2: Chop +18 dB boost (bool)
 // 3: LowCut (20..500 Hz)
 // 4: Thump (bool)
 // 5: Tone (-1..1)
@@ -176,15 +176,15 @@ public:
         SvfFilter::Mode preMode = SvfFilter::Mode::Bell;
         SvfFilter::Mode postMode = SvfFilter::Mode::HighShelf;
         switch (dom) {
-            case 0: // A: Ampex head bump @ 68 Hz + gentle tape HF roll
+            case 0: // I: Tape head bump @ 68 Hz + gentle HF roll
                 preHz = 68.0f; preQ = 0.85f; preDb = 1.6f;
                 postHz = 14500.0f; postQ = 0.65f; postDb = -1.2f;
                 break;
-            case 1: // E: EMI TG presence push @ 1.8 kHz
+            case 1: // II: Germanium console presence push @ 1.8 kHz
                 preHz = 1800.0f; preQ = 0.8f; preDb = 2.0f;
                 postHz = 1800.0f; postQ = 0.8f; postDb = -1.1f; postMode = SvfFilter::Mode::Bell;
                 break;
-            case 2: // N: Neve Marinair iron weight @ 110 Hz
+            case 2: // III: Class-A iron transformer weight @ 110 Hz
                 preMode = SvfFilter::Mode::LowShelf; preHz = 110.0f; preQ = 0.65f; preDb = 2.2f;
                 postHz = 12500.0f; postQ = 0.65f; postDb = -0.8f;
                 break;
@@ -345,7 +345,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 2. GlowTube (reimagines Radiator — Altec 1567A dual-stage tube mixer)
+// 2. GlowTube (dual-stage vacuum tube mixer)
 // Params: 0 Input, 1 Output, 2 Bass, 3 Treble, 4 MicLine, 5 Noise, 6 Mix,
 //         7 PowerSag [X-MOD], 8 VariBias [X-MOD]
 // -----------------------------------------------------------------------------
@@ -366,7 +366,7 @@ public:
         }
         sagEnv_.prepare(sr_, 3.5f, 120.0f);
         params_.prepare(sr_, 12.0f);
-        rng_.seed(0x1567A11u);
+        rng_.seed(0x70BEE11u);
         reset();
     }
 
@@ -479,7 +479,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 3. PocketGlow (reimagines Little Radiator — Altec 1566A warmer)
+// 3. PocketGlow (single-stage vacuum tube warmer)
 // Params: 0 Heat, 1 Mix, 2 Bias (bool), 3 Noise (bool),
 //         4 TransformerAir [X-MOD], 5 AutoTrim [X-MOD]
 // -----------------------------------------------------------------------------
@@ -497,7 +497,7 @@ public:
             dc_[ch].prepare(sr_);
         }
         params_.prepare(sr_, 12.0f);
-        rng_.seed(0x1566A22u);
+        rng_.seed(0x70BEE22u);
         reset();
     }
 
@@ -591,7 +591,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 4. GremlinDeluxe (reimagines Devil-Loc Deluxe — Shure Level-Loc M62V)
+// 4. GremlinDeluxe (PA distance-limiter smasher)
 // Params: 0 Crush, 1 Crunch, 2 ReleaseFast (bool), 3 Darkness, 4 Mix,
 //         5 SubGuardHz (20..250) [X-MOD], 6 SmashGate (0..1) [X-MOD]
 // -----------------------------------------------------------------------------
@@ -610,7 +610,7 @@ public:
         }
         scHP_.prepare(sr_);
         fastEnv_.prepare(sr_, 0.6f, 65.0f);
-        memEnv_.prepare(sr_, 12.0f, 680.0f); // Shure Level-Loc dual-time-constant program cap
+        memEnv_.prepare(sr_, 12.0f, 680.0f); // Dual-time-constant program capacitor
         gateEnv_.prepare(sr_, 1.5f, 95.0f);
         params_.prepare(sr_, 12.0f);
         reset();
@@ -706,7 +706,7 @@ public:
                 const float subClean = (subHz > 25.0f) ? subLP_[ch].process(dry) : 0.0f;
                 const float body = (subHz > 25.0f) ? subHP_[ch].process(dry) : dry;
                 float y = body * gr * makeup * gateGain_;
-                // Post-leveler Level-Loc transistor ADAA crunch
+                // Post-leveler transistor ADAA crunch
                 y = crunchAdaa_[ch].process(y * crunchDrive) / std::sqrt(std::max(1.0f, crunchDrive * 0.8f));
                 y = darkLP_[ch].process(y);
                 const float wet = softLimit(y + subClean * 0.72f, 8.0f);
@@ -747,7 +747,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 5. Gremlin (reimagines Devil-Loc — compact 2-knob + X-MOD insert trims)
+// 5. Gremlin (compact 2-knob dynamics smasher + X-MOD insert trims)
 // Params: 0 Crush, 1 Crunch, 2 Mix [X-MOD], 3 SubGuard [X-MOD], 4 FastRel [X-MOD]
 // -----------------------------------------------------------------------------
 class GremlinProcessor final : public ToyProcessor {

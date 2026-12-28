@@ -889,7 +889,7 @@ private:
         if (!onHoverHint) return;
         juce::String msg;
         switch (toyId_) {
-            case ToyId::KlangQ:        msg = "INTERACTIVE EQ  ·  Drag Low/Mid/High nodes (Mid X snaps W295b frequencies) · Dbl-click resets"; break;
+            case ToyId::KlangQ:        msg = "INTERACTIVE EQ  ·  Drag Low/Mid/High nodes (Mid X snaps stepped frequencies) · Dbl-click resets"; break;
             case ToyId::NebulaBlender: msg = "ENVELOPE MORPH PAD  ·  Drag X: Shape (Gate→Rev→Decay→Bloom) · Y: Time · Dbl-click resets"; break;
             case ToyId::Guillotine:    msg = "TRANSFER CURVE  ·  Drag Y: Drive · X: Model Morph · Shift=fine · Dbl-click resets"; break;
             case ToyId::ToyBoxRack:    msg = "DUB MATRIX XY PAD  ·  X: Macro Morph · Y: Recycle Loop · Click bottom strip to focus slot"; break;
@@ -1092,7 +1092,7 @@ private:
             g.fillRect(graph);
             g.setColour(juce::Colour(0xFFFFD8B0));
             g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
-            g.drawText("PUNISH +18 dB", graph.reduced(6.0f, 4.0f).toNearestInt(), juce::Justification::topLeft);
+            g.drawText("CHOP +18 dB", graph.reduced(6.0f, 4.0f).toNearestInt(), juce::Justification::topLeft);
         }
 
         juce::Path curve;

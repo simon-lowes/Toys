@@ -402,7 +402,7 @@ struct SvfFilter {
     }
 };
 
-// Non-linear Moog-style 4-pole transistor ladder filter
+// Non-linear 4-pole transistor ladder filter
 struct LadderFilter {
     double sr = 48000.0;
     std::array<float, 4> s{};
@@ -431,7 +431,7 @@ struct LadderFilter {
     }
 };
 
-// MS-20 inspired Sallen-Key screaming filter
+// Dual Sallen-Key resonant filter
 struct SallenKeyFilter {
     double sr = 48000.0;
     float z1 = 0.0f, z2 = 0.0f;
@@ -501,7 +501,7 @@ struct InterpolatedDelayLine {
         writeIdx = (writeIdx + 1) & mask;
     }
 
-    // Write with vintage Prime Time clock-divider decimation & optional bit-crush companding
+    // Write with vintage clock-divider decimation & optional bit-crush companding
     void writeDecimated(float x, float clockDivisor, float bitGrit01) noexcept {
         decPhase += 1.0f / std::max(1.0f, clockDivisor);
         if (decPhase >= 1.0f) {

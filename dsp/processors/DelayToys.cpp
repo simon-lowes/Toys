@@ -21,12 +21,12 @@ struct EchoStyleProfile {
 constexpr std::array<EchoStyleProfile, 12> kEchoStyles = {{
     {60.0f, 12500.0f, 1.15f, 0.55f, 0.35f, 0.0f},   // 0 Master Tape
     {95.0f,  9200.0f, 1.45f, 0.72f, 0.65f, 0.0f},   // 1 Studio Tape
-    {130.0f, 6800.0f, 1.85f, 1.10f, 1.15f, 0.0f},   // 2 Echoplex
-    {160.0f, 5200.0f, 2.05f, 0.90f, 1.35f, 0.0f},   // 3 Space Echo
-    {140.0f, 4100.0f, 1.65f, 0.65f, 1.80f, 0.15f},  // 4 Memory Man BBD
-    {180.0f, 3200.0f, 1.75f, 0.45f, 0.90f, 0.2f},   // 5 DM-2
+    {130.0f, 6800.0f, 1.85f, 1.10f, 1.15f, 0.0f},   // 2 Tube Tape
+    {160.0f, 5200.0f, 2.05f, 0.90f, 1.35f, 0.0f},   // 3 Multi-Head
+    {140.0f, 4100.0f, 1.65f, 0.65f, 1.80f, 0.15f},  // 4 Chorus BBD
+    {180.0f, 3200.0f, 1.75f, 0.45f, 0.90f, 0.2f},   // 5 Dark BBD
     {220.0f, 4500.0f, 1.90f, 1.95f, 2.40f, 0.18f},  // 6 Oil Can
-    {45.0f, 14500.0f, 1.05f, 0.30f, 0.12f, 0.08f},  // 7 PCM42
+    {45.0f, 14500.0f, 1.05f, 0.30f, 0.12f, 0.08f},  // 7 Studio Digital
     {260.0f, 3800.0f, 2.35f, 1.60f, 2.10f, 0.28f},  // 8 Cheap Tape
     {480.0f, 2900.0f, 2.60f, 0.40f, 0.10f, 0.22f},  // 9 Telephone
     {310.0f, 7500.0f, 1.95f, 0.85f, 0.55f, 0.12f},  // 10 FM Radio
@@ -34,7 +34,7 @@ constexpr std::array<EchoStyleProfile, 12> kEchoStyles = {{
 }};
 
 // -----------------------------------------------------------------------------
-// 6. EchoKid (reimagines EchoBoy)
+// 6. EchoKid (multi-voice tape & BBD echo)
 // Params:
 // 0: Mode (0=Single, 1=Dual, 2=Ping-Pong, 3=Rhythm)
 // 1: TimeMs (10..2000)
@@ -279,7 +279,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 7. EchoKidJr (reimagines EchoBoy Jr.)
+// 7. EchoKidJr (compact analog echo pedal)
 // Params: 0 Style (0..6), 1 TimeMs, 2 Sync, 3 Division, 4 Feedback, 5 Saturation,
 //         6 Mode (0=Normal, 1=Wide, 2=PingPong), 7 Glide, 8 Mix,
 //         9 Duck [X-MOD], 10 DubHold (bool) [X-MOD]
@@ -337,7 +337,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 8. TimeWarp93 (reimagines PrimalTap — Lexicon Prime Time Model 93)
+// 8. TimeWarp93 (dual clock-divided retro digital delay)
 // Params: 0 DelayAMs (20..1024), 1 DelayBMs (20..1024), 2 Multiply (0=1x,1=2x,2=4x,3=8x),
 //         3 InputDrive, 4 Feedback, 5 FbMode (0=Normal,1=Cross,2=Parallel),
 //         6 VcoRate, 7 VcoDepth, 8 RolloffHz, 9 Freeze (bool), 10 Mix,
@@ -483,7 +483,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 9. PocketTap (reimagines Little PrimalTap)
+// 9. PocketTap (lo-fi clock-halving delay)
 // Params: 0 TimeMs, 1 Feedback, 2 Adjust, 3 Multiply (0..3), 4 Freeze, 5 Mix,
 //         6 ReverseFreeze [X-MOD], 7 VcoDrift [X-MOD]
 // -----------------------------------------------------------------------------
@@ -563,7 +563,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 10. PrismGrain (reimagines Crystallizer — Eventide H3000 Reverse-Shift)
+// 10. PrismGrain (reverse granular pitch shimmer)
 // Params: 0 PitchCents (-2400..2400), 1 SpliceMs (25..700), 2 DelayMs (0..1500),
 //         3 Recycle (0..0.96), 4 Reverse (bool), 5 GateDuck (-1..1),
 //         6 LowCutHz, 7 HighCutHz, 8 Mix,

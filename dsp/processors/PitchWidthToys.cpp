@@ -255,7 +255,7 @@ struct FormantEnvelopeShaper {
 };
 
 // -----------------------------------------------------------------------------
-// 14. AlterKid (reimagines Little AlterBoy)
+// 14. AlterKid (vocal pitch & formant shifter)
 // Params:
 // 0: Pitch (-12..12 st)
 // 1: Formant (-12..12 st)
@@ -432,7 +432,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 15. WideShift (reimagines MicroShift — H3000/AMS stereo ADT doubler)
+// 15. WideShift (micro-pitch stereo ADT doubler)
 // Params: 0 Style (0=I, 1=II, 2=III), 1 Mix, 2 FocusHz (80..2000),
 //         3 Delay (0=Tight..1=Loose), 4 Detune (0..1),
 //         5 MonoSafe (0..1) [X-MOD]
@@ -559,7 +559,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 16. PocketShift (reimagines Little MicroShift)
+// 16. PocketShift (one-knob ADT stereo widener)
 // Params: 0 Style (0=I,1=II,2=III), 1 Mix,
 //         2 BassFocus (0..1) [X-MOD], 3 MonoAudition (bool) [X-MOD]
 // -----------------------------------------------------------------------------

@@ -17,13 +17,13 @@ import {
 const PLUGIN_HARDWARE = Object.freeze({
   // Saturation & Dynamics
   guillotine:    { finish: 'wrinkle-black',           u: 2, layout: 'hero-center', hero: ['drive'], heroSwitches: ['punish'], style: 'bakelite', inline: ['style', 'drive', 'punish', 'tone'], vuVariant: 'weston', meterKind: 'vu' },
-  glowtube:      { finish: 'altec-hammered-olive',    u: 2, layout: 'dual-hero',   hero: ['input', 'output'], style: 'bakelite', inline: ['input', 'bass', 'treble', 'output'], vuVariant: 'tungsten', meterKind: 'vu' },
-  pocketglow:    { finish: 'altec-hammered-olive',    u: 1, layout: 'hero-center', hero: ['heat'], style: 'bakelite', inline: ['heat', 'bias', 'air'], vuVariant: 'tungsten', meterKind: 'vu' },
+  glowtube:      { finish: 'hammered-olive',    u: 2, layout: 'dual-hero',   hero: ['input', 'output'], style: 'bakelite', inline: ['input', 'bass', 'treble', 'output'], vuVariant: 'tungsten', meterKind: 'vu' },
+  pocketglow:    { finish: 'hammered-olive',    u: 1, layout: 'hero-center', hero: ['heat'], style: 'bakelite', inline: ['heat', 'bias', 'air'], vuVariant: 'tungsten', meterKind: 'vu' },
   gremlindeluxe: { finish: 'wrinkle-black',           u: 2, layout: 'dual-hero',   hero: ['crush', 'crunch'], style: 'bakelite', capColor: '#8d2b28', inline: ['crush', 'crunch', 'fast', 'darkness'], meterKind: 'gr' },
   gremlin:       { finish: 'wrinkle-black',           u: 1, layout: 'dual-hero',   hero: ['crush', 'crunch'], style: 'bakelite', capColor: '#8d2b28', inline: ['crush', 'crunch', 'fast'], meterKind: 'gr' },
   // Echo & Granular
-  echokid:       { finish: 'altec-hammered-olive',    u: 3, layout: 'hero-center', hero: ['time', 'feedback'], style: 'bakelite', inline: ['style', 'time', 'feedback', 'groove'], vuVariant: 'weston', meterKind: 'vu' },
-  echokidjr:     { finish: 'altec-hammered-olive',    u: 2, layout: 'hero-center', hero: ['time', 'feedback'], style: 'chickenhead', inline: ['style', 'time', 'feedback', 'hold'], vuVariant: 'weston', meterKind: 'vu' },
+  echokid:       { finish: 'hammered-olive',    u: 3, layout: 'hero-center', hero: ['time', 'feedback'], style: 'bakelite', inline: ['style', 'time', 'feedback', 'groove'], vuVariant: 'weston', meterKind: 'vu' },
+  echokidjr:     { finish: 'hammered-olive',    u: 2, layout: 'hero-center', hero: ['time', 'feedback'], style: 'chickenhead', inline: ['style', 'time', 'feedback', 'hold'], vuVariant: 'weston', meterKind: 'vu' },
   timewarp93:    { finish: 'brushed-anodized-dark',   u: 2, layout: 'hero-center', hero: ['delayA', 'delayB'], heroSwitches: ['freeze'], style: 'collet', inline: ['delayA', 'delayB', 'multiply', 'freeze'], meterKind: 'level' },
   pockettap:     { finish: 'brushed-anodized-dark',   u: 1, layout: 'hero-center', hero: ['time'], heroSwitches: ['freeze'], style: 'collet', inline: ['time', 'feedback', 'multiply', 'freeze'], meterKind: 'level' },
   prismgrain:    { finish: 'industrial-putty-tan',    u: 3, layout: 'hero-center', hero: ['pitch', 'delay'], heroSwitches: ['reverse'], style: 'collet', inline: ['pitch', 'splice', 'delay', 'recycle'], meterKind: 'level' },
@@ -746,7 +746,7 @@ function renderRackSlots() {
 
     const jewel = createHardwareSwitch({ id: `jewel-${idx}`, name: `${meta.name} status`, kind: 2, min: 0, max: 1, def: 1 }, slot.bypass ? 0 : 1, {
       variant: 'jewel',
-      color: hw.finish === 'altec-hammered-olive' ? 'amber' : (meta.categoryId === 1 ? 'emerald' : (meta.categoryId === 2 ? 'teal' : 'red')),
+      color: hw.finish === 'hammered-olive' ? 'amber' : (meta.categoryId === 1 ? 'emerald' : (meta.categoryId === 2 ? 'teal' : 'red')),
       size: 15,
       showLabel: false,
     });
@@ -1175,7 +1175,7 @@ function buildPresetBrowser(meta) {
   const search = document.createElement('input');
   search.type = 'search';
   search.className = 'preset-search';
-  search.placeholder = 'Search presets, category, lineage…';
+  search.placeholder = 'Search presets, category, archetype…';
   search.value = presetSearchQuery;
 
   const tagsRow = el('div', 'preset-tags');
@@ -1320,7 +1320,7 @@ function renderPedestalFaceplate(meta) {
   const identity = el('div', 'fp-identity');
   const jewel = createHardwareSwitch({ id: `fp-jewel-${meta.slug}`, name: `${meta.name} active`, kind: 2, min: 0, max: 1, def: 1 }, 1, {
     variant: 'jewel',
-    color: hw.finish === 'altec-hammered-olive' ? 'amber' : (meta.categoryId === 1 ? 'emerald' : (meta.categoryId === 2 ? 'teal' : 'red')),
+    color: hw.finish === 'hammered-olive' ? 'amber' : (meta.categoryId === 1 ? 'emerald' : (meta.categoryId === 2 ? 'teal' : 'red')),
     size: 17,
     showLabel: false,
   });
@@ -1483,7 +1483,7 @@ function renderPedestalFaceplate(meta) {
   };
 
   if (hw.layout === 'console-eq') {
-    // Authentic horizontal Siemens W295b broadcast console bays
+    // Horizontal broadcast console bays
     const bays = [
       { title: 'LOW · 60 Hz', ids: ['low'] },
       { title: 'MID · PROP-Q', ids: ['mid', 'midfreq'] },
