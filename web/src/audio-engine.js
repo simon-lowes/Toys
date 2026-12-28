@@ -26,6 +26,7 @@ export class ToysAudioEngine {
     this.onMeters = null;
     this.onRackState = null;
     this.onStatus = null;
+    this.onImportResult = null;
   }
 
   async loadMetadata() {
@@ -57,6 +58,7 @@ export class ToysAudioEngine {
       if (!msg) return;
       if (msg.type === 'meters' && this.onMeters) this.onMeters(msg.data);
       else if (msg.type === 'rackState' && this.onRackState) this.onRackState(JSON.parse(msg.json));
+      else if (msg.type === 'importResult' && this.onImportResult) this.onImportResult(Boolean(msg.ok));
       else if (msg.type === 'error' && this.onStatus) this.onStatus(`Wasm error: ${msg.error}`, true);
       else if (msg.type === 'ready' && this.onStatus) this.onStatus(`Wasm DSP active @ 48 kHz (${this.engineTier})`);
     };
@@ -199,9 +201,10 @@ export class ToysAudioEngine {
       case 'rackGetState': this.postMainRackState(); break;
       case 'rackSetState': {
         const ptr = this.writeUtf8Main(msg.json || '');
-        w._toys_rack_set_state_json(ptr);
+        const ok = w._toys_rack_set_state_json(ptr);
         w._free(ptr);
         this.postMainRackState();
+        if (this.onImportResult) this.onImportResult(Boolean(ok));
         break;
       }
       case 'singleSelect': w._toys_single_select(msg.toyId); break;

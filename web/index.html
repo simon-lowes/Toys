@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TOYS — Reimagined 23-Plugin Audio Suite &amp; ToyBox Effect Rack</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23212327' stroke='%23d48c38' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23d95d39'/%3E%3Cline x1='16' y1='16' x2='21' y2='10' stroke='%23f2eee6' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
-  <meta name="description" content="WebAssembly browser studio and effect rack hosting all 23 reimagined TOYS analog audio processors in real time.">
+  <meta name="description" content="WebAssembly browser studio and 19-inch effect rack hosting all 22 reimagined TOYS analog audio processors plus ToyBox Rack in real time.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles/tokens.css">
+  <link rel="stylesheet" href="./styles/faceplates.css">
   <link rel="stylesheet" href="./styles/studio.css">
 </head>
 <body>
@@ -17,7 +18,8 @@
     <header class="studio-header brushed">
       <div class="brand-group">
         <h1>TOYS</h1>
-        <p class="brand-sub">23 Reimagined Analog &amp; Spatial Processors // WebAssembly Studio</p>
+        <span class="brand-badge">Studio v2</span>
+        <p class="brand-sub">22 Processors (+ ToyBox Rack) // WebAssembly Studio</p>
       </div>
 
       <nav class="mode-tabs" aria-label="Studio mode">
@@ -31,7 +33,7 @@
       </div>
     </header>
 
-    <section class="transport-bar brushed" aria-label="Audio source and telemetry">
+    <section class="transport-bar brushed" aria-label="Audio source and compact output telemetry">
       <div class="source-controls">
         <button id="btn-play" type="button" class="btn btn-primary" aria-pressed="false">Start Audio</button>
 
@@ -51,7 +53,7 @@
 
         <label class="field-inline" for="bpm-input">
           BPM
-          <input id="bpm-input" type="number" min="40" max="240" value="120" style="width: 68px;">
+          <input id="bpm-input" type="number" min="40" max="240" step="1" value="120" style="width: 68px;">
         </label>
 
         <label class="btn file-label" for="file-upload">
@@ -63,28 +65,35 @@
         <span id="audio-status" class="status-toast" aria-live="polite">Engine ready — press Start Audio</span>
       </div>
 
-      <div class="scope-wrap">
-        <div class="scope-meta">
-          <span id="scope-label">TELEMETRY // TOYBOX RACK</span>
-          <span id="scope-readout">CORR +1.00 | GR 0.0 dB</span>
+      <div class="transport-meters" aria-label="Live stereo output telemetry">
+        <div class="t-meter-group">
+          <span class="t-meter-label">IN</span>
+          <div id="transport-in-leds" class="t-meter-stack"></div>
         </div>
-        <canvas id="studio-scope" width="640" height="76"></canvas>
+        <div class="t-meter-group">
+          <span class="t-meter-label">OUT</span>
+          <div id="transport-out-leds" class="t-meter-stack"></div>
+        </div>
+        <span id="scope-readout" class="t-readout">CORR +1.00 | GR 0.0 dB</span>
       </div>
     </section>
 
     <main>
-      <!-- Mode 1: 8-Slot ToyBox Effect Rack -->
-      <section id="view-rack" class="rack-layout" aria-label="ToyBox multi-effect rack">
+      <!-- Mode 1: 19-Inch Studio Rack Enclosure & Master Console Strip -->
+      <section id="view-rack" class="rack-layout" aria-label="ToyBox 19-inch multi-effect rack">
         <div class="rack-toolbar brushed">
           <div class="source-controls">
             <label class="field-inline" for="rack-preset-select">
               Chain Preset
               <select id="rack-preset-select"></select>
             </label>
+            <button id="btn-rack-prev" type="button" class="btn btn-sm" title="Previous chain preset" aria-label="Previous chain preset">◀</button>
+            <button id="btn-rack-next" type="button" class="btn btn-sm" title="Next chain preset" aria-label="Next chain preset">▶</button>
           </div>
           <div class="source-controls">
+            <span id="slot-count-label" class="slot-count-badge">0 / 8 Slots</span>
             <label class="field-inline" for="add-toy-select">
-              Add Module
+              Mount
               <select id="add-toy-select"></select>
             </label>
             <button id="btn-add-slot" type="button" class="btn btn-primary">+ Add Toy</button>
@@ -92,29 +101,93 @@
           </div>
         </div>
 
-        <div id="rack-slots" class="rack-slots"></div>
+        <div class="rack-enclosure" aria-label="19-inch walnut studio equipment rack">
+          <div class="rack-walnut" aria-hidden="true"></div>
+          <div class="rack-rail" aria-hidden="true"></div>
 
-        <section class="global-strip brushed" aria-label="Global rack and recycle controls">
-          <div class="global-strip-head">
-            <span>Global Bus &amp; Conditioned Recycle Loop</span>
-            <span id="slot-count-label">0 / 8 Slots</span>
+          <div class="rack-bay">
+            <div id="rack-slots" class="rack-slots" role="list" aria-label="Mounted rack modules"></div>
+            <div id="rack-vent-plates" aria-hidden="true"></div>
+
+            <!-- 19-Inch Master Console Strip -->
+            <section class="rack-master-console" aria-label="ToyBox Rack master console strip">
+              <div class="rack-ear" aria-hidden="true">
+                <span class="rack-screw" style="--screw-rot: -18deg;"></span>
+                <span class="rack-ear-slotnum">MST</span>
+                <span class="rack-screw" style="--screw-rot: 44deg;"></span>
+              </div>
+
+              <div class="master-body">
+                <div class="master-head">
+                  <span class="master-title">ToyBox Rack // Master Console Bridge</span>
+                  <span id="rack-scope-label" class="master-sub">MACRO × RECYCLE XY DUB PAD &amp; CONDITIONED LOOP</span>
+                </div>
+
+                <div class="master-grid">
+                  <div class="master-viz-bay">
+                    <div class="master-viz-meta">
+                      <span>Interactive Dub Matrix</span>
+                      <span id="rack-loop-readout">LOOP: 140 Hz – 6.5 kHz · +0 st</span>
+                    </div>
+                    <div id="rack-viz-mount" class="viz-canvas-slot">
+                      <canvas id="studio-scope" width="640" height="200"></canvas>
+                    </div>
+                  </div>
+
+                  <div class="master-knobs-bay">
+                    <div class="master-knob-group">
+                      <p class="master-knob-group-label">Global Bus I/O &amp; Parallel</p>
+                      <div id="rack-global-io" class="master-knob-row"></div>
+                    </div>
+                    <div class="master-knob-group">
+                      <p class="master-knob-group-label">Conditioned Recycle Loop &amp; Macro</p>
+                      <div id="rack-global-recycle" class="master-knob-row"></div>
+                    </div>
+                  </div>
+
+                  <div class="master-meters-bay">
+                    <span class="master-meter-tag">Stereo Output VU</span>
+                    <div id="master-vu-pair" class="master-vu-pair"></div>
+                    <div class="master-meter-row">
+                      <span class="master-meter-tag">GR / REC</span>
+                      <div id="master-gr-ladder"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="rack-ear rack-ear--right" aria-hidden="true">
+                <span class="rack-screw" style="--screw-rot: 62deg;"></span>
+                <span class="rack-ear-slotnum">BUS</span>
+                <span class="rack-screw" style="--screw-rot: -36deg;"></span>
+              </div>
+            </section>
+
+            <div id="rack-readout-bar" class="readout-bar" aria-live="polite">
+              <span id="rack-readout-text">ToyBox Rack ready — drag module handles (⋮⋮) to reorder signal chain, or hover any knob for details.</span>
+              <span class="readout-bar-hint">Shift+drag = 5× fine · Dbl-click = reset · Click value to type</span>
+            </div>
           </div>
-          <div id="rack-global-controls" class="global-grid"></div>
-        </section>
+
+          <div class="rack-rail" aria-hidden="true"></div>
+          <div class="rack-walnut rack-walnut--right" aria-hidden="true"></div>
+        </div>
+
+        <div id="rack-live-region" class="sr-only" aria-live="polite"></div>
       </section>
 
-      <!-- Mode 2: Individual 22-Toy Pedestal -->
+      <!-- Mode 2: Individual 22-Toy Pedestal (+ ToyBox Rack note) -->
       <section id="view-single" class="pedestal-layout hidden" aria-label="Single plugin pedestal">
-        <aside id="catalog-sidebar" class="catalog-sidebar brushed" aria-label="All 22 TOYS plugins"></aside>
-        <div id="pedestal-faceplate" class="pedestal-faceplate brushed"></div>
+        <aside id="catalog-sidebar" class="catalog-sidebar brushed" aria-label="22 Processors (+ ToyBox Rack)"></aside>
+        <div id="pedestal-faceplate" class="pedestal-faceplate fp-surface" data-finish="wrinkle-black"></div>
       </section>
     </main>
   </div>
 
   <!-- Native Dialog: Rack Patch JSON Import/Export -->
-  <dialog id="dialog-patch" aria-labelledby="dialog-patch-title">
+  <dialog id="dialog-patch" closedby="any" aria-labelledby="dialog-patch-title">
     <h1 id="dialog-patch-title">ToyBox Rack Patch JSON</h1>
-    <p style="margin:0;color:var(--ink-secondary);font-size:12.5px;">Copy this JSON to share chains with friends or paste a saved patch to load it instantly into the WebAssembly rack.</p>
+    <p style="margin:0;color:var(--ink-secondary);font-size:12.5px;">Copy this JSON to share chains or paste a saved patch to load it into the WebAssembly rack.</p>
     <textarea id="patch-json-area" class="patch-textarea" aria-label="Rack patch JSON"></textarea>
     <div id="patch-msg" class="status-toast" aria-live="polite"></div>
     <div class="dialog-actions">
@@ -127,7 +200,7 @@
   </dialog>
 
   <!-- Native Dialog: Cross-Platform DAW Install Guide -->
-  <dialog id="dialog-install" aria-labelledby="dialog-install-title">
+  <dialog id="dialog-install" closedby="any" aria-labelledby="dialog-install-title">
     <h1 id="dialog-install-title">Native DAW Installation Guide (VST3 / AU / CLAP)</h1>
     <p style="margin:0;color:var(--ink-secondary);font-size:12.5px;">All 23 TOYS plugins use unique IDs under manufacturer <code>Toys</code> (<code>TyAu</code>) so they sit cleanly alongside official Soundtoys plugins.</p>
     <table class="install-table">

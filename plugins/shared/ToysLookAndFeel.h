@@ -28,11 +28,68 @@ public:
                               bool shouldDrawButtonAsHighlighted,
                               bool shouldDrawButtonAsDown) override;
 
+    void drawButtonText(juce::Graphics&, juce::TextButton&,
+                        bool shouldDrawButtonAsHighlighted,
+                        bool shouldDrawButtonAsDown) override;
+
+    void drawScrollbar(juce::Graphics&, juce::ScrollBar&, int x, int y,
+                       int width, int height, bool isScrollbarVertical,
+                       int thumbStartPosition, int thumbSize,
+                       bool isMouseOver, bool isMouseDown) override;
+
+    void drawTooltip(juce::Graphics&, const juce::String& text, int width, int height) override;
+
+    // -------------------------------------------------------------------------
+    // Authentic studio surface & hardware renderers (315 deg overhead key light)
+    // -------------------------------------------------------------------------
     static void drawBrushedPanel(juce::Graphics& g, juce::Rectangle<float> bounds,
                                  juce::Colour topCol, juce::Colour botCol,
                                  juce::Colour accent, float radius = 8.0f);
 
+    static void drawBrushedFaceplate(juce::Graphics& g, juce::Rectangle<float> bounds,
+                                     juce::Colour topCol, juce::Colour botCol,
+                                     juce::Colour accent, float radius = 8.0f,
+                                     bool showPinstripe = true);
+
+    static void drawWrinklePanel(juce::Graphics& g, juce::Rectangle<float> bounds,
+                                 juce::Colour baseCol, juce::Colour accent,
+                                 float radius = 8.0f);
+
+    static void drawOlivePanel(juce::Graphics& g, juce::Rectangle<float> bounds,
+                               juce::Colour baseCol, juce::Colour accent,
+                               float radius = 8.0f);
+
+    static void drawBroadcastPanel(juce::Graphics& g, juce::Rectangle<float> bounds,
+                                   juce::Colour baseCol, juce::Colour accent,
+                                   float radius = 8.0f);
+
+    static void drawWalnutRail(juce::Graphics& g, juce::Rectangle<float> bounds,
+                               bool leftSide);
+
+    static void drawAnodizedRail(juce::Graphics& g, juce::Rectangle<float> bounds,
+                                 bool leftSide, float holeStepPx = 42.0f);
+
+    static void drawRackScrew(juce::Graphics& g, juce::Point<float> centre,
+                              float radius = 6.0f, float slotAngleRad = 0.4f);
+
+    static void drawVentedBlankPlate(juce::Graphics& g, juce::Rectangle<float> bounds,
+                                     bool showDropHint = false, bool dragHover = false);
+
+    static void drawJewelLamp(juce::Graphics& g, juce::Rectangle<float> bounds,
+                              juce::Colour tint, bool lit, float intensity = 1.0f);
+
 private:
+    static juce::Image getWrinkleNoiseTile();
+    static juce::Image getHammerDimpleTile();
+    static juce::Image getStippleTile();
+
+    void drawRecessedWell(juce::Graphics& g, juce::Rectangle<float> bounds, float radius) const;
+    void drawIlluminatedCap(juce::Graphics& g, juce::Rectangle<float> bounds,
+                            const juce::String& text, juce::Colour baseTint,
+                            bool on, bool highlighted, bool down, bool isPunish) const;
+    void drawBatToggle(juce::Graphics& g, juce::Rectangle<float> bounds,
+                       const juce::String& text, bool on, bool highlighted) const;
+
     juce::Colour accent_;
 };
 

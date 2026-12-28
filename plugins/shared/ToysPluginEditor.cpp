@@ -1,14 +1,25 @@
 #include "ToysPluginEditor.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace toys::plugin {
 
 ToysPluginEditor::ToysPluginEditor(ToysPluginProcessor& proc)
     : AudioProcessorEditor(&proc),
       processor_(proc),
-      lnf_(proc.getMetadata().accentHex) {
+      faceplate_(getToyFaceplateSpec(proc.getToyId())),
+      lnf_(faceplate_.accentHex) {
     setLookAndFeel(&lnf_);
 
     const auto& meta = processor_.getMetadata();
+    const auto accent = lnf_.getAccent();
+
+    // Zone 1: Preset prev/next + ComboBox
+    prevPresetBtn_.setTooltip("Previous Preset");
+    prevPresetBtn_.onClick = [this] { selectPresetOffset(-1); };
+    addAndMakeVisible(prevPresetBtn_);
+
     presetBox_.setTextWhenNothingSelected("Factory Presets");
     for (int i = 0; i < static_cast<int>(meta.presets.size()); ++i) {
         presetBox_.addItem(meta.presets[static_cast<size_t>(i)].name, i + 1);
@@ -20,67 +31,165 @@ ToysPluginEditor::ToysPluginEditor(ToysPluginProcessor& proc)
     };
     addAndMakeVisible(presetBox_);
 
+    nextPresetBtn_.setTooltip("Next Preset");
+    nextPresetBtn_.onClick = [this] { selectPresetOffset(1); };
+    addAndMakeVisible(nextPresetBtn_);
+
+    // Dual A | B LED indicators + Copy
     processor_.saveSnapshotAB(false);
     processor_.saveSnapshotAB(true);
-    abButton_.onClick = [this] {
-        processor_.saveSnapshotAB(viewingB_);
-        viewingB_ = !viewingB_;
-        processor_.recallSnapshotAB(viewingB_);
-        abButton_.setButtonText(viewingB_ ? "State: B" : "State: A");
-    };
-    abButton_.setButtonText("State: A");
-    addAndMakeVisible(abButton_);
 
+    btnA_.getProperties().set("switchStyle", "pushbutton");
+    btnA_.getProperties().set("switchColour", static_cast<juce::int64>(0xFFE5A93Bu));
+    btnA_.setClickingTogglesState(false);
+    btnA_.setToggleState(true, juce::dontSendNotification);
+    btnA_.setTooltip("Recall Snapshot A");
+    btnA_.onClick = [this] { switchAB(false); };
+    addAndMakeVisible(btnA_);
+
+    btnB_.getProperties().set("switchStyle", "pushbutton");
+    btnB_.getProperties().set("switchColour", static_cast<juce::int64>(0xFFE5A93Bu));
+    btnB_.setClickingTogglesState(false);
+    btnB_.setToggleState(false, juce::dontSendNotification);
+    btnB_.setTooltip("Recall Snapshot B");
+    btnB_.onClick = [this] { switchAB(true); };
+    addAndMakeVisible(btnB_);
+
+    copyAbBtn_.setTooltip("Copy active snapshot into the alternate A/B slot");
+    copyAbBtn_.onClick = [this] {
+        processor_.saveSnapshotAB(!viewingB_);
+        updateHint(viewingB_ ? "COPIED STATE B  →  STATE A" : "COPIED STATE A  →  STATE B");
+    };
+    addAndMakeVisible(copyAbBtn_);
+
+    // Zone 2: Interactive Direct-Manipulation Display + Ballistic VU & LED Ladders
+    inMeterL_ = std::make_unique<LedLadderComponent>(LedLadderComponent::Mode::Level, LedLadderComponent::Orientation::Vertical, 12, "IL");
+    inMeterR_ = std::make_unique<LedLadderComponent>(LedLadderComponent::Mode::Level, LedLadderComponent::Orientation::Vertical, 12, "IR");
+    addAndMakeVisible(*inMeterL_);
+    addAndMakeVisible(*inMeterR_);
+
+    viz_ = std::make_unique<InteractiveVizComponent>(processor_.getToyId(), accent);
     auto& apvts = processor_.getApvts();
-    for (const auto& p : meta.params) {
-        ParamControl ctrl;
-        ctrl.spec = &p;
+    viz_->getParam = [&apvts, &meta](int idx) {
+        if (idx >= 0 && idx < static_cast<int>(meta.params.size())) {
+            if (auto* raw = apvts.getRawParameterValue(meta.params[static_cast<size_t>(idx)].id)) {
+                return raw->load(std::memory_order_relaxed);
+            }
+        }
+        return 0.0f;
+    };
+    viz_->setParam = [&apvts, &meta](int idx, float val) {
+        if (idx >= 0 && idx < static_cast<int>(meta.params.size())) {
+            if (auto* p = apvts.getParameter(meta.params[static_cast<size_t>(idx)].id)) {
+                p->setValueNotifyingHost(p->convertTo0to1(val));
+            }
+        }
+    };
+    viz_->beginGesture = [&apvts, &meta](int idx) {
+        if (idx >= 0 && idx < static_cast<int>(meta.params.size())) {
+            if (auto* p = apvts.getParameter(meta.params[static_cast<size_t>(idx)].id)) p->beginChangeGesture();
+        }
+    };
+    viz_->endGesture = [&apvts, &meta](int idx) {
+        if (idx >= 0 && idx < static_cast<int>(meta.params.size())) {
+            if (auto* p = apvts.getParameter(meta.params[static_cast<size_t>(idx)].id)) p->endChangeGesture();
+        }
+    };
+    viz_->onHoverHint = [this](const juce::String& txt) { updateHint(txt); };
+    addAndMakeVisible(*viz_);
+
+    // Right meter bay per faceplate archetype
+    if (faceplate_.meter == MeterArchetype::LedGr) {
+        auxLadder_ = std::make_unique<LedLadderComponent>(LedLadderComponent::Mode::GainReduction, LedLadderComponent::Orientation::Vertical, 12, "GR");
+        addAndMakeVisible(*auxLadder_);
+    } else {
+        const auto vuStyle = (faceplate_.meter == MeterArchetype::BbcBlack)
+                                 ? AnalogVuMeterComponent::Style::BbcBlack
+                                 : (faceplate_.meter == MeterArchetype::WestonBuff
+                                        ? AnalogVuMeterComponent::Style::WestonBuff
+                                        : AnalogVuMeterComponent::Style::VintageAged);
+        vuMeter_ = std::make_unique<AnalogVuMeterComponent>(vuStyle, faceplate_.meter == MeterArchetype::BbcBlack ? "PPM" : "VU");
+        addAndMakeVisible(*vuMeter_);
+    }
+    outMeterL_ = std::make_unique<LedLadderComponent>(LedLadderComponent::Mode::Level, LedLadderComponent::Orientation::Vertical, 12, "OL");
+    outMeterR_ = std::make_unique<LedLadderComponent>(LedLadderComponent::Mode::Level, LedLadderComponent::Orientation::Vertical, 12, "OR");
+    addAndMakeVisible(*outMeterL_);
+    addAndMakeVisible(*outMeterR_);
+
+    // Zone 3 & 4: Core controls & hinged X-MOD controls
+    xmodLatchBtn_.setTooltip("Fold or expand the X-MOD creative upgrade tray");
+    xmodLatchBtn_.onClick = [this] {
+        xmodOpen_ = !xmodOpen_;
+        xmodLatchBtn_.setButtonText(xmodOpen_ ? "X-MOD -" : "X-MOD +");
+        for (auto& c : xmodControls_) {
+            if (c->label) c->label->setVisible(xmodOpen_ && c->toggle == nullptr);
+            if (c->knob) c->knob->setVisible(xmodOpen_);
+            if (c->toggle) c->toggle->setVisible(xmodOpen_);
+            if (c->combo) c->combo->setVisible(xmodOpen_);
+        }
+        resized();
+        repaint();
+    };
+    xmodLatchBtn_.setButtonText("X-MOD -");
+    addAndMakeVisible(xmodLatchBtn_);
+
+    for (size_t i = 0; i < meta.params.size(); ++i) {
+        const auto& p = meta.params[i];
+        auto ctrl = std::make_unique<ParamControl>();
+        ctrl->paramIdx = static_cast<int>(i);
+        ctrl->spec = &p;
+        ctrl->isHero = std::find(faceplate_.heroParams.begin(), faceplate_.heroParams.end(), static_cast<int>(i))
+                       != faceplate_.heroParams.end();
+
         auto lbl = std::make_unique<juce::Label>();
-        lbl->setText(p.name, juce::dontSendNotification);
+        lbl->setText(getShortLabel(p), juce::dontSendNotification);
         lbl->setJustificationType(juce::Justification::centred);
-        lbl->setFont(juce::FontOptions(11.0f, p.isXMod ? juce::Font::bold : juce::Font::plain));
+        lbl->setFont(juce::FontOptions(ctrl->isHero ? 10.5f : 9.5f, juce::Font::bold));
         lbl->setColour(juce::Label::textColourId,
-                       p.isXMod ? lnf_.getAccent().brighter(0.35f) : juce::Colour(0xFFDAD5CB));
+                       p.isXMod ? accent.brighter(0.32f) : juce::Colour(0xFFE4DDD0));
         addAndMakeVisible(*lbl);
-        ctrl.label = std::move(lbl);
+        ctrl->label = std::move(lbl);
 
         if (p.kind == ParamKind::Bool) {
-            auto btn = std::make_unique<juce::ToggleButton>(p.name);
-            ctrl.label->setVisible(false);
-            ctrl.btnAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(apvts, p.id, *btn);
+            ctrl->label->setVisible(false);
+            auto btn = std::make_unique<juce::ToggleButton>(getShortLabel(p));
+            btn->getProperties().set("switchStyle", getSwitchStyleForParam(p));
+            btn->getProperties().set("switchColour", static_cast<juce::int64>(getSwitchTintForParam(p, accent).getARGB()));
+            btn->setTooltip(juce::String(p.name) + " (toggle)");
+            ctrl->btnAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(apvts, p.id, *btn);
             addAndMakeVisible(*btn);
-            ctrl.toggle = std::move(btn);
+            ctrl->toggle = std::move(btn);
         } else if (p.kind == ParamKind::Choice) {
             auto box = std::make_unique<juce::ComboBox>();
             for (size_t ci = 0; ci < p.choices.size(); ++ci) {
                 box->addItem(p.choices[ci], static_cast<int>(ci) + 1);
             }
-            ctrl.comboAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(apvts, p.id, *box);
+            box->setTooltip(p.name);
+            ctrl->comboAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(apvts, p.id, *box);
             addAndMakeVisible(*box);
-            ctrl.combo = std::move(box);
+            ctrl->combo = std::move(box);
         } else {
-            auto sld = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag,
-                                                      juce::Slider::TextBoxBelow);
-            sld->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 68, 16);
-            sld->setColour(juce::Slider::rotarySliderFillColourId,
-                           p.isXMod ? lnf_.getAccent().brighter(0.18f) : lnf_.getAccent());
-            sld->setColour(juce::Slider::textBoxTextColourId, juce::Colour(0xFFDFDAD0));
-            sld->setColour(juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-            if (p.unit && p.unit[0] != '\0') {
-                sld->setTextValueSuffix(juce::String(" ") + p.unit);
-            }
-            ctrl.sliderAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, p.id, *sld);
-            addAndMakeVisible(*sld);
-            ctrl.slider = std::move(sld);
+            const auto kStyle = getKnobStyleForParam(processor_.getToyId(), p, ctrl->isHero);
+            const auto capCol = getKnobCapColourForParam(processor_.getToyId(), p);
+            const auto kAccent = p.isXMod ? accent.brighter(0.18f) : accent;
+            auto knob = std::make_unique<HardwareKnob>(p, kStyle, kAccent, capCol, true);
+            knob->onHoverHint = [this](const juce::String& txt) { updateHint(txt); };
+            ctrl->sliderAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, p.id, *knob);
+            addAndMakeVisible(*knob);
+            ctrl->knob = std::move(knob);
         }
 
         if (p.isXMod) xmodControls_.push_back(std::move(ctrl));
         else coreControls_.push_back(std::move(ctrl));
     }
 
+    xmodLatchBtn_.setVisible(!xmodControls_.empty());
+    activeHint_ = meta.upgradeNote;
+    lastTickSec_ = juce::Time::getMillisecondCounterHiRes() * 0.001;
+
     setResizable(true, true);
-    setResizeLimits(680, 440, 1280, 820);
-    setSize(820, 520);
+    setResizeLimits(720, 500, 1280, 820);
+    setSize(920, 620);
     startTimerHz(30);
 }
 
@@ -89,165 +198,260 @@ ToysPluginEditor::~ToysPluginEditor() {
     setLookAndFeel(nullptr);
 }
 
+void ToysPluginEditor::selectPresetOffset(int delta) {
+    const int n = presetBox_.getNumItems();
+    if (n <= 0) return;
+    int cur = presetBox_.getSelectedId() - 1;
+    if (cur < 0) cur = 0;
+    const int next = (cur + delta + n) % n;
+    presetBox_.setSelectedId(next + 1, juce::sendNotificationSync);
+}
+
+void ToysPluginEditor::switchAB(bool targetB) {
+    if (targetB == viewingB_) return;
+    processor_.saveSnapshotAB(viewingB_);
+    viewingB_ = targetB;
+    processor_.recallSnapshotAB(viewingB_);
+    btnA_.setToggleState(!viewingB_, juce::dontSendNotification);
+    btnB_.setToggleState(viewingB_, juce::dontSendNotification);
+    copyAbBtn_.setButtonText(viewingB_ ? "B>A" : "A>B");
+    presetBox_.setSelectedId(processor_.getCurrentProgram() + 1, juce::dontSendNotification);
+    updateHint(viewingB_ ? "RECALLED SNAPSHOT B" : "RECALLED SNAPSHOT A");
+    repaint();
+}
+
+void ToysPluginEditor::updateHint(const juce::String& text) {
+    const auto& meta = processor_.getMetadata();
+    const juce::String next = text.isNotEmpty() ? text : juce::String(meta.upgradeNote);
+    if (next != activeHint_) {
+        activeHint_ = next;
+        repaint(hintBarRect_);
+    }
+}
+
 void ToysPluginEditor::timerCallback() {
+    const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    const float dt = static_cast<float>(juce::jlimit(0.001, 0.1, now - lastTickSec_));
+    lastTickSec_ = now;
+
     latestMeters_ = processor_.getLatestMeters();
-    repaint(scopeRect_.expanded(2));
+    inMeterL_->setLevel(latestMeters_.inPeakL);
+    inMeterR_->setLevel(latestMeters_.inPeakR);
+    inMeterL_->step(dt);
+    inMeterR_->step(dt);
+
+    outMeterL_->setLevel(latestMeters_.outPeakL);
+    outMeterR_->setLevel(latestMeters_.outPeakR);
+    outMeterL_->step(dt);
+    outMeterR_->step(dt);
+
+    if (vuMeter_) {
+        vuMeter_->setLevel(0.5f * (latestMeters_.outRmsL + latestMeters_.outRmsR),
+                           juce::jmax(latestMeters_.outPeakL, latestMeters_.outPeakR));
+        vuMeter_->step(dt);
+    }
+    if (auxLadder_) {
+        auxLadder_->setGrDb(latestMeters_.gainReductionDb);
+        auxLadder_->step(dt);
+    }
+
+    viz_->setMeters(latestMeters_);
+
+    // Subtle jewel intensity pulse on output signal
+    const float outEnv = juce::jmax(latestMeters_.outRmsL, latestMeters_.outRmsR);
+    if (outEnv > 0.02f || latestMeters_.gainReductionDb > 0.2f) {
+        repaint(headerRect_.getX(), headerRect_.getY(), 260, headerRect_.getHeight());
+    }
 }
 
 void ToysPluginEditor::paint(juce::Graphics& g) {
     const auto& meta = processor_.getMetadata();
     const auto accent = lnf_.getAccent();
-    const auto panelTop = juce::Colour(0xFF000000u | meta.panelAltHex);
-    const auto panelBot = juce::Colour(0xFF000000u | meta.panelHex);
 
-    g.fillAll(juce::Colour(0xFF141517));
-    ToysLookAndFeel::drawBrushedPanel(g, getLocalBounds().toFloat().reduced(6.0f),
-                                      panelTop, panelBot, accent, 10.0f);
+    g.fillAll(juce::Colour(0xFF101113));
+    drawFaceplateBackground(g, getLocalBounds().toFloat().reduced(5.0f), faceplate_, 10.0f);
 
-    // Header Title + Lineage
-    g.setColour(juce::Colour(0xFFF3EFE6));
-    g.setFont(juce::FontOptions(24.0f, juce::Font::bold));
-    g.drawText(meta.name, 22, 16, 360, 28, juce::Justification::centredLeft);
+    // Subtle corner pan-head mounting screws on plugin faceplate
+    const auto fb = getLocalBounds().toFloat().reduced(5.0f);
+    ToysLookAndFeel::drawRackScrew(g, {fb.getX() + 12.0f, fb.getY() + 12.0f}, 4.5f, 0.4f);
+    ToysLookAndFeel::drawRackScrew(g, {fb.getRight() - 12.0f, fb.getY() + 12.0f}, 4.5f, -0.7f);
+    ToysLookAndFeel::drawRackScrew(g, {fb.getX() + 12.0f, fb.getBottom() - 12.0f}, 4.5f, 1.1f);
+    ToysLookAndFeel::drawRackScrew(g, {fb.getRight() - 12.0f, fb.getBottom() - 12.0f}, 4.5f, -0.25f);
 
-    g.setColour(accent.brighter(0.25f));
-    g.setFont(juce::FontOptions(11.5f, juce::Font::bold));
-    g.drawText(juce::String(meta.lineage).toUpperCase(), 24, 44, 380, 16, juce::Justification::centredLeft);
+    // Zone 1: Jewel Pilot Lamp + Title + Lineage
+    const float outGlow = juce::jlimit(0.65f, 1.25f, 0.65f + juce::jmax(latestMeters_.outRmsL, latestMeters_.outRmsR) * 1.4f);
+    ToysLookAndFeel::drawJewelLamp(g, {28.0f, static_cast<float>(headerRect_.getCentreY() - 9), 18.0f, 18.0f},
+                                   accent, true, outGlow);
 
-    // Core Panel box
+    g.setColour(juce::Colour(0xFFF2EEE6));
+    g.setFont(juce::FontOptions(22.0f, juce::Font::bold));
+    g.drawText(juce::String(meta.name).toUpperCase(), 54, headerRect_.getY() + 4, 300, 26, juce::Justification::centredLeft);
+
+    g.setColour(accent.brighter(0.28f));
+    g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
+    g.drawText(juce::String(meta.lineage).toUpperCase() + "  //  " + juce::String(meta.code),
+               55, headerRect_.getY() + 29, 320, 14, juce::Justification::centredLeft);
+
+    // Zone 2: Recessed meter bay frame
+    if (!vizBayRect_.isEmpty()) {
+        g.setColour(juce::Colours::black.withAlpha(0.32f));
+        g.fillRoundedRectangle(vizBayRect_.toFloat().expanded(2.0f), 7.0f);
+    }
+
+    // Zone 3: Core Circuit section
     if (!coreSectionRect_.isEmpty()) {
-        g.setColour(juce::Colours::black.withAlpha(0.26f));
-        g.fillRoundedRectangle(coreSectionRect_.toFloat(), 7.0f);
-        g.setColour(juce::Colours::white.withAlpha(0.08f));
-        g.drawRoundedRectangle(coreSectionRect_.toFloat(), 7.0f, 1.0f);
-        g.setColour(juce::Colour(0xFF9F9B93));
-        g.setFont(juce::FontOptions(10.0f, juce::Font::bold));
-        g.drawText("CORE CIRCUIT", coreSectionRect_.getX() + 12, coreSectionRect_.getY() + 6, 140, 14, juce::Justification::centredLeft);
+        g.setColour(juce::Colours::black.withAlpha(0.22f));
+        g.fillRoundedRectangle(coreSectionRect_.toFloat(), 6.0f);
+        g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.08f));
+        g.drawRoundedRectangle(coreSectionRect_.toFloat(), 6.0f, 0.9f);
+        g.setColour(juce::Colour(0xFFCFC8BA).withAlpha(0.85f));
+        g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
+        g.drawText("CORE CIRCUIT", coreSectionRect_.getX() + 12, coreSectionRect_.getY() + 5, 130, 13, juce::Justification::centredLeft);
+        g.setColour(juce::Colour(0xFFECE6D8).withAlpha(0.14f));
+        g.drawHorizontalLine(coreSectionRect_.getY() + 12, coreSectionRect_.getX() + 110.0f, coreSectionRect_.getRight() - 12.0f);
     }
 
-    // X-MOD Creative Upgrade Strip
+    // Zone 4: Hinged X-MOD tray
     if (!xmodSectionRect_.isEmpty()) {
-        g.setColour(accent.withAlpha(0.09f));
-        g.fillRoundedRectangle(xmodSectionRect_.toFloat(), 7.0f);
-        g.setColour(accent.withAlpha(0.45f));
-        g.drawRoundedRectangle(xmodSectionRect_.toFloat(), 7.0f, 1.1f);
+        g.setColour(accent.withAlpha(0.07f));
+        g.fillRoundedRectangle(xmodSectionRect_.toFloat(), 6.0f);
+        g.setColour(accent.withAlpha(0.42f));
+        g.drawRoundedRectangle(xmodSectionRect_.toFloat(), 6.0f, 1.0f);
         g.setColour(accent.brighter(0.32f));
-        g.setFont(juce::FontOptions(10.0f, juce::Font::bold));
-        g.drawText("X-MOD  //  REIMAGINED UPGRADES", xmodSectionRect_.getX() + 12, xmodSectionRect_.getY() + 6, 320, 14, juce::Justification::centredLeft);
+        g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
+        g.drawText("X-MOD  //  REIMAGINED UPGRADES", xmodSectionRect_.getX() + 86, xmodSectionRect_.getY() + 5, 280, 13, juce::Justification::centredLeft);
     }
 
-    // Live Hardware Scope & Meters
-    if (!scopeRect_.isEmpty()) {
-        const auto sr = scopeRect_.toFloat();
-        g.setColour(juce::Colour(0xFF0E1012));
-        g.fillRoundedRectangle(sr, 6.0f);
-        g.setColour(juce::Colours::white.withAlpha(0.12f));
-        g.drawRoundedRectangle(sr, 6.0f, 1.0f);
+    // Zone 5: Valhalla-style self-documenting bottom hint bar
+    if (!hintBarRect_.isEmpty()) {
+        g.setColour(juce::Colour(0xFF0E0F12).withAlpha(0.85f));
+        g.fillRoundedRectangle(hintBarRect_.toFloat(), 4.0f);
+        g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.07f));
+        g.drawRoundedRectangle(hintBarRect_.toFloat(), 4.0f, 0.8f);
+        g.setColour(juce::Colour(0xFFD0C9BC));
+        g.setFont(juce::FontOptions(10.5f));
+        g.drawFittedText(activeHint_, hintBarRect_.reduced(10, 1), juce::Justification::centredLeft, 1, 0.85f);
+    }
+}
 
-        // Subtle horizontal scope gridlines
-        g.setColour(juce::Colours::white.withAlpha(0.05f));
-        g.drawHorizontalLine(static_cast<int>(sr.getCentreY()), sr.getX() + 8.0f, sr.getRight() - 8.0f);
+void ToysPluginEditor::layoutSection(std::vector<ParamControl*>& ctrls, juce::Rectangle<int> rect, bool isCore) {
+    if (ctrls.empty() || rect.isEmpty()) return;
+    auto inner = rect.reduced(12, 22);
+    inner.setY(rect.getY() + 22);
+    inner.setBottom(rect.getBottom() - 6);
 
-        // Plot live vizCurve
-        const auto curveArea = sr.reduced(60.0f, 10.0f);
-        juce::Path p;
-        for (int i = 0; i < kVizCurveSize; ++i) {
-            const float x = curveArea.getX() + (static_cast<float>(i) / static_cast<float>(kVizCurveSize - 1)) * curveArea.getWidth();
-            const float v = juce::jlimit(0.0f, 1.0f, latestMeters_.vizCurve[static_cast<size_t>(i)]);
-            const float y = curveArea.getBottom() - v * curveArea.getHeight();
-            if (i == 0) p.startNewSubPath(x, y);
-            else p.lineTo(x, y);
+    const int count = static_cast<int>(ctrls.size());
+    const int cols = (isCore && inner.getHeight() > 148 && count > 7) ? ((count + 1) / 2) : count;
+    const int rows = (count + cols - 1) / cols;
+    const int cellW = inner.getWidth() / juce::jmax(1, cols);
+    const int cellH = inner.getHeight() / juce::jmax(1, rows);
+
+    // Cap knob diameters so 1280x820 stays crisp and proportional
+    const int maxKnob = isCore ? 78 : 54;
+    const int maxHero = 96;
+
+    for (int i = 0; i < count; ++i) {
+        const int r = i / cols;
+        const int c = i % cols;
+        auto cell = juce::Rectangle<int>(inner.getX() + c * cellW, inner.getY() + r * cellH, cellW, cellH).reduced(4, 2);
+        auto* ctrl = ctrls[static_cast<size_t>(i)];
+
+        if (ctrl->toggle) {
+            const bool isBig = std::strcmp(ctrl->spec->id, "punish") == 0 ||
+                               std::strcmp(ctrl->spec->id, "freeze") == 0 ||
+                               std::strcmp(ctrl->spec->id, "hold") == 0;
+            const int bw = juce::jmin(cell.getWidth(), isBig ? 104 : 112);
+            const int bh = isBig ? 34 : 28;
+            ctrl->toggle->setBounds(cell.withSizeKeepingCentre(bw, bh));
+        } else if (ctrl->combo) {
+            ctrl->label->setBounds(cell.removeFromTop(14));
+            ctrl->combo->setBounds(cell.withSizeKeepingCentre(juce::jmin(cell.getWidth(), 120), 24));
+        } else if (ctrl->knob) {
+            ctrl->label->setBounds(cell.removeFromTop(14));
+            const int cap = ctrl->isHero ? maxHero : maxKnob;
+            const int sideW = juce::jmin(cell.getWidth(), cap);
+            const int sideH = juce::jmin(cell.getHeight(), cap + 12);
+            ctrl->knob->setBounds(cell.withSizeKeepingCentre(sideW, sideH));
         }
-        g.setColour(accent);
-        g.strokePath(p, juce::PathStrokeType(2.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-        // Fill underneath
-        p.lineTo(curveArea.getRight(), curveArea.getBottom());
-        p.lineTo(curveArea.getX(), curveArea.getBottom());
-        p.closeSubPath();
-        g.setColour(accent.withAlpha(0.18f));
-        g.fillPath(p);
-
-        // Stereo In / Out vertical meter bars
-        auto drawBar = [&](float x, float level, juce::Colour col, const char* lbl) {
-            const float h = sr.getHeight() - 24.0f;
-            const float filled = juce::jlimit(0.0f, 1.0f, level) * h;
-            g.setColour(juce::Colour(0xFF1A1C1F));
-            g.fillRect(x, sr.getY() + 8.0f, 10.0f, h);
-            g.setColour(col);
-            g.fillRect(x, sr.getY() + 8.0f + (h - filled), 10.0f, filled);
-            g.setColour(juce::Colour(0xFF8C8880));
-            g.setFont(juce::FontOptions(8.5f));
-            g.drawText(lbl, static_cast<int>(x - 4), static_cast<int>(sr.getBottom() - 14), 18, 12, juce::Justification::centred);
-        };
-        drawBar(sr.getX() + 14.0f, latestMeters_.inPeakL, juce::Colour(0xFF7FA66D), "IL");
-        drawBar(sr.getX() + 28.0f, latestMeters_.inPeakR, juce::Colour(0xFF7FA66D), "IR");
-        drawBar(sr.getRight() - 38.0f, latestMeters_.outPeakL, accent, "OL");
-        drawBar(sr.getRight() - 24.0f, latestMeters_.outPeakR, accent, "OR");
-
-        // Correlation readout
-        g.setColour(juce::Colour(0xFF9E9A92));
-        g.setFont(juce::FontOptions(9.5f));
-        g.drawText("CORR " + juce::String(latestMeters_.correlation, 2) +
-                   (latestMeters_.gainReductionDb > 0.2f ? ("   GR " + juce::String(latestMeters_.gainReductionDb, 1) + " dB") : ""),
-                   static_cast<int>(curveArea.getX()), static_cast<int>(sr.getY() + 5),
-                   static_cast<int>(curveArea.getWidth()), 14, juce::Justification::centredRight);
     }
-
-    // Bottom upgrade note
-    g.setColour(juce::Colour(0xFF9C988F));
-    g.setFont(juce::FontOptions(10.5f));
-    g.drawText(meta.upgradeNote, 20, getHeight() - 24, getWidth() - 40, 14, juce::Justification::centredLeft);
 }
 
 void ToysPluginEditor::resized() {
-    const int w = getWidth();
-    const int h = getHeight();
+    auto b = getLocalBounds().reduced(16, 12);
 
-    presetBox_.setBounds(w - 292, 22, 185, 26);
-    abButton_.setBounds(w - 98, 22, 76, 26);
+    // Zone 1: Header (48px)
+    headerRect_ = b.removeFromTop(48);
+    {
+        auto hr = headerRect_;
+        auto right = hr.removeFromRight(juce::jmin(410, hr.getWidth() - 260));
+        copyAbBtn_.setBounds(right.removeFromRight(42).reduced(1, 10));
+        right.removeFromRight(4);
+        btnB_.setBounds(right.removeFromRight(32).reduced(1, 10));
+        btnA_.setBounds(right.removeFromRight(32).reduced(1, 10));
+        right.removeFromRight(10);
+        nextPresetBtn_.setBounds(right.removeFromRight(26).reduced(1, 10));
+        prevPresetBtn_.setBounds(right.removeFromLeft(26).reduced(1, 10));
+        presetBox_.setBounds(right.reduced(2, 10));
+    }
 
-    scopeRect_ = {18, 68, w - 36, 78};
+    b.removeFromTop(6);
 
-    const int bodyTop = scopeRect_.getBottom() + 12;
-    const int footerH = 30;
-    const int availH = h - bodyTop - footerH;
+    // Zone 2: Hero Interactive Visualizer + VU / LED Meter bay (164px)
+    const int vizH = juce::jlimit(156, 192, getHeight() * 27 / 100);
+    vizBayRect_ = b.removeFromTop(vizH);
+    {
+        auto vr = vizBayRect_.reduced(4, 4);
+        inMeterL_->setBounds(vr.removeFromLeft(14));
+        vr.removeFromLeft(4);
+        inMeterR_->setBounds(vr.removeFromLeft(14));
+        vr.removeFromLeft(10);
 
-    const bool hasXmod = !xmodControls_.empty();
-    const int xmodH = hasXmod ? juce::jlimit(105, 130, availH * 34 / 100) : 0;
-    const int coreH = availH - xmodH - (hasXmod ? 10 : 0);
+        outMeterR_->setBounds(vr.removeFromRight(14));
+        vr.removeFromRight(4);
+        outMeterL_->setBounds(vr.removeFromRight(14));
+        vr.removeFromRight(8);
 
-    coreSectionRect_ = {18, bodyTop, w - 36, coreH};
-    if (hasXmod) xmodSectionRect_ = {18, coreSectionRect_.getBottom() + 10, w - 36, xmodH};
-    else xmodSectionRect_ = {};
-
-    auto layoutGrid = [](std::vector<ParamControl>& ctrls, juce::Rectangle<int> rect) {
-        if (ctrls.empty() || rect.isEmpty()) return;
-        const auto inner = rect.reduced(12, 24);
-        const int count = static_cast<int>(ctrls.size());
-        const int cols = (rect.getHeight() > 165 && count > 7) ? ((count + 1) / 2) : count;
-        const int rows = (count + cols - 1) / cols;
-        const int cellW = inner.getWidth() / juce::jmax(1, cols);
-        const int cellH = inner.getHeight() / juce::jmax(1, rows);
-
-        for (int i = 0; i < count; ++i) {
-            const int r = i / cols;
-            const int c = i % cols;
-            auto cell = juce::Rectangle<int>(inner.getX() + c * cellW, inner.getY() + r * cellH, cellW, cellH).reduced(4, 2);
-            auto& ctrl = ctrls[static_cast<size_t>(i)];
-            if (ctrl.toggle) {
-                ctrl.toggle->setBounds(cell.withSizeKeepingCentre(juce::jmin(cell.getWidth(), 110), 28));
-            } else if (ctrl.combo) {
-                ctrl.label->setBounds(cell.removeFromTop(16));
-                ctrl.combo->setBounds(cell.withSizeKeepingCentre(juce::jmin(cell.getWidth(), 116), 24));
-            } else if (ctrl.slider) {
-                ctrl.label->setBounds(cell.removeFromTop(15));
-                ctrl.slider->setBounds(cell);
-            }
+        if (vuMeter_) {
+            const int vuW = juce::jmin(156, juce::jmax(112, vr.getWidth() / 5));
+            vuMeter_->setBounds(vr.removeFromRight(vuW).reduced(0, 12));
+            vr.removeFromRight(10);
+        } else if (auxLadder_) {
+            auxLadder_->setBounds(vr.removeFromRight(22));
+            vr.removeFromRight(10);
         }
-    };
+        viz_->setBounds(vr);
+    }
 
-    layoutGrid(coreControls_, coreSectionRect_);
-    layoutGrid(xmodControls_, xmodSectionRect_);
+    b.removeFromTop(10);
+
+    // Zone 5: Bottom Hint Bar (24px)
+    hintBarRect_ = b.removeFromBottom(24);
+    b.removeFromBottom(8);
+
+    // Zone 4: Hinged X-MOD Strip
+    const bool hasXmod = !xmodControls_.empty();
+    if (hasXmod) {
+        const int xmodH = xmodOpen_ ? juce::jlimit(104, 124, b.getHeight() * 34 / 100) : 26;
+        xmodSectionRect_ = b.removeFromBottom(xmodH);
+        xmodLatchBtn_.setBounds(xmodSectionRect_.getX() + 8, xmodSectionRect_.getY() + 3, 70, 18);
+        b.removeFromBottom(8);
+    } else {
+        xmodSectionRect_ = {};
+    }
+
+    // Zone 3: Core Circuit Faceplate
+    coreSectionRect_ = b;
+
+    std::vector<ParamControl*> corePtrs, xmodPtrs;
+    corePtrs.reserve(coreControls_.size());
+    for (auto& c : coreControls_) corePtrs.push_back(c.get());
+    layoutSection(corePtrs, coreSectionRect_, true);
+
+    if (hasXmod && xmodOpen_) {
+        xmodPtrs.reserve(xmodControls_.size());
+        for (auto& c : xmodControls_) xmodPtrs.push_back(c.get());
+        layoutSection(xmodPtrs, xmodSectionRect_, false);
+    }
 }
 
 } // namespace toys::plugin
