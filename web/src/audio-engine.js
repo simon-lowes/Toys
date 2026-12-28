@@ -345,7 +345,7 @@ export class ToysAudioEngine {
         const y = (glot + form * glot) * env * 0.65;
         L[i] = R[i] = y;
       }
-    } else if (stem === 'rhodes') {
+    } else if (stem === 'epiano') {
       const chords = [
         [261.63, 329.63, 392.00, 493.88],
         [220.00, 261.63, 329.63, 392.00],

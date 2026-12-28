@@ -10,7 +10,7 @@ using namespace toys::dsp;
 namespace {
 
 // -----------------------------------------------------------------------------
-// 22. KlangQ (reimagines Sie-Q — Siemens W295b German broadcast EQ)
+// 22. KlangQ (vintage inductor broadcast EQ)
 // Params:
 // 0: LowDb (-15..15) @ 60 Hz inductor shelf
 // 1: MidDb (-12..12) proportional-Q bell
@@ -68,7 +68,7 @@ public:
         const float midHz = kMidFreqs[clampi(static_cast<int>(std::round(params_.get(2))), 0, 5)];
         const int chMode = clampi(static_cast<int>(std::round(params_.get(6))), 0, 3);
 
-        // Nyquist-decramping compensation ratio for the airy W295b high shelf at 44.1 / 48 kHz
+        // Nyquist-decramping compensation ratio for the airy high shelf at 44.1 / 48 kHz
         const float nyqScale = clampf(static_cast<float>(96000.0 / sr_), 1.0f, 2.2f);
         const float airFc = std::min(static_cast<float>(sr_) * 0.43f, 10500.0f);
         const float airPeakFc = std::min(static_cast<float>(sr_) * 0.41f, 15200.0f);

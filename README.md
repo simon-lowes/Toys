@@ -1,47 +1,47 @@
-# TOYS — Reimagined 23-Plugin Audio Suite
+# TOYS — 23-Plugin Real-Time Audio Suite
 
 [![Build TOYS Audio Plugin Suite](https://github.com/simon-lowes/Toys/actions/workflows/build-plugins.yml/badge.svg)](https://github.com/simon-lowes/Toys/actions/workflows/build-plugins.yml)
 ![Formats](https://img.shields.io/badge/formats-VST3%20%7C%20AU%20%7C%20CLAP%20%7C%20WASM-d48c38)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20Universal%20%7C%20Windows%20x64%20%7C%20Linux%20x64-4a9eff)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue)
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3--0-green)](LICENSE)
 
-A complete, creative reimagining of all **23 Sound Audio plugins** built from scratch in **real-time C++20**, shipped as:
+An independent, clean-room suite of **23 real-time C++20 creative audio effects** (22 individual processors plus the modular 8-slot **ToyBox Rack**), shipped as:
 
-- **Native DAW Plugins**: Universal **macOS** (`AU` + `VST3` + `CLAP`), **Windows x64** (`VST3` + `CLAP`), and **Linux x64** (`VST3` + `CLAP`)
-- **Browser WebAssembly Studio**: Instant **ToyBox Effect Rack** + all 22 individual pedals running at 48 kHz inside an `AudioWorklet` (with automatic `ScriptProcessor` fallback), zero-install preview, synthesized stems, mic input, file upload, and offline `.wav` bounce.
+- **Native DAW Plugins**: Universal **macOS** (`AU` + `VST®3` + `CLAP`), **Windows x64** (`VST3` + `CLAP`), and **Linux x64** (`VST3` + `CLAP`).
+- **Browser WebAssembly Studio**: Zero-install 48 kHz **ToyBox Rack** and all 22 individual pedals running inside an `AudioWorklet` (with automatic `ScriptProcessor` fallback), built-in synthesized stems, mic input, file upload, and offline `.wav` bounce.
 
-Every plugin uses a playful **TOYS** name, unique 4-character plugin code under manufacturer `Toys` (`TyAu`), and bundle ID `com.toysaudio.<slug>` so all 23 plugins sit cleanly side-by-side alongside official Soundtoys plugins in any DAW.
+Every plugin uses manufacturer name `Toys` (`TyAu`), a unique 4-character plugin code, and bundle prefix `com.toysaudio.<slug>`.
 
 ---
 
 ## Complete 23-Plugin Lineup
 
-| # | TOYS Plugin | Code | Reimagines | Highlighted X-MOD Creative Upgrades |
-|---|-------------|------|------------|-------------------------------------|
-| 1 | **Guillotine** | `TyGu` | Decapitator | Continuous **Model Morph**, **Transient Guard**, **2x/4x polyphase oversampling** + ADAA |
-| 2 | **GlowTube** | `TyGt` | Radiator | B+ rail **Power Sag** compression, **Vari-Bias** harmonic asymmetry |
-| 3 | **PocketGlow** | `TyPg` | Little Radiator | 12 kHz inductive **Transformer Air**, loudness-matched **Auto-Trim** |
-| 4 | **Gremlin Deluxe** | `TyGd` | Devil-Loc Deluxe | **SubGuard SC** HPF/clean sub blend, linked 80s **SmashGate**, external SC detector |
-| 5 | **Gremlin** | `TyGm` | Devil-Loc | Insert-ready **Mix**, **SubGuard**, and **Fast/Slow** release trims |
-| 6 | **EchoKid** | `TyEk` | EchoBoy | 8-tap stereo **Rhythm** mode, dual drift, **Auto-Duck** (external SC), **Octave Shimmer** |
-| 7 | **EchoKid Jr.** | `TyEj` | EchoBoy Jr. | One-knob **Duck**, momentary **Dub Hold / Infinite Throw** |
-| 8 | **TimeWarp 93** | `TyTw` | PrimalTap | Beat-sliced **Stutter Freeze**, variable mu-law **Bit Grit** companding |
-| 9 | **PocketTap** | `TyPt` | Little PrimalTap | **Reverse Freeze** loop playback, organic **VCO Drift** |
-| 10 | **PrismGrain** | `TyPr` | Crystallizer | Dual-voice **Harmonic Cloud** intervals, 3D **Stereo Scatter** |
-| 11 | **UltraPlate** | `TyUp` | SuperPlate | 8-line FDN + Schroeder diffusers, **Dispersion Chirp**, **Transducer Overtone**, SC Auto-Decay, **Freeze** |
-| 12 | **PocketPlate** | `TyPp` | Little Plate | **Steel / Gold Foil** tank toggle, combined **Pre-Delay / Duck** |
-| 13 | **NebulaBlender** | `TyNb` | SpaceBlender (v5.5) | 32-tap golden-ratio swarm, 4-zone spectral evolution, **Tuned Resonator**, **Binaural Orbit** |
-| 14 | **AlterKid** | `TyAk` | Little AlterBoy | Decimated **YIN pitch tracker**, 9-band Bark **formant preservation**, **Scale Lock**, **Twin Harmony** + MIDI |
-| 15 | **WideShift** | `TyWs` | MicroShift | Orthogonal all-pass **MonoSafe Guard** (zero hollow mono cancellation) |
-| 16 | **PocketShift** | `TyPs` | Little MicroShift | **Bass Focus** low-mono anchor, **Mono Audition** toggle |
-| 17 | **FreakFilter 1** | `TyF1` | FilterFreak | **2/4/6/8-pole** Ladder / MS-20 Sallen-Key / SEM cascades, **Stereo Spread**, external SC env trigger |
-| 18 | **FreakFilter 2** | `TyF2` | FilterFreak 2 | **A-E-I-O-U Vowel Formant Morph**, **Cross-Filter audio-rate FM**, external SC env trigger |
-| 19 | **PhaseQueen** | `TyPq` | PhaseMistress | Endless **Barberpole Shepard sweep**, **Sub Bypass** crossover |
-| 20 | **PanBox** | `TyPb` | PanMan | Psychoacoustic **3D Haas ITD**, **Bass Center Anchor** |
-| 21 | **TremoloBox** | `TyTb` | Tremolator | **Brownface Harmonic Split** tremolo, **Stereo Phase Spread** |
-| 22 | **Klang-Q** | `TyKq` | Sie-Q | **Mid / Side / Wide Air** modes, Nyquist-decramped air shelf, **Dynamic Silk** harshness tamer |
-| 23 | **ToyBox Rack** | `TyRk` | Effect Rack | 8-slot chainer, spin-locked routing, filtered/pitch-shifted **Recycle** loop, **Macro Morph**, **DryMid/WetSide** split, **30 presets** |
+| # | Plugin | Code | Archetype & DSP Architecture | Key Creative Features |
+|---|--------|------|------------------------------|-----------------------|
+| 1 | **Guillotine** | `TyGu` | Five-Circuit Analog Saturator | ADAA waveshaping, continuous **Model Morph**, **Transient Guard**, **Chop** +18 dB boost, **2x/4x polyphase oversampling** |
+| 2 | **GlowTube** | `TyGt` | Dual-Stage Vacuum Tube Preamp | Passive interactive tone stack, B+ rail **Power Sag** compression, **Vari-Bias** harmonic asymmetry |
+| 3 | **PocketGlow** | `TyPg` | Single-Stage Tube Warmer | 12 kHz inductive **Transformer Air**, loudness-matched **Auto-Trim** |
+| 4 | **Gremlin Deluxe** | `TyGd` | Program Limiter & Crunch | Dual-time-constant program envelope, **SubGuard SC** HPF/clean sub blend, linked **SmashGate**, external SC detector |
+| 5 | **Gremlin** | `TyGm` | Two-Knob Dynamics Smasher | Insert-ready **Mix**, **SubGuard**, and **Fast/Slow** release trims |
+| 6 | **EchoKid** | `TyEk` | Multi-Voice Tape & BBD Echo | 12 delay voicings, dual wow/flutter/drift, 8-tap stereo **Rhythm** mode, **Auto-Duck** (external SC), **Octave Shimmer** |
+| 7 | **EchoKid Jr.** | `TyEj` | Compact Analog Echo Pedal | 7 tape/analog voices, one-knob **Duck**, momentary **Dub Hold / Infinite Throw** |
+| 8 | **TimeWarp 93** | `TyTw` | Dual Clock-Divided Retro Delay | `1x/2x/4x/8x` clock divider, beat-sliced **Stutter Freeze**, variable mu-law **Bit Grit** companding |
+| 9 | **PocketTap** | `TyPt` | Lo-Fi Clock-Halving Delay | **Reverse Freeze** loop playback, organic **VCO Drift** |
+| 10 | **PrismGrain** | `TyPr` | Reverse Granular Pitch Shimmer | Dual-voice **Harmonic Cloud** intervals, 3D **Stereo Scatter**, gate/duck dynamics |
+| 11 | **UltraPlate** | `TyUp` | Five-Tank Electromechanical Plate | 8-line Walsh-Hadamard FDN + 4 Schroeder diffusers, **Dispersion Chirp**, **Transducer Overtone**, SC Auto-Decay, **Freeze** |
+| 12 | **PocketPlate** | `TyPp` | Compact Studio Plate Reverb | **Steel / Gold Foil** tank toggle, combined **Pre-Delay / Duck**, infinite decay |
+| 13 | **NebulaBlender** | `TyNb` | Non-Linear Swarm Reverb | 32-tap golden-ratio velvet swarm, 4-zone spectral evolution, **Tuned Resonator**, **Binaural Orbit** |
+| 14 | **AlterKid** | `TyAk` | Vocal Pitch & Formant Shifter | Decimated **YIN pitch tracker**, 9-band Bark **formant preservation**, **Scale Lock**, **Twin Harmony** + MIDI input |
+| 15 | **WideShift** | `TyWs` | Micro-Pitch Stereo Doubler | Three stereo ADT voicings, **Focus** crossover, orthogonal all-pass **MonoSafe Guard** |
+| 16 | **PocketShift** | `TyPs` | One-Knob ADT Stereo Widener | **Bass Focus** low-mono anchor, instant **Mono Audition** toggle |
+| 17 | **FreakFilter 1** | `TyF1` | Rhythmic Multi-Pole Analog Filter | True **2/4/6/8-pole** Ladder / Dual Sallen-Key / State-Variable cascades, **Stereo Spread**, external SC env trigger |
+| 18 | **FreakFilter 2** | `TyF2` | Dual Serial/Parallel Formant Filter | **A-E-I-O-U Vowel Formant Morph**, **Cross-Filter audio-rate FM**, external SC env trigger |
+| 19 | **PhaseQueen** | `TyPq` | Multi-Stage Barberpole Phaser | 2–24 stage analog all-pass chain, endless **Barberpole Shepard sweep**, **Sub Bypass** crossover |
+| 20 | **PanBox** | `TyPb` | Rhythmic Psychoacoustic Auto-Panner | Dynamic speed/width triggers, **3D Haas ITD**, **Bass Center Anchor** |
+| 21 | **TremoloBox** | `TyTb` | Harmonic & Rhythmic Tube Tremolo | Opto/Bias/Vibro/Gate shapes, **Harmonic Split** tremolo, **Stereo Phase Spread** |
+| 22 | **Klang-Q** | `TyKq` | Inductor Air Broadcast Equalizer | Nyquist-decramped 15 kHz air shelf, **Mid / Side / Wide Air** modes, **Dynamic Silk** harshness tamer |
+| 23 | **ToyBox Rack** | `TyRk` | 8-Slot Modular Multi-FX Rack | Fixed-bay spin-locked routing, filtered/pitch-shifted **Recycle** loop, **Macro Morph**, **DryMid/WetSide** split, **30 presets** |
 
 ---
 
@@ -72,7 +72,7 @@ All metrics below are measured directly by `bash scripts/validate-all.sh build` 
 
 | Check | Result |
 |-------|--------|
-| **`ctest` / `toys_test_all_dsp`** | **23/23** DSP suites + ToyBox Rack + 6 pro benchmarks passed (`0` failures, `6.58s`) |
+| **`ctest` / `toys_test_all_dsp`** | **23/23** DSP suites + ToyBox Rack + 6 pro benchmarks passed (`0` failures) |
 | Preset integrity | `220 individual + 30 rack = 250 presets verified` |
 | **Guillotine** `4x` + ADAA alias suppression @ 3550 Hz | **`99.593 dB`** cleaner than naive |
 | **AlterKid** YIN pitch tracker (strong 2nd/3rd harmonics) | **`220.008 Hz`** (target `220 Hz`) |
@@ -93,7 +93,7 @@ bash scripts/build-wasm.sh
 node web/serve.mjs
 ```
 
-Open `http://localhost:8765`, pick a stem (Drum Break, Vocal Formant, Vintage Rhodes, Acid Bassline, Pluck Guitar, Ambient Pad, uploaded WAV/MP3, or live mic), and press **Start Audio**.
+Open `http://localhost:8765`, pick a stem (Drum Break, Vocal Formant, Vintage Tine EP, Acid Bassline, Pluck Guitar, Ambient Pad, uploaded WAV/MP3, or live mic), and press **Start Audio**.
 
 ---
 
@@ -148,8 +148,8 @@ bash scripts/validate-all.sh build
 
 ---
 
-## License & Attribution
+## License & Notices
 
-- Licensed under the **GNU Affero General Public License v3.0** — see [LICENSE](LICENSE).
-- Built with **[JUCE 9.0.6](https://juce.com/)** (AGPLv3 / commercial dual-license) and **[clap-juce-extensions](https://github.com/free-audio/clap-juce-extensions)** (MIT).
-- **Disclaimer**: TOYS is an independent, clean-room creative reimagining built from scratch in C++20. It is not affiliated with, sponsored by, or endorsed by Soundtoys, Inc. Soundtoys and its plugin names are referenced solely for descriptive comparison.
+- **Source & Binaries**: Licensed under the **GNU Affero General Public License v3.0** — see [LICENSE](LICENSE).
+- **Third-Party SDKs & Fonts**: Full copyright and license notices (JUCE 9.0.6, Steinberg VST 3.8 SDK, `clap-juce-extensions`, CLAP, Apple AudioUnitSDK, and SIL OFL web fonts) are provided in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
+- **Trademarks**: VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units is a trademark of Apple Inc.

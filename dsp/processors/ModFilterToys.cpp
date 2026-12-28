@@ -16,7 +16,7 @@ inline float computeModRateHz(float rateHzParam, bool sync, int divIdx, double b
 }
 
 // -----------------------------------------------------------------------------
-// 17. FreakFilter1 (reimagines FilterFreak)
+// 17. FreakFilter1 (multi-pole analog filter)
 // True 2/4/6/8-pole slopes across Ladder, Sallen-Key & SEM + Host PPQ sync + Sidechain Env
 // -----------------------------------------------------------------------------
 class FreakFilter1Processor final : public ToyProcessor {
@@ -114,14 +114,14 @@ public:
                 const float x = inAdaa_[ch].process(dry * dirt);
                 float y = 0.0f;
 
-                if (topo == 0 && fType == 0) { // Moog Ladder (true 2/4/6/8-pole cascade)
+                if (topo == 0 && fType == 0) { // Transistor Ladder (true 2/4/6/8-pole cascade)
                     if (numPoles <= 4) {
                         y = ladder_[ch].process(x, fc, res, numPoles, 1.0f + dirtParam * 0.9f);
                     } else {
                         const float y1 = ladder_[ch].process(x, fc, res * 0.85f, 4, 1.0f + dirtParam * 0.9f);
                         y = ladder2_[ch].process(y1, fc, res * 0.65f, numPoles - 4, 1.0f);
                     }
-                } else if (topo == 1 && (fType == 0 || fType == 2)) { // MS-20 Sallen-Key (2/4/6/8-pole cascade)
+                } else if (topo == 1 && (fType == 0 || fType == 2)) { // Dual Sallen-Key (2/4/6/8-pole cascade)
                     const bool hp = fType == 2;
                     y = sk_[ch].process(x, fc, res, hp, 1.15f + dirtParam * 0.8f);
                     if (numPoles >= 4) {
@@ -197,7 +197,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 18. FreakFilter2 (reimagines FilterFreak 2 — Dual analog filter + Vowel Morph + X-Mod FM)
+// 18. FreakFilter2 (dual analog filter + Vowel Morph + X-Mod FM)
 // -----------------------------------------------------------------------------
 class FreakFilter2Processor final : public ToyProcessor {
 public:
@@ -334,7 +334,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 19. PhaseQueen (reimagines PhaseMistress — 2..24 stage phaser + Barberpole + SubBypass)
+// 19. PhaseQueen (2..24 stage phaser + Barberpole + SubBypass)
 // -----------------------------------------------------------------------------
 class PhaseQueenProcessor final : public ToyProcessor {
 public:
@@ -497,7 +497,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 20. PanBox (reimagines PanMan — Auto-panner + 3D Haas + Bass Center Anchor)
+// 20. PanBox (auto-panner + 3D Haas + Bass Center Anchor)
 // -----------------------------------------------------------------------------
 class PanBoxProcessor final : public ToyProcessor {
 public:
@@ -623,7 +623,7 @@ private:
 };
 
 // -----------------------------------------------------------------------------
-// 21. TremoloBox (reimagines Tremolator — Opto/Bias/Gate + Brownface Harmonic Tremolo)
+// 21. TremoloBox (Opto/Bias/Gate + Harmonic Split Tremolo)
 // -----------------------------------------------------------------------------
 class TremoloBoxProcessor final : public ToyProcessor {
 public:

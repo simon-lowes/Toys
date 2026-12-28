@@ -9,38 +9,38 @@ namespace toys {
 
 enum class ToyId : int {
     // Category A — Saturation, Tube Preamps & Dynamics Destruction
-    Guillotine = 0,     // Decapitator
-    GlowTube,           // Radiator
-    PocketGlow,         // Little Radiator
-    GremlinDeluxe,      // Devil-Loc Deluxe
-    Gremlin,            // Devil-Loc
+    Guillotine = 0,     // Five-circuit analog saturator
+    GlowTube,           // Dual-stage vacuum tube preamp
+    PocketGlow,         // Single-stage tube warmer
+    GremlinDeluxe,      // Program limiter & crunch
+    Gremlin,            // Two-knob dynamics smasher
 
     // Category B — Echo, Tape, Retro Digital & Granular Delays
-    EchoKid,            // EchoBoy
-    EchoKidJr,          // EchoBoy Jr.
-    TimeWarp93,         // PrimalTap
-    PocketTap,          // Little PrimalTap
-    PrismGrain,         // Crystallizer
+    EchoKid,            // Multi-voice tape & BBD echo
+    EchoKidJr,          // Compact analog echo pedal
+    TimeWarp93,         // Dual clock-divided retro delay
+    PocketTap,          // Lo-fi clock-halving delay
+    PrismGrain,         // Reverse granular pitch shimmer
 
     // Category C — Plate & Experimental Spatial Reverbs
-    UltraPlate,         // SuperPlate
+    UltraPlate,         // Five-tank electromechanical plate
     PocketPlate,        // Little Plate
-    NebulaBlender,      // SpaceBlender
+    NebulaBlender,      // Non-linear swarm reverb
 
     // Category D — Pitch, Vocal Formant & Stereo Widening
-    AlterKid,           // Little AlterBoy
-    WideShift,          // MicroShift
-    PocketShift,        // Little MicroShift
+    AlterKid,           // Vocal pitch & formant shifter
+    WideShift,          // Micro-pitch stereo doubler
+    PocketShift,        // One-knob ADT stereo widener
 
     // Category E — Rhythmic Modulation, Filters, Phasing, Panning & Tremolo
-    FreakFilter1,       // FilterFreak
-    FreakFilter2,       // FilterFreak 2
-    PhaseQueen,         // PhaseMistress
-    PanBox,             // PanMan
-    TremoloBox,         // Tremolator
+    FreakFilter1,       // Rhythmic multi-pole analog filter
+    FreakFilter2,       // Dual serial/parallel formant filter
+    PhaseQueen,         // Multi-stage barberpole phaser
+    PanBox,             // Rhythmic psychoacoustic auto-panner
+    TremoloBox,         // Harmonic & rhythmic tube tremolo
 
     // Category F — Broadcast Console EQ
-    KlangQ,             // Sie-Q
+    KlangQ,             // Inductor air broadcast equalizer
 
     // Category G — Master Multi-Effect Chaining Rack
     ToyBoxRack,         // Effect Rack
@@ -96,7 +96,7 @@ struct ToyMetadata {
     const char* name = "";
     const char* slug = "";        // e.g. "guillotine"
     const char* code = "";        // 4-char AU/VST code e.g. "TyGu"
-    const char* lineage = "";     // Soundtoys 1:1 lineage e.g. "Reimagines Decapitator"
+    const char* lineage = "";     // Hardware archetype subtitle
     const char* tagline = "";
     const char* upgradeNote = ""; // Short description of creative upgrades
     ToyCategory category = ToyCategory::Saturation;

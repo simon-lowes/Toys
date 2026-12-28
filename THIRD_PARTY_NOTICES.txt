@@ -1,0 +1,115 @@
+THIRD-PARTY SOFTWARE NOTICES AND LICENSES
+=========================================
+
+TOYS Audio Suite is licensed under the GNU Affero General Public License v3.0
+(see the LICENSE file included alongside this notice).
+
+This project builds with or references the following third-party open-source
+frameworks, SDKs, and fonts:
+
+-------------------------------------------------------------------------------
+1. JUCE 9.0.6
+-------------------------------------------------------------------------------
+Website: https://juce.com/
+License: GNU Affero General Public License v3.0 (AGPL-3.0) or commercial JUCE
+         license. See LICENSE for the full AGPL-3.0 terms.
+
+-------------------------------------------------------------------------------
+2. Steinberg VST 3.8 SDK (bundled via JUCE)
+-------------------------------------------------------------------------------
+VST is a registered trademark of Steinberg Media Technologies GmbH.
+
+MIT License
+
+Copyright (c) 2025, Steinberg Media Technologies GmbH
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+3. clap-juce-extensions
+-------------------------------------------------------------------------------
+Website: https://github.com/free-audio/clap-juce-extensions
+License: MIT License
+
+Copyright 2019-2020, Paul Walker
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+4. CLAP (clap & clap-helpers)
+-------------------------------------------------------------------------------
+Website: https://github.com/free-audio/clap
+License: MIT License
+
+Copyright (c) 2021 Alexandre BIQUE
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+5. Apple AudioUnitSDK (bundled via JUCE on macOS)
+-------------------------------------------------------------------------------
+Audio Units is a trademark of Apple Inc.
+License: Apache License, Version 2.0 (January 2004)
+         http://www.apache.org/licenses/LICENSE-2.0
+
+Licensed under the Apache License, Version 2.0; you may not use the
+AudioUnitSDK files except in compliance with the License. Unless required by
+applicable law or agreed to in writing, software distributed under the License
+is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied. See the LICENSE.txt distributed with
+AudioUnitSDK in JUCE for the full license text.
+
+-------------------------------------------------------------------------------
+6. Web Studio Fonts (Google Fonts CDN, loaded at runtime in web/index.html)
+-------------------------------------------------------------------------------
+- Barlow Condensed — SIL Open Font License 1.1
+- JetBrains Mono   — SIL Open Font License 1.1
+- Space Grotesk    — SIL Open Font License 1.1

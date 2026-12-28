@@ -571,7 +571,7 @@ const std::vector<RackPresetSpec>& ToyBoxRackProcessor::getRackPresets() {
             {ToyId::EchoKid, {2.0f, 375.0f, 1.0f, 7.0f, 0.55f, 2.0f, 0.1f, 0.0f, 0.35f, 240.0f, 6500.0f, 0.85f, 0.3f, 0.38f, 0.65f, 0.0f}},
             {ToyId::UltraPlate, {1.0f, 0.0f, 2.6f, 35.0f, 0.8f, 0.35f, 0.35f, 220.0f, 0.25f, 1.0f, 0.28f, 0.3f, 0.15f, 0.0f}}
         }},
-        {"Punished Drum Room", "Drums", 0.65f, 0.0f, 120.0f, 6500.0f, 0.0f, 0.5f, 0.0f, {
+        {"Crushed Drum Room", "Drums", 0.65f, 0.0f, 120.0f, 6500.0f, 0.0f, 0.5f, 0.0f, {
             {ToyId::GremlinDeluxe, {7.5f, 6.2f, 1.0f, 3.5f, 0.85f, 95.0f, 0.28f}},
             {ToyId::Guillotine, {2.0f, 5.5f, 0.0f, 40.0f, 1.0f, 0.1f, 14000.0f, 0.0f, 0.0f, 1.0f, 0.7f, 0.2f, -0.45f, 1.0f}},
             {ToyId::PocketPlate, {1.3f, 160.0f, 1.0f, 0.28f, 0.0f, 0.15f}}
@@ -581,7 +581,7 @@ const std::vector<RackPresetSpec>& ToyBoxRackProcessor::getRackPresets() {
             {ToyId::PrismGrain, {1200.0f, 210.0f, 260.0f, 0.52f, 1.0f, 0.25f, 240.0f, 11000.0f, 0.45f, 5.0f, 0.85f}},
             {ToyId::NebulaBlender, {1.0f, 4.5f, 0.3f, 0.2f, 0.55f, 0.0f, 0.55f, 0.0f, 0.65f}}
         }},
-        {"H3000 Crystal Shimmer", "Ambient", 0.9f, 0.52f, 280.0f, 10500.0f, 12.0f, 0.5f, 0.55f, {
+        {"Micro-Pitch Crystal Shimmer", "Ambient", 0.9f, 0.52f, 280.0f, 10500.0f, 12.0f, 0.5f, 0.55f, {
             {ToyId::WideShift, {2.0f, 0.55f, 220.0f, 0.6f, 0.75f, 0.8f}},
             {ToyId::PrismGrain, {1200.0f, 175.0f, 180.0f, 0.55f, 1.0f, 0.15f, 220.0f, 12500.0f, 0.55f, 2.0f, 0.9f}},
             {ToyId::UltraPlate, {4.0f, 2.0f, 5.5f, 42.0f, 1.1f, 0.55f, 0.1f, 240.0f, 0.45f, 1.0f, 0.5f, 0.6f, 0.55f, 0.0f}}
@@ -622,7 +622,7 @@ const std::vector<RackPresetSpec>& ToyBoxRackProcessor::getRackPresets() {
             {ToyId::Guillotine, {4.0f, 4.8f, 0.0f, 65.0f, 0.0f, 0.2f, 11000.0f, 0.0f, 0.0f, 1.0f, 0.6f, 0.0f, 0.0f, 1.0f}},
             {ToyId::EchoKidJr, {2.0f, 250.0f, 1.0f, 4.0f, 0.45f, 0.45f, 2.0f, 0.5f, 0.35f, 0.4f, 0.0f}}
         }},
-        {"Brownface Tremverb", "Guitar", 0.9f, 0.0f, 120.0f, 6500.0f, 0.0f, 0.5f, 0.0f, {
+        {"Harmonic Amp Tremverb", "Guitar", 0.9f, 0.0f, 120.0f, 6500.0f, 0.0f, 0.5f, 0.0f, {
             {ToyId::GlowTube, {4.2f, 0.0f, 2.0f, 1.5f, 0.0f, 0.0f, 0.75f, 0.55f, 0.5f}},
             {ToyId::TremoloBox, {0.78f, 4.8f, 1.0f, 6.0f, 0.1f, 0.0f, 0.0f, 0.0f, 0.25f, 0.0f, 0.3f, 0.92f, 0.65f}},
             {ToyId::UltraPlate, {0.0f, 0.0f, 2.4f, 18.0f, 0.6f, 0.35f, 0.0f, 120.0f, -0.15f, 0.85f, 0.35f, 0.2f, 0.0f, 0.0f}}
@@ -645,7 +645,7 @@ const std::vector<RackPresetSpec>& ToyBoxRackProcessor::getRackPresets() {
             {ToyId::TremoloBox, {0.92f, 8.0f, 1.0f, 2.0f, 0.35f, 0.0f, 3.0f, 4.0f, 0.0f, 0.0f, 0.25f, 0.0f, 0.3f}},
             {ToyId::FreakFilter1, {0.0f, 1.0f, 1200.0f, 0.58f, 0.35f, 5.0f, 4.0f, 1.0f, 4.0f, 0.65f, 1.0f, 0.7f, 1.0f, 0.5f}}
         }},
-        {"Prime Time 8x Lo-Fi", "Creative", 0.86f, 0.38f, 180.0f, 3600.0f, 0.0f, 0.5f, 0.0f, {
+        {"Clock-Divided 8x Lo-Fi", "Creative", 0.86f, 0.38f, 180.0f, 3600.0f, 0.0f, 0.5f, 0.0f, {
             {ToyId::TimeWarp93, {160.0f, 240.0f, 3.0f, 0.55f, 0.58f, 1.0f, 0.85f, 0.55f, 2900.0f, 0.0f, 0.55f, 0.25f, 0.65f}},
             {ToyId::PocketGlow, {4.5f, 0.65f, 1.0f, 1.0f, 0.15f, 1.0f}}
         }},
@@ -668,7 +668,7 @@ const std::vector<RackPresetSpec>& ToyBoxRackProcessor::getRackPresets() {
             {ToyId::GremlinDeluxe, {8.2f, 7.5f, 0.0f, 4.8f, 0.8f, 80.0f, 0.35f}},
             {ToyId::PocketTap, {195.0f, 0.55f, 0.25f, 2.0f, 0.0f, 0.35f, 0.0f, 0.55f}}
         }},
-        {"Dream Pop Rhodes", "Keys", 0.82f, 0.18f, 180.0f, 8500.0f, 0.0f, 0.5f, 0.25f, {
+        {"Dream Pop Tine EP", "Keys", 0.82f, 0.18f, 180.0f, 8500.0f, 0.0f, 0.5f, 0.25f, {
             {ToyId::PanBox, {0.0f, 0.68f, 1.2f, 1.0f, 7.0f, 0.0f, 0.0f, 0.0f, 0.15f, 0.48f, 160.0f}},
             {ToyId::WideShift, {1.0f, 0.42f, 180.0f, 0.5f, 0.55f, 0.85f}},
             {ToyId::EchoKid, {0.0f, 410.0f, 1.0f, 8.0f, 0.42f, 11.0f, 0.0f, 0.0f, 0.25f, 150.0f, 7200.0f, 0.95f, 0.45f, 0.34f, 0.4f, 0.32f}}

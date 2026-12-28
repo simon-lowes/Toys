@@ -785,7 +785,7 @@ function ensureStyles() {
   pointer-events: none;
 }
 
-/* Interlocked Ratio / Selector Bank (UREI 1176-style) */
+/* Interlocked Ratio / Selector Bank */
 .hw-bank-wrap {
   display: inline-flex;
   flex-direction: column;
@@ -1006,7 +1006,7 @@ function resolveLampPreset(color, nameHint = '') {
     };
   }
   const lower = String(nameHint).toLowerCase();
-  if (lower.includes('punish') || lower.includes('clip') || lower.includes('hot')) return LAMP_PALETTES.red;
+  if (lower.includes('chop') || lower.includes('punish') || lower.includes('clip') || lower.includes('hot')) return LAMP_PALETTES.red;
   if (lower.includes('freeze') || lower.includes('hold') || lower.includes('solo')) return LAMP_PALETTES.amber;
   if (lower.includes('sync') || lower.includes('orbit') || lower.includes('link') || lower.includes('mono')) {
     return LAMP_PALETTES.teal;
@@ -1144,7 +1144,7 @@ function buildKnobBody(style, defs, uid, capColor, accentColor) {
       stroke: '#f2eee6', 'stroke-width': 2.6, 'stroke-linecap': 'round',
     }));
   } else if (style === 'fluted') {
-    // Siemens / Sitral W295b broadcast cylinder
+    // Fluted broadcast cylinder knob
     shadowGroup.appendChild(svgEl('circle', { cx: 52.4, cy: 53.8, r: 30, fill: 'rgba(0,0,0,0.52)' }));
     rotor.appendChild(svgEl('circle', { cx: 50, cy: 50, r: 30, fill: '#1a1c1f', stroke: 'rgba(255,248,232,0.1)', 'stroke-width': 0.9 }));
     // 14 crisp vertical flutes
@@ -1861,7 +1861,7 @@ export function createVuMeter(opts = {}) {
       svg.appendChild(txt);
     }
   } else {
-    // Weston -20..+3 VU scale + red overload band + secondary % modulation arc
+    // Analog -20..+3 VU scale + red overload band + secondary % modulation arc
     const sZero = vuDbToScale(0);
     const aZero = scaleToAngle(sZero);
     svg.appendChild(svgEl('path', {
@@ -2546,7 +2546,7 @@ export function createHardwareSwitch(spec, value, opts = {}) {
   // Default: Switchcraft illuminated mechanical pushbutton
   let active = Number(value) >= 0.5 || value === true;
   let lamp = resolveLampPreset(opts.color, label);
-  if (!opts.color && opts.accent && !/punish|clip|hot|freeze|hold|solo|sync|orbit|link|mono/i.test(label)) {
+  if (!opts.color && opts.accent && !/punish|chop|clip|hot|freeze|hold|solo|sync|orbit|link|mono/i.test(label)) {
     lamp = resolveLampPreset(opts.accent, label);
   }
 

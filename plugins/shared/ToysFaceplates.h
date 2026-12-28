@@ -13,7 +13,7 @@ enum class PanelFinish : int {
     BrushedDark,
     BrushedSilver,
     HammertoneBlueGrey,
-    AltecOlive,
+    HammeredOlive,
     BroadcastBlueGrey,
     PuttyBronze
 };
@@ -44,10 +44,10 @@ inline ToyFaceplateSpec getToyFaceplateSpec(ToyId id) {
             return {PanelFinish::WrinkleBlack, 0x242528, 0x131416, 0xD95D39,
                     MeterArchetype::VintageAged, 2, "bakelite", {1}, {1, 5, 8, 10}};
         case ToyId::GlowTube:
-            return {PanelFinish::AltecOlive, 0x425444, 0x253227, 0xDF7A2E,
+            return {PanelFinish::HammeredOlive, 0x425444, 0x253227, 0xDF7A2E,
                     MeterArchetype::VintageAged, 2, "bakelite", {0}, {0, 2, 3, 6}};
         case ToyId::PocketGlow:
-            return {PanelFinish::AltecOlive, 0x3A4A3C, 0x222D23, 0xE28E36,
+            return {PanelFinish::HammeredOlive, 0x3A4A3C, 0x222D23, 0xE28E36,
                     MeterArchetype::VintageAged, 1, "bakelite", {0}, {0, 4, 1}};
         case ToyId::GremlinDeluxe:
             return {PanelFinish::WrinkleBlack, 0x302928, 0x191515, 0xC83E3B,
@@ -57,10 +57,10 @@ inline ToyFaceplateSpec getToyFaceplateSpec(ToyId id) {
                     MeterArchetype::LedGr, 1, "bakelite", {0, 1}, {0, 1, 2, 3}};
 
         case ToyId::EchoKid:
-            return {PanelFinish::AltecOlive, 0x2E3F34, 0x16201A, 0x7FA36E,
+            return {PanelFinish::HammeredOlive, 0x2E3F34, 0x16201A, 0x7FA36E,
                     MeterArchetype::WestonBuff, 3, "bakelite", {1, 4}, {1, 4, 12, 13}};
         case ToyId::EchoKidJr:
-            return {PanelFinish::AltecOlive, 0x2A392E, 0x162019, 0x7FA36E,
+            return {PanelFinish::HammeredOlive, 0x2A392E, 0x162019, 0x7FA36E,
                     MeterArchetype::WestonBuff, 2, "bakelite", {1}, {1, 4, 5, 8}};
         case ToyId::TimeWarp93:
             return {PanelFinish::BrushedDark, 0x22292E, 0x15191D, 0x4E8E9E,
@@ -131,7 +131,7 @@ inline void drawFaceplateBackground(juce::Graphics& g, juce::Rectangle<float> bo
         case PanelFinish::WrinkleBlack:
             ToysLookAndFeel::drawWrinklePanel(g, bounds, topCol, accent, radius);
             break;
-        case PanelFinish::AltecOlive:
+        case PanelFinish::HammeredOlive:
             ToysLookAndFeel::drawOlivePanel(g, bounds, topCol, accent, radius);
             break;
         case PanelFinish::BroadcastBlueGrey:

@@ -101,7 +101,7 @@ void runBlockStress(ToyId id, double sr, int blockSize) {
     // 2. Min params
     for (int p = 0; p < proc->getNumParams(); ++p) proc->setParam(p, meta.params[static_cast<size_t>(p)].minVal);
     pump(4, 180.0f);
-    // 3. Max params (extreme stress: Punish + 100% resonance + max feedback!)
+    // 3. Max params (extreme stress: Chop + 100% resonance + max feedback!)
     for (int p = 0; p < proc->getNumParams(); ++p) proc->setParam(p, meta.params[static_cast<size_t>(p)].maxVal);
     pump(6, 330.0f);
     // 4. All factory presets
@@ -417,7 +417,7 @@ void testProReadinessBenchmarks() {
         guil->prepare(sr, 512);
         guil->setParam(0, 4.0f);  // Pentode
         guil->setParam(1, 8.5f);  // Drive
-        guil->setParam(2, 1.0f);  // Punish
+        guil->setParam(2, 1.0f);  // Chop
         guil->setParam(9, 1.0f);  // AutoGain
         guil->setParam(10, 1.0f); // Mix
         guil->setParam(13, 2.0f); // 4x oversampling

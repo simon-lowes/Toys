@@ -604,7 +604,7 @@ void ToysLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int widt
         g.setColour(juce::Colour(0xFFF0EADF));
         g.fillPath(ptr);
     } else if (style == "fluted" && !isMini) {
-        // Siemens / Sitral W295b broadcast fluted cylinder
+        // Fluted broadcast cylinder knob
         g.setColour(juce::Colour(0xFF16181A));
         g.fillEllipse(centre.x - bodyR, centre.y - bodyR, bodyR * 2.0f, bodyR * 2.0f);
 

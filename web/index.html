@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TOYS — Reimagined 23-Plugin Audio Suite &amp; ToyBox Effect Rack</title>
+  <title>TOYS — 23-Plugin Real-Time Audio Suite &amp; ToyBox Rack</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23212327' stroke='%23d48c38' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23d95d39'/%3E%3Cline x1='16' y1='16' x2='21' y2='10' stroke='%23f2eee6' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
-  <meta name="description" content="WebAssembly browser studio and 19-inch effect rack hosting all 22 reimagined TOYS analog audio processors plus ToyBox Rack in real time.">
+  <meta name="description" content="WebAssembly browser studio and 19-inch modular effect rack hosting all 22 TOYS real-time C++20 audio processors plus ToyBox Rack.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -30,6 +30,7 @@
       <div class="header-actions">
         <button id="btn-patch-modal" type="button" class="btn">Patch JSON</button>
         <button id="btn-install-modal" type="button" class="btn">DAW Install Guide</button>
+        <a href="https://github.com/simon-lowes/Toys" target="_blank" rel="noopener noreferrer" class="btn">Source (AGPLv3)</a>
       </div>
     </header>
 
@@ -42,7 +43,7 @@
           <select id="source-select">
             <option value="drums">Drum Break</option>
             <option value="vocal">Vocal Formant</option>
-            <option value="rhodes">Vintage Rhodes</option>
+            <option value="epiano">Vintage Tine EP</option>
             <option value="acid">Acid Bassline</option>
             <option value="guitar">Pluck Guitar</option>
             <option value="pad">Ambient Pad</option>
@@ -201,8 +202,8 @@
 
   <!-- Native Dialog: Cross-Platform DAW Install Guide -->
   <dialog id="dialog-install" closedby="any" aria-labelledby="dialog-install-title">
-    <h1 id="dialog-install-title">Native DAW Installation Guide (VST3 / AU / CLAP)</h1>
-    <p style="margin:0;color:var(--ink-secondary);font-size:12.5px;">All 23 TOYS plugins use unique IDs under manufacturer <code>Toys</code> (<code>TyAu</code>) so they sit cleanly alongside official Soundtoys plugins.</p>
+    <h1 id="dialog-install-title">Native DAW Installation Guide (VST®3 / AU / CLAP)</h1>
+    <p style="margin:0;color:var(--ink-secondary);font-size:12.5px;">All 23 TOYS plugins use unique 4-character IDs under manufacturer <code>Toys</code> (<code>TyAu</code>) and bundle prefix <code>com.toysaudio.*</code>.</p>
     <table class="install-table">
       <thead>
         <tr>
@@ -229,7 +230,7 @@
         </tr>
       </tbody>
     </table>
-    <p style="margin:0;color:var(--ink-muted);font-size:11.5px;">Tip: Push this branch or tag <code>v1.0.0</code> on GitHub to trigger the automated cross-platform build workflow in <code>.github/workflows/build-plugins.yml</code>.</p>
+    <p style="margin:0;color:var(--ink-muted);font-size:11.5px;">Tip: Tag <code>v1.0.0</code> on GitHub to trigger the automated cross-platform build workflow in <code>.github/workflows/build-plugins.yml</code>. Licensed under AGPL-3.0. VST is a registered trademark of Steinberg Media Technologies GmbH.</p>
     <div class="dialog-actions">
       <form method="dialog">
         <button value="close" class="btn" autofocus>Done</button>

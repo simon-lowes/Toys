@@ -39,7 +39,7 @@
    7 Authentic Industrial Material Recipes
    --------------------------------------------------------------------- */
 
-/* 1. wrinkle-black — Vintage Ampex / Shure Level-Loc / Decapitator */
+/* 1. wrinkle-black — Matte wrinkle-enamel hardware chassis */
 .fp-surface[data-finish="wrinkle-black"] {
   --panel-top: #222326;
   --panel-bot: #121315;
@@ -52,7 +52,7 @@
     linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
 }
 
-/* 2. brushed-anodized-dark — UREI 1176 Blackface / Lexicon Prime Time 93 */
+/* 2. brushed-anodized-dark — Brushed dark anodized aluminum */
 .fp-surface[data-finish="brushed-anodized-dark"] {
   --panel-top: #262a2f;
   --panel-bot: #17191d;
@@ -76,7 +76,7 @@
     linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
 }
 
-/* 3. brushed-anodized-silver — EMT 140 / LA-2A Silver Pewter (dark etched ink!) */
+/* 3. brushed-anodized-silver — Brushed silver pewter (dark etched ink!) */
 .fp-surface[data-finish="brushed-anodized-silver"] {
   --panel-top: #aeb2b5;
   --panel-bot: #8a9095;
@@ -178,7 +178,7 @@
   color: #fff6e8;
 }
 
-/* 4. hammertone-blue-grey — Pultec EQP-1A / AMS DMX / Eventide WideShift */
+/* 4. hammertone-blue-grey — Hammertone steel-blue studio chassis */
 .fp-surface[data-finish="hammertone-blue-grey"] {
   --panel-top: #465865;
   --panel-bot: #293640;
@@ -190,8 +190,8 @@
     linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
 }
 
-/* 5. altec-hammered-olive — Altec 1567A / Roland RE-201 Space Echo */
-.fp-surface[data-finish="altec-hammered-olive"] {
+/* 5. hammered-olive — Hammered olive enamel chassis */
+.fp-surface[data-finish="hammered-olive"] {
   --panel-top: #3e5040;
   --panel-bot: #253127;
   --fp-ink: #efe7d2;
@@ -204,13 +204,13 @@
     linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
 }
 
-.fp-surface[data-finish="altec-hammered-olive"][data-toy="echokid"],
-.fp-surface[data-finish="altec-hammered-olive"][data-toy="echokidjr"] {
+.fp-surface[data-finish="hammered-olive"][data-toy="echokid"],
+.fp-surface[data-finish="hammered-olive"][data-toy="echokidjr"] {
   --panel-top: #2c3e33;
   --panel-bot: #19241d;
 }
 
-/* 6. bbc-grey — Siemens Sitral W295b / BS 381C 633 Broadcast Steel */
+/* 6. bbc-grey — BS 381C 633 Broadcast Steel */
 .fp-surface[data-finish="bbc-grey"] {
   --panel-top: #4d555c;
   --panel-bot: #33393e;
@@ -223,7 +223,7 @@
     linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
 }
 
-/* 7. industrial-putty-tan — Shure Champagne / Eventide Putty / Antique Bronze */
+/* 7. industrial-putty-tan — Warm putty-tan / antique bronze enamel */
 .fp-surface[data-finish="industrial-putty-tan"] {
   --panel-top: #5e5546;
   --panel-bot: #3b352c;
@@ -1417,7 +1417,7 @@ html.is-dragging-slot * {
   gap: 14px 20px;
 }
 
-/* Console Horizontal EQ Strip (Klang-Q Siemens W295b) */
+/* Console Horizontal EQ Strip */
 .fp-controls-stage[data-layout="console-eq"] {
   display: grid;
   grid-template-columns: repeat(4, minmax(110px, 1fr));
