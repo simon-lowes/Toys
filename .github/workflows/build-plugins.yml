@@ -2,11 +2,15 @@ name: Build TOYS Audio Plugin Suite
 
 on:
   push:
-    branches: [main, feat/*]
+    branches: [main]
     tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-native:
@@ -93,8 +97,16 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/VST3, dist/CLAP | Out-Null
-          Get-ChildItem -Path build -Filter "*.vst3" -Recurse | Where-Object { $_.FullName -match "_artefacts\\Release\\VST3\\" } | Copy-Item -Destination dist/VST3 -Recurse -Force
-          Get-ChildItem -Path build -Filter "*.clap" -Recurse | Where-Object { $_.FullName -match "_artefacts\\Release\\CLAP\\" } | Copy-Item -Destination dist/CLAP -Recurse -Force
+          $vst3Bundles = @(Get-ChildItem -Path "build/*_artefacts/Release/VST3" -Filter "*.vst3" -Directory)
+          $clapFiles = @(Get-ChildItem -Path "build/*_artefacts/Release/CLAP" -Filter "*.clap" -File)
+          if ($vst3Bundles.Count -ne 23) { throw "Expected 23 VST3 bundles, found $($vst3Bundles.Count)" }
+          if ($clapFiles.Count -ne 23) { throw "Expected 23 CLAP plugins, found $($clapFiles.Count)" }
+          foreach ($b in $vst3Bundles) {
+            Copy-Item -LiteralPath $b.FullName -Destination (Join-Path "dist/VST3" $b.Name) -Recurse -Force
+          }
+          foreach ($c in $clapFiles) {
+            Copy-Item -LiteralPath $c.FullName -Destination (Join-Path "dist/CLAP" $c.Name) -Force
+          }
           Copy-Item scripts/install-windows.ps1 dist/
           Compress-Archive -Path dist/* -DestinationPath "${{ matrix.artifact }}.zip" -Force
 
