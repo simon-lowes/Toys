@@ -1,0 +1,496 @@
+import initToysWasm from './wasm/toys_dsp.js';
+
+// Generates rich procedural studio stems, manages resilient 3-tier Web Audio engine
+// (AudioWorklet -> Blob Worklet -> ScriptProcessorNode Wasm fallback),
+// plus live mic, file upload, and offline WAV bounce.
+export class ToysAudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.worklet = null;
+    this.scriptNode = null;
+    this.wasmBytes = null;
+    this.mainWasm = null;
+    this.sourceNode = null;
+    this.micStream = null;
+    this.uploadedBuffer = null;
+    this.playing = false;
+    this.currentStem = 'drums';
+    this.bpm = 120;
+    this.modeSingle = false;
+    this.midiNote = -1;
+    this.scriptPtrL = 0;
+    this.scriptPtrR = 0;
+    this.scriptMeterPtr = 0;
+    this.scriptMeterTick = 0;
+    this.engineTier = 'none';
+    this.onMeters = null;
+    this.onRackState = null;
+    this.onStatus = null;
+  }
+
+  async loadMetadata() {
+    const resp = await fetch('./src/wasm/toys_dsp.wasm');
+    if (!resp.ok) throw new Error(`Failed to fetch toys_dsp.wasm (${resp.status})`);
+    this.wasmBytes = await resp.arrayBuffer();
+    // Main-thread instance used for catalog metadata, offline WAV bounce, and ScriptProcessor fallback
+    this.mainWasm = await initToysWasm({ wasmBinary: this.wasmBytes.slice(0) });
+    this.mainWasm._toys_init(48000, 512);
+    const catalog = JSON.parse(this.mainWasm.UTF8ToString(this.mainWasm._toys_get_catalog_json()));
+    const rackPresets = JSON.parse(this.mainWasm.UTF8ToString(this.mainWasm._toys_get_rack_presets_json()));
+    const initialRackState = JSON.parse(this.mainWasm.UTF8ToString(this.mainWasm._toys_rack_get_state_json()));
+    return { catalog, rackPresets, initialRackState };
+  }
+
+  wireWorkletNode() {
+    this.worklet = new AudioWorkletNode(this.ctx, 'toys-worklet-processor', {
+      numberOfInputs: 1,
+      numberOfOutputs: 1,
+      outputChannelCount: [2],
+      processorOptions: {
+        // AudioWorkletGlobalScope cannot call fetch(), so pass pre-fetched bytes!
+        wasmBytes: this.wasmBytes.slice(0)
+      }
+    });
+
+    this.worklet.port.onmessage = (e) => {
+      const msg = e.data;
+      if (!msg) return;
+      if (msg.type === 'meters' && this.onMeters) this.onMeters(msg.data);
+      else if (msg.type === 'rackState' && this.onRackState) this.onRackState(JSON.parse(msg.json));
+      else if (msg.type === 'error' && this.onStatus) this.onStatus(`Wasm error: ${msg.error}`, true);
+      else if (msg.type === 'ready' && this.onStatus) this.onStatus(`Wasm DSP active @ 48 kHz (${this.engineTier})`);
+    };
+
+    this.worklet.connect(this.ctx.destination);
+  }
+
+  setupScriptProcessorFallback() {
+    const w = this.mainWasm;
+    w._toys_init(this.ctx.sampleRate, 512);
+    this.scriptPtrL = w._malloc(512 * 4);
+    this.scriptPtrR = w._malloc(512 * 4);
+    this.scriptMeterPtr = w._malloc(52 * 4);
+
+    const node = this.ctx.createScriptProcessor(512, 2, 2);
+    node.onaudioprocess = (ev) => {
+      const inL = ev.inputBuffer.getChannelData(0);
+      const inR = ev.inputBuffer.numberOfChannels > 1 ? ev.inputBuffer.getChannelData(1) : inL;
+      const outL = ev.outputBuffer.getChannelData(0);
+      const outR = ev.outputBuffer.getChannelData(1);
+      const n = outL.length;
+
+      let heap = w.HEAPF32;
+      const idxL = this.scriptPtrL >> 2;
+      const idxR = this.scriptPtrR >> 2;
+      heap.set(inL.subarray(0, n), idxL);
+      heap.set(inR.subarray(0, n), idxR);
+
+      if (this.modeSingle) {
+        w._toys_single_process(this.scriptPtrL, this.scriptPtrR, n, this.bpm, this.midiNote);
+      } else {
+        w._toys_rack_process(this.scriptPtrL, this.scriptPtrR, n, this.bpm, this.midiNote);
+      }
+
+      heap = w.HEAPF32;
+      outL.set(heap.subarray(idxL, idxL + n));
+      outR.set(heap.subarray(idxR, idxR + n));
+
+      if (++this.scriptMeterTick >= 3) {
+        this.scriptMeterTick = 0;
+        w._toys_get_meters(this.modeSingle ? 1 : 0, this.scriptMeterPtr);
+        heap = w.HEAPF32;
+        const mIdx = this.scriptMeterPtr >> 2;
+        if (this.onMeters) this.onMeters(heap.slice(mIdx, mIdx + 52));
+      }
+    };
+    node.connect(this.ctx.destination);
+    this.scriptNode = node;
+    this.engineTier = 'ScriptProcessor fallback';
+  }
+
+  getActiveNode() {
+    return this.worklet || this.scriptNode;
+  }
+
+  async ensureStarted() {
+    if (this.ctx && this.getActiveNode()) {
+      if (this.ctx.state === 'suspended') await this.ctx.resume();
+      return;
+    }
+    if (!this.wasmBytes) {
+      await this.loadMetadata();
+    }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    this.ctx = new AudioCtx({ sampleRate: 48000 });
+
+    // Tier 1: Direct AudioWorklet module
+    if (this.ctx.audioWorklet) {
+      try {
+        await this.ctx.audioWorklet.addModule('./src/worklet-processor.js');
+        this.engineTier = 'AudioWorklet';
+        this.wireWorkletNode();
+      } catch (err1) {
+        // Tier 2: Inline Blob AudioWorklet (works around restricted webview worklet fetch policies)
+        try {
+          const [wasmJsResp, workletResp] = await Promise.all([
+            fetch('./src/wasm/toys_dsp.js'),
+            fetch('./src/worklet-processor.js')
+          ]);
+          if (!wasmJsResp.ok || !workletResp.ok) throw new Error('Could not fetch worklet assets');
+          let wasmJs = await wasmJsResp.text();
+          wasmJs = wasmJs.replace(/export\s+default\s+Module\s*;?/g, 'const initToysWasm = Module;');
+          wasmJs = wasmJs.replace(/import\.meta\.url/g, '""');
+          let workletJs = await workletResp.text();
+          workletJs = workletJs.replace(/import\s+initToysWasm\s+from\s+['"]\.\/wasm\/toys_dsp\.js['"];?/g, '');
+          const blob = new Blob([`${wasmJs}\n${workletJs}`], { type: 'text/javascript' });
+          const blobUrl = URL.createObjectURL(blob);
+          try {
+            await this.ctx.audioWorklet.addModule(blobUrl);
+            this.engineTier = 'Blob AudioWorklet';
+            this.wireWorkletNode();
+          } finally {
+            URL.revokeObjectURL(blobUrl);
+          }
+        } catch (err2) {
+          // Tier 3: Main-thread ScriptProcessorNode backed directly by Wasm module
+          console.warn('AudioWorklet unavailable, falling back to ScriptProcessorNode Wasm engine:', err1, err2);
+          this.setupScriptProcessorFallback();
+        }
+      }
+    } else {
+      this.setupScriptProcessorFallback();
+    }
+
+    if (this.ctx.state === 'suspended') await this.ctx.resume();
+  }
+
+  writeUtf8Main(str) {
+    const w = this.mainWasm;
+    const len = w.lengthBytesUTF8(str) + 1;
+    const ptr = w._malloc(len);
+    w.stringToUTF8(str, ptr, len);
+    return ptr;
+  }
+
+  postMainRackState() {
+    if (!this.mainWasm || !this.onRackState) return;
+    const json = this.mainWasm.UTF8ToString(this.mainWasm._toys_rack_get_state_json());
+    this.onRackState(JSON.parse(json));
+  }
+
+  applyMainMessage(msg) {
+    const w = this.mainWasm;
+    if (!msg || !w) return;
+    switch (msg.type) {
+      case 'mode': this.modeSingle = Boolean(msg.single); break;
+      case 'bpm': this.bpm = Number(msg.bpm) || 120.0; break;
+      case 'midi': this.midiNote = Number.isFinite(msg.note) ? msg.note : -1; break;
+      case 'reset': w._toys_reset(); break;
+      case 'rackGlobal': w._toys_rack_set_global(msg.idx, msg.val); break;
+      case 'rackLoadPreset': w._toys_rack_load_preset(msg.presetIdx); this.postMainRackState(); break;
+      case 'rackAddSlot': w._toys_rack_add_slot(msg.toyId); this.postMainRackState(); break;
+      case 'rackRemoveSlot': w._toys_rack_remove_slot(msg.slotIdx); this.postMainRackState(); break;
+      case 'rackClear': w._toys_rack_clear_slots(); this.postMainRackState(); break;
+      case 'rackMoveSlot': w._toys_rack_move_slot(msg.fromIdx, msg.toIdx); this.postMainRackState(); break;
+      case 'rackSlotBypass': w._toys_rack_set_slot_bypass(msg.slotIdx, msg.bypassed ? 1 : 0); break;
+      case 'rackSlotSolo': w._toys_rack_set_slot_solo(msg.slotIdx, msg.solo ? 1 : 0); break;
+      case 'rackSlotMix': w._toys_rack_set_slot_mix(msg.slotIdx, msg.mix); break;
+      case 'rackSlotParam': w._toys_rack_set_slot_param(msg.slotIdx, msg.paramIdx, msg.val); break;
+      case 'rackGetState': this.postMainRackState(); break;
+      case 'rackSetState': {
+        const ptr = this.writeUtf8Main(msg.json || '');
+        w._toys_rack_set_state_json(ptr);
+        w._free(ptr);
+        this.postMainRackState();
+        break;
+      }
+      case 'singleSelect': w._toys_single_select(msg.toyId); break;
+      case 'singleParam': w._toys_single_set_param(msg.paramIdx, msg.val); break;
+      case 'singleLoadPreset': w._toys_single_load_preset(msg.presetIdx); break;
+      default: break;
+    }
+  }
+
+  send(msg) {
+    if (this.worklet) {
+      this.worklet.port.postMessage(msg);
+    } else if (this.mainWasm) {
+      this.applyMainMessage(msg);
+    }
+  }
+
+  async start(stem) {
+    this.currentStem = stem || this.currentStem;
+    await this.ensureStarted();
+    this.stopSourceOnly();
+
+    const dest = this.getActiveNode();
+    if (this.currentStem === 'mic') {
+      try {
+        this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        this.sourceNode = this.ctx.createMediaStreamSource(this.micStream);
+        this.sourceNode.connect(dest);
+        this.playing = true;
+        this.onStatus?.(`Live mic streaming (${this.engineTier})`);
+        return;
+      } catch (err) {
+        this.onStatus?.(`Mic unavailable (${err.message}); falling back to Drum Break`, true);
+        this.currentStem = 'drums';
+      }
+    }
+
+    const buf = this.currentStem === 'file' && this.uploadedBuffer
+      ? this.uploadedBuffer
+      : this.renderStemBuffer(this.currentStem, this.ctx.sampleRate, this.bpm);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.connect(dest);
+    src.start();
+    this.sourceNode = src;
+    this.playing = true;
+    this.onStatus?.(`Playing ${this.currentStem} stem @ ${this.bpm} BPM (${this.engineTier})`);
+  }
+
+  stopSourceOnly() {
+    if (this.sourceNode) {
+      try { this.sourceNode.stop?.(); } catch {}
+      try { this.sourceNode.disconnect(); } catch {}
+      this.sourceNode = null;
+    }
+    if (this.micStream) {
+      for (const tr of this.micStream.getTracks()) tr.stop();
+      this.micStream = null;
+    }
+  }
+
+  stop() {
+    this.stopSourceOnly();
+    this.playing = false;
+    this.onStatus?.('Audio paused');
+  }
+
+  async loadAudioFile(file) {
+    await this.ensureStarted();
+    const arr = await file.arrayBuffer();
+    this.uploadedBuffer = await this.ctx.decodeAudioData(arr);
+    this.currentStem = 'file';
+    this.onStatus?.(`Loaded "${file.name}" (${this.uploadedBuffer.duration.toFixed(1)}s)`);
+    if (this.playing) await this.start('file');
+  }
+
+  setBpm(bpm) {
+    this.bpm = Math.max(40, Math.min(240, Number(bpm) || 120));
+    this.send({ type: 'bpm', bpm: this.bpm });
+    if (this.playing && this.currentStem !== 'mic' && this.currentStem !== 'file') {
+      this.start(this.currentStem);
+    }
+  }
+
+  // Synthesizes 2-bar musical studio stems directly into AudioBuffer
+  renderStemBuffer(stem, sr, bpm) {
+    const beats = 8;
+    const dur = (beats * 60) / Math.max(40, bpm);
+    const len = Math.floor(sr * dur);
+    const ctx = this.ctx || { createBuffer: (c, l, r) => new AudioBuffer({ numberOfChannels: c, length: l, sampleRate: r }) };
+    const buf = ctx.createBuffer(2, len, sr);
+    const L = buf.getChannelData(0);
+    const R = buf.getChannelData(1);
+
+    const beatSec = 60 / bpm;
+    let rng = 0x51a7beef;
+    const noise = () => {
+      rng ^= rng << 13; rng ^= rng >>> 17; rng ^= rng << 5;
+      return ((rng >>> 0) / 4294967296) * 2 - 1;
+    };
+
+    if (stem === 'drums') {
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const b = t / beatSec;
+        const step16 = Math.floor(b * 4) % 16;
+        const local = ((b * 4) % 1) * (beatSec / 4);
+        let s = 0;
+        if ([0, 5, 8, 10].includes(step16)) {
+          const pitch = 135 * Math.exp(-local * 26) + 46;
+          s += Math.sin(2 * Math.PI * pitch * local) * Math.exp(-local * 11) * 0.72;
+        }
+        if ([4, 12].includes(step16)) {
+          s += (noise() * 0.65 + Math.sin(2 * Math.PI * 190 * local) * 0.35) * Math.exp(-local * 16) * 0.52;
+        }
+        const hatEnv = (step16 % 2 === 0) ? 38 : 65;
+        s += noise() * Math.exp(-local * hatEnv) * (step16 % 2 === 0 ? 0.16 : 0.08);
+        L[i] = R[i] = Math.tanh(s * 1.15) * 0.75;
+      }
+    } else if (stem === 'vocal') {
+      const notes = [220, 261.63, 293.66, 329.63, 293.66, 261.63, 246.94, 220];
+      const vowels = [[730, 1090], [530, 1840], [300, 870], [570, 840]];
+      let ph = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const idx = Math.floor(t / beatSec) % notes.length;
+        const lt = (t % beatSec) / beatSec;
+        const vib = 1 + 0.014 * Math.sin(2 * Math.PI * 5.2 * t) * lt;
+        const f0 = notes[idx] * vib;
+        ph += f0 / sr;
+        if (ph >= 1) ph -= 1;
+        const glot = Math.sin(2 * Math.PI * ph) * 0.45 + Math.sin(4 * Math.PI * ph) * 0.25 + Math.sin(6 * Math.PI * ph) * 0.15;
+        const [f1, f2] = vowels[idx % vowels.length];
+        const form = Math.sin(2 * Math.PI * f1 * t) * 0.18 + Math.sin(2 * Math.PI * f2 * t) * 0.1;
+        const env = Math.sin(Math.PI * Math.min(1, lt / 0.85)) * (lt < 0.85 ? 1 : 0.0);
+        const y = (glot + form * glot) * env * 0.65;
+        L[i] = R[i] = y;
+      }
+    } else if (stem === 'rhodes') {
+      const chords = [
+        [261.63, 329.63, 392.00, 493.88],
+        [220.00, 261.63, 329.63, 392.00],
+        [174.61, 220.00, 261.63, 329.63],
+        [196.00, 246.94, 293.66, 349.23]
+      ];
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const bar = Math.floor(t / (beatSec * 2)) % chords.length;
+        const lt = t % (beatSec * 2);
+        const env = (1 - Math.exp(-lt * 60)) * Math.exp(-lt * 1.45);
+        let sum = 0;
+        for (const f of chords[bar]) {
+          sum += Math.sin(2 * Math.PI * f * t) + 0.18 * Math.sin(2 * Math.PI * f * 2 * t) * Math.exp(-lt * 5);
+        }
+        const pan = 0.5 + 0.15 * Math.sin(2 * Math.PI * 1.2 * t);
+        const sig = Math.tanh(sum * env * 0.35) * 0.65;
+        L[i] = sig * (1 - pan * 0.3);
+        R[i] = sig * (0.7 + pan * 0.3);
+      }
+    } else if (stem === 'acid') {
+      const seq = [55, 55, 110, 55, 65.4, 55, 82.4, 73.4, 55, 55, 110, 130.8, 82.4, 73.4, 65.4, 49];
+      let ph = 0, lp = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const s16 = Math.floor((t / beatSec) * 4) % 16;
+        const lt = ((t / beatSec) * 4) % 1;
+        const f = seq[s16];
+        ph += f / sr;
+        if (ph >= 1) ph -= 1;
+        const saw = ph * 2 - 1;
+        const cutoff = 0.08 + 0.55 * Math.exp(-lt * 5.2);
+        lp += cutoff * (saw - lp);
+        const env = Math.exp(-lt * 2.2);
+        L[i] = R[i] = Math.tanh(lp * 2.1) * env * 0.58;
+      }
+    } else if (stem === 'guitar') {
+      const arp = [329.63, 493.88, 659.25, 493.88, 392.00, 587.33, 783.99, 587.33];
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const idx = Math.floor((t / beatSec) * 2) % arp.length;
+        const lt = ((t / beatSec) * 2) % 1 * (beatSec / 2);
+        const f = arp[idx];
+        const env = (1 - Math.exp(-lt * 140)) * Math.exp(-lt * 5.5);
+        const s = (Math.sin(2 * Math.PI * f * t) + 0.45 * Math.sin(4 * Math.PI * f * t) * Math.exp(-lt * 9) +
+                   0.25 * Math.sin(6 * Math.PI * f * t) * Math.exp(-lt * 14)) * env * 0.42;
+        L[i] = s * 0.92;
+        R[i] = s * 1.0;
+      }
+    } else {
+      const chord = [130.81, 196.00, 246.94, 329.63, 392.00];
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const swell = Math.sin(Math.PI * (i / len));
+        let sl = 0, srVal = 0;
+        for (let k = 0; k < chord.length; k++) {
+          const f = chord[k];
+          sl += Math.sin(2 * Math.PI * (f * 0.998) * t + k);
+          srVal += Math.sin(2 * Math.PI * (f * 1.002) * t + k * 0.5);
+        }
+        L[i] = sl * 0.12 * swell;
+        R[i] = srVal * 0.12 * swell;
+      }
+    }
+    return buf;
+  }
+
+  // Offline bounce current Rack or Single Toy through mainWasm to downloadable stereo 16-bit WAV
+  bounceWav(modeSingle, rackStateJson, singleToyId, singleParams) {
+    const w = this.mainWasm;
+    if (!w) return null;
+    const sr = 48000;
+    const srcBuf = this.currentStem === 'file' && this.uploadedBuffer
+      ? this.uploadedBuffer
+      : this.renderStemBuffer(this.currentStem === 'mic' ? 'drums' : this.currentStem, sr, this.bpm);
+
+    const len = srcBuf.length;
+    const tailLen = Math.floor(sr * 1.5);
+    const total = len + tailLen;
+    const inL = srcBuf.getChannelData(0);
+    const inR = srcBuf.numberOfChannels > 1 ? srcBuf.getChannelData(1) : inL;
+
+    w._toys_init(sr, 512);
+    if (modeSingle) {
+      w._toys_single_select(singleToyId);
+      singleParams.forEach((v, i) => w._toys_single_set_param(i, v));
+    } else if (rackStateJson) {
+      const p = this.writeUtf8Main(rackStateJson);
+      w._toys_rack_set_state_json(p);
+      w._free(p);
+    }
+
+    const outL = new Float32Array(total);
+    const outR = new Float32Array(total);
+    const ptrL = w._malloc(512 * 4);
+    const ptrR = w._malloc(512 * 4);
+
+    for (let off = 0; off < total; off += 512) {
+      const n = Math.min(512, total - off);
+      let h = w.HEAPF32;
+      const iL = ptrL >> 2;
+      const iR = ptrR >> 2;
+      for (let i = 0; i < n; i++) {
+        h[iL + i] = off + i < len ? inL[off + i] : 0;
+        h[iR + i] = off + i < len ? inR[off + i] : 0;
+      }
+      if (modeSingle) w._toys_single_process(ptrL, ptrR, n, this.bpm, -1);
+      else w._toys_rack_process(ptrL, ptrR, n, this.bpm, -1);
+      h = w.HEAPF32;
+      outL.set(h.subarray(iL, iL + n), off);
+      outR.set(h.subarray(iR, iR + n), off);
+    }
+    w._free(ptrL);
+    w._free(ptrR);
+
+    return encodeStereoWav(outL, outR, sr);
+  }
+}
+
+function encodeStereoWav(left, right, sampleRate) {
+  const numFrames = left.length;
+  const bytesPerSample = 2;
+  const blockAlign = 2 * bytesPerSample;
+  const dataSize = numFrames * blockAlign;
+  const buf = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buf);
+  const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 2, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  let pos = 44;
+  for (let i = 0; i < numFrames; i++) {
+    const l = Math.max(-1, Math.min(1, left[i]));
+    const r = Math.max(-1, Math.min(1, right[i]));
+    view.setInt16(pos, l < 0 ? l * 0x8000 : l * 0x7fff, true); pos += 2;
+    view.setInt16(pos, r < 0 ? r * 0x8000 : r * 0x7fff, true); pos += 2;
+  }
+  return new Blob([buf], { type: 'audio/wav' });
+}

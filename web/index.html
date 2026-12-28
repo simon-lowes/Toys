@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TOYS — Reimagined 23-Plugin Audio Suite &amp; ToyBox Effect Rack</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23212327' stroke='%23d48c38' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23d95d39'/%3E%3Cline x1='16' y1='16' x2='21' y2='10' stroke='%23f2eee6' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <meta name="description" content="WebAssembly browser studio and effect rack hosting all 23 reimagined TOYS analog audio processors in real time.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles/tokens.css">
+  <link rel="stylesheet" href="./styles/studio.css">
+</head>
+<body>
+  <div class="studio-shell">
+    <header class="studio-header brushed">
+      <div class="brand-group">
+        <h1>TOYS</h1>
+        <p class="brand-sub">23 Reimagined Analog &amp; Spatial Processors // WebAssembly Studio</p>
+      </div>
+
+      <nav class="mode-tabs" aria-label="Studio mode">
+        <button id="mode-rack-btn" type="button" class="mode-tab" aria-pressed="true">ToyBox Rack</button>
+        <button id="mode-single-btn" type="button" class="mode-tab" aria-pressed="false">Single Toy Pedestal</button>
+      </nav>
+
+      <div class="header-actions">
+        <button id="btn-patch-modal" type="button" class="btn">Patch JSON</button>
+        <button id="btn-install-modal" type="button" class="btn">DAW Install Guide</button>
+      </div>
+    </header>
+
+    <section class="transport-bar brushed" aria-label="Audio source and telemetry">
+      <div class="source-controls">
+        <button id="btn-play" type="button" class="btn btn-primary" aria-pressed="false">Start Audio</button>
+
+        <label class="field-inline" for="source-select">
+          Stem
+          <select id="source-select">
+            <option value="drums">Drum Break</option>
+            <option value="vocal">Vocal Formant</option>
+            <option value="rhodes">Vintage Rhodes</option>
+            <option value="acid">Acid Bassline</option>
+            <option value="guitar">Pluck Guitar</option>
+            <option value="pad">Ambient Pad</option>
+            <option value="mic">Live Mic Input</option>
+            <option value="file">Uploaded File</option>
+          </select>
+        </label>
+
+        <label class="field-inline" for="bpm-input">
+          BPM
+          <input id="bpm-input" type="number" min="40" max="240" value="120" style="width: 68px;">
+        </label>
+
+        <label class="btn file-label" for="file-upload">
+          Load Audio
+          <input id="file-upload" type="file" accept="audio/*" class="sr-only">
+        </label>
+
+        <button id="btn-bounce" type="button" class="btn">Bounce WAV</button>
+        <span id="audio-status" class="status-toast" aria-live="polite">Engine ready — press Start Audio</span>
+      </div>
+
+      <div class="scope-wrap">
+        <div class="scope-meta">
+          <span id="scope-label">TELEMETRY // TOYBOX RACK</span>
+          <span id="scope-readout">CORR +1.00 | GR 0.0 dB</span>
+        </div>
+        <canvas id="studio-scope" width="640" height="76"></canvas>
+      </div>
+    </section>
+
+    <main>
+      <!-- Mode 1: 8-Slot ToyBox Effect Rack -->
+      <section id="view-rack" class="rack-layout" aria-label="ToyBox multi-effect rack">
+        <div class="rack-toolbar brushed">
+          <div class="source-controls">
+            <label class="field-inline" for="rack-preset-select">
+              Chain Preset
+              <select id="rack-preset-select"></select>
+            </label>
+          </div>
+          <div class="source-controls">
+            <label class="field-inline" for="add-toy-select">
+              Add Module
+              <select id="add-toy-select"></select>
+            </label>
+            <button id="btn-add-slot" type="button" class="btn btn-primary">+ Add Toy</button>
+            <button id="btn-clear-rack" type="button" class="btn">Clear</button>
+          </div>
+        </div>
+
+        <div id="rack-slots" class="rack-slots"></div>
+
+        <section class="global-strip brushed" aria-label="Global rack and recycle controls">
+          <div class="global-strip-head">
+            <span>Global Bus &amp; Conditioned Recycle Loop</span>
+            <span id="slot-count-label">0 / 8 Slots</span>
+          </div>
+          <div id="rack-global-controls" class="global-grid"></div>
+        </section>
+      </section>
+
+      <!-- Mode 2: Individual 22-Toy Pedestal -->
+      <section id="view-single" class="pedestal-layout hidden" aria-label="Single plugin pedestal">
+        <aside id="catalog-sidebar" class="catalog-sidebar brushed" aria-label="All 22 TOYS plugins"></aside>
+        <div id="pedestal-faceplate" class="pedestal-faceplate brushed"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Native Dialog: Rack Patch JSON Import/Export -->
+  <dialog id="dialog-patch" aria-labelledby="dialog-patch-title">
+    <h1 id="dialog-patch-title">ToyBox Rack Patch JSON</h1>
+    <p style="margin:0;color:var(--ink-secondary);font-size:12.5px;">Copy this JSON to share chains with friends or paste a saved patch to load it instantly into the WebAssembly rack.</p>
+    <textarea id="patch-json-area" class="patch-textarea" aria-label="Rack patch JSON"></textarea>
+    <div id="patch-msg" class="status-toast" aria-live="polite"></div>
+    <div class="dialog-actions">
+      <button id="btn-copy-patch" type="button" class="btn">Copy JSON</button>
+      <button id="btn-load-patch" type="button" class="btn btn-primary">Import Patch</button>
+      <form method="dialog">
+        <button value="close" class="btn" autofocus>Close</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog: Cross-Platform DAW Install Guide -->
+  <dialog id="dialog-install" aria-labelledby="dialog-install-title">
+    <h1 id="dialog-install-title">Native DAW Installation Guide (VST3 / AU / CLAP)</h1>
+    <p style="margin:0;color:var(--ink-secondary);font-size:12.5px;">All 23 TOYS plugins use unique IDs under manufacturer <code>Toys</code> (<code>TyAu</code>) so they sit cleanly alongside official Soundtoys plugins.</p>
+    <table class="install-table">
+      <thead>
+        <tr>
+          <th>Platform</th>
+          <th>Formats</th>
+          <th>Install Folder / Command</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>macOS (Universal)</td>
+          <td>AU, VST3, CLAP</td>
+          <td>Run <code>./install-macos.sh</code> (clears Gatekeeper &amp; signs for Apple Silicon)</td>
+        </tr>
+        <tr>
+          <td>Windows x64</td>
+          <td>VST3, CLAP</td>
+          <td>Run <code>.\install-windows.ps1</code> → <code>Common Files\VST3\Toys</code></td>
+        </tr>
+        <tr>
+          <td>Linux x64</td>
+          <td>VST3, CLAP</td>
+          <td>Run <code>./install-linux.sh</code> → <code>~/.vst3/Toys</code> &amp; <code>~/.clap/Toys</code></td>
+        </tr>
+      </tbody>
+    </table>
+    <p style="margin:0;color:var(--ink-muted);font-size:11.5px;">Tip: Push this branch or tag <code>v1.0.0</code> on GitHub to trigger the automated cross-platform build workflow in <code>.github/workflows/build-plugins.yml</code>.</p>
+    <div class="dialog-actions">
+      <form method="dialog">
+        <button value="close" class="btn" autofocus>Done</button>
+      </form>
+    </div>
+  </dialog>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
