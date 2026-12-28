@@ -97,8 +97,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/VST3, dist/CLAP | Out-Null
-          $vst3Bundles = @(Get-ChildItem -Path "build/*_artefacts/Release/VST3" -Filter "*.vst3" -Directory)
-          $clapFiles = @(Get-ChildItem -Path "build/*_artefacts/Release/CLAP" -Filter "*.clap" -File)
+          $vst3Bundles = @(Get-ChildItem -Path build -Filter "*.vst3" -Directory -Recurse | Where-Object { $_.Parent.Name -eq "VST3" -and $_.Parent.Parent.Name -eq "Release" })
+          $clapFiles = @(Get-ChildItem -Path build -Filter "*.clap" -File -Recurse | Where-Object { $_.Directory.Name -eq "CLAP" -and $_.Directory.Parent.Name -eq "Release" })
           if ($vst3Bundles.Count -ne 23) { throw "Expected 23 VST3 bundles, found $($vst3Bundles.Count)" }
           if ($clapFiles.Count -ne 23) { throw "Expected 23 CLAP plugins, found $($clapFiles.Count)" }
           foreach ($b in $vst3Bundles) {
