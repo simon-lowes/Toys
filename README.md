@@ -6,7 +6,7 @@
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE)
 
-A complete, creative reimagining of all **23 Soundtoys 5.5 audio plugins** built from scratch in **real-time C++20**, shipped as:
+A complete, creative reimagining of all **23 Sound Audio plugins** built from scratch in **real-time C++20**, shipped as:
 
 - **Native DAW Plugins**: Universal **macOS** (`AU` + `VST3` + `CLAP`), **Windows x64** (`VST3` + `CLAP`), and **Linux x64** (`VST3` + `CLAP`)
 - **Browser WebAssembly Studio**: Instant **ToyBox Effect Rack** + all 22 individual pedals running at 48 kHz inside an `AudioWorklet` (with automatic `ScriptProcessor` fallback), zero-install preview, synthesized stems, mic input, file upload, and offline `.wav` bounce.
