@@ -1,0 +1,171 @@
+name: Build TOYS Audio Plugin Suite
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-native:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS Universal (AU + VST3 + CLAP)
+            os: macos-latest
+            cmake_args: '-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0'
+            artifact: Toys-macOS-Universal-AU-VST3-CLAP
+          - name: Windows x64 (VST3 + CLAP)
+            os: windows-latest
+            cmake_args: '-A x64'
+            artifact: Toys-Windows-x64-VST3-CLAP
+          - name: Linux x64 (VST3 + CLAP)
+            os: ubuntu-24.04
+            cmake_args: '-G Ninja'
+            artifact: Toys-Linux-x64-VST3-CLAP
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake ninja-build pkg-config ccache \
+            libasound2-dev libx11-dev libxcomposite-dev libxcursor-dev \
+            libxext-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev \
+            libfreetype-dev libfontconfig1-dev libglu1-mesa-dev libcurl4-openssl-dev
+
+      - name: Fetch JUCE 9.0.6 and clap-juce-extensions
+        shell: bash
+        run: bash scripts/fetch-deps.sh
+
+      - name: Configure CMake
+        shell: bash
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake_args }}
+
+      - name: Build all 23 TOYS plugins + tests
+        shell: bash
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Run DSP test suite
+        shell: bash
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Validate Linux VST3 & CLAP binaries
+        if: runner.os == 'Linux'
+        run: ./build/toys_validate_plugins build
+
+      - name: Certify all 23 CLAP plugins with clap-validator
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p build/tools
+          curl -fsSL -o build/tools/clap-validator.zip \
+            https://github.com/free-audio/clap-validator/releases/download/0.4.1/clap-validator-0.4.1-127-g152b982-ubuntu-22.04.zip
+          unzip -oq build/tools/clap-validator.zip -d build/tools
+          tar -xzf build/tools/clap-validator-*.tar.gz -C build/tools
+          chmod +x build/tools/clap-validator
+          find build -path "*_artefacts*CLAP/*.clap" -print0 | sort -z | while IFS= read -r -d '' c; do
+            echo "Validating $c"
+            ./build/tools/clap-validator validate --only-failed "$c"
+          done
+
+      - name: Package macOS Universal bundle
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist/AU dist/VST3 dist/CLAP
+          find build -path "*_artefacts/Release/AU/*.component" -maxdepth 4 -exec cp -R {} dist/AU/ \;
+          find build -path "*_artefacts/Release/VST3/*.vst3" -maxdepth 4 -exec cp -R {} dist/VST3/ \;
+          find build -path "*_artefacts/Release/CLAP/*.clap" -maxdepth 4 -exec cp -R {} dist/CLAP/ \;
+          cp scripts/install-macos.sh dist/
+          chmod +x dist/install-macos.sh
+          cd dist && zip -r "../${{ matrix.artifact }}.zip" .
+
+      - name: Package Windows x64 bundle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/VST3, dist/CLAP | Out-Null
+          $vst3Bundles = @(Get-ChildItem -Path build -Filter "*.vst3" -Directory -Recurse | Where-Object { $_.Parent.Name -eq "VST3" -and $_.Parent.Parent.Name -eq "Release" })
+          $clapFiles = @(Get-ChildItem -Path build -Filter "*.clap" -File -Recurse | Where-Object { $_.Directory.Name -eq "CLAP" -and $_.Directory.Parent.Name -eq "Release" })
+          if ($vst3Bundles.Count -ne 23) { throw "Expected 23 VST3 bundles, found $($vst3Bundles.Count)" }
+          if ($clapFiles.Count -ne 23) { throw "Expected 23 CLAP plugins, found $($clapFiles.Count)" }
+          foreach ($b in $vst3Bundles) {
+            Copy-Item -LiteralPath $b.FullName -Destination (Join-Path "dist/VST3" $b.Name) -Recurse -Force
+          }
+          foreach ($c in $clapFiles) {
+            Copy-Item -LiteralPath $c.FullName -Destination (Join-Path "dist/CLAP" $c.Name) -Force
+          }
+          Copy-Item scripts/install-windows.ps1 dist/
+          Compress-Archive -Path dist/* -DestinationPath "${{ matrix.artifact }}.zip" -Force
+
+      - name: Package Linux x64 bundle
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p dist/VST3 dist/CLAP
+          find build -path "*_artefacts/Release/VST3/*.vst3" -maxdepth 4 -exec cp -R {} dist/VST3/ \;
+          find build -path "*_artefacts/Release/CLAP/*.clap" -maxdepth 4 -exec cp -R {} dist/CLAP/ \;
+          cp scripts/install-linux.sh dist/
+          chmod +x dist/install-linux.sh
+          tar -czf "${{ matrix.artifact }}.tar.gz" -C dist .
+
+      - name: Upload native plugin bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            ${{ matrix.artifact }}.zip
+            ${{ matrix.artifact }}.tar.gz
+
+  build-wasm-studio:
+    name: WebAssembly Browser Studio
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Emscripten SDK
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: latest
+
+      - name: Build WebAssembly DSP module
+        run: bash scripts/build-wasm.sh
+
+      - name: Package Web Studio
+        run: zip -r Toys-Web-Studio.zip web README.md
+
+      - name: Upload Web Studio bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Toys-Web-Studio
+          path: Toys-Web-Studio.zip
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-native, build-wasm-studio]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Attach zips to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*

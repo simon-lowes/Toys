@@ -1,0 +1,5 @@
+#include "ToysPluginProcessor.h"
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() {
+    return new toys::plugin::ToysPluginProcessor(toys::ToyId::@TOY_ENUM_NAME@);
+}

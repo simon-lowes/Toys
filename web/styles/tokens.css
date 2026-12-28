@@ -1,0 +1,75 @@
+:root {
+  color-scheme: dark;
+
+  /* Hardware Chassis Palette — Gunmetal, Charcoal, Oiled Walnut, Aged Brass & Ivory */
+  /* Strictly zero purple-on-dark, zero neon glows. */
+  --bg-chassis: #121315;
+  --bg-chassis-deep: #090a0c;
+  --bg-rail: #212428;
+  --bg-rail-edge: #15171a;
+  --bg-panel: #212327;
+  --bg-panel-elev: #2a2d32;
+  --bg-recess: #0c0d0f;
+  --bg-crt: #0b0d0e;
+
+  /* Oiled American Black Walnut Rack Cheeks */
+  --walnut-light: #5c3d29;
+  --walnut-mid: #432b1c;
+  --walnut-dark: #28180e;
+  --walnut-vein: rgba(20, 11, 6, 0.42);
+  --walnut-streak: rgba(112, 74, 46, 0.22);
+
+  /* Unified 315° Overhead Studio Key Light Rig */
+  --light-rim: rgba(255, 248, 232, 0.14);
+  --light-rim-strong: rgba(255, 248, 232, 0.26);
+  --shadow-edge: rgba(0, 0, 0, 0.72);
+  --shadow-ao: rgba(0, 0, 0, 0.78);
+  --shadow-cast: 3px 5px 12px rgba(0, 0, 0, 0.58);
+  --recess-inner: inset 0 2px 7px rgba(0, 0, 0, 0.85), inset 0 -1px 0 rgba(255, 248, 232, 0.08);
+
+  --border-dark: rgba(0, 0, 0, 0.76);
+  --border-light: rgba(255, 248, 232, 0.08);
+  --border-strong: rgba(255, 248, 232, 0.16);
+
+  /* Silkscreen Ink Hierarchy (warm epoxy ivory, never sterile #FFFFFF) */
+  --ink-primary: #ece6d8;
+  --ink-secondary: #b8b1a3;
+  --ink-muted: #8a8376;
+  --ink-etched: #191b1e;
+  --ink-etched-muted: #34383d;
+
+  /* Warm Analog Hardware Accent Tokens (no purple on dark) */
+  --accent: #d95d39;
+  --accent-soft: rgba(217, 93, 57, 0.16);
+  --accent-warm: #d48c38;
+  --accent-brass: #c99b3b;
+  --accent-teal: #3e9b8f;
+  --led-ok: #68b25e;
+  --led-hot: #d94236;
+  --led-amber: #e5a93b;
+  --led-crimson: #cc3333;
+
+  /* Shared Hardware Control Theme Variables (consumed by .hw-* widgets) */
+  --hw-ink: var(--ink-primary);
+  --hw-ink-muted: var(--ink-secondary);
+  --hw-bg-recess: var(--bg-recess);
+  --hw-accent: var(--accent-warm);
+  --hw-font-label: var(--font-condensed);
+  --hw-font-mono: var(--font-mono);
+
+  /* Authentic Silkscreen Typography */
+  --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-condensed: 'Barlow Condensed', 'Space Grotesk', 'DIN Alternate', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --shadow-panel: 0 10px 28px rgba(0, 0, 0, 0.52), inset 0 1px 0 var(--light-rim);
+
+  /* Rack Drop Marker Theme */
+  --drop-marker-color: #e5a93b;
+  --drop-line-size: 3px;
+  --drop-ring-size: 10px;
+}

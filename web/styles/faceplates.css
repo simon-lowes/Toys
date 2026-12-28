@@ -1,0 +1,1587 @@
+/* =====================================================================
+   TOYS Wave 2 — Authentic Hardware Surface Recipes, 19" Rack Chassis,
+   and Bespoke Per-Plugin Faceplate Layouts
+   Unified 315° overhead studio key light; strictly zero purple-on-dark.
+   ===================================================================== */
+
+/* Shared Surface Base — never clobbered by inline background! */
+.fp-surface {
+  --fp-ink: var(--ink-primary);
+  --fp-ink-sub: var(--ink-secondary);
+  --fp-ink-dim: var(--ink-muted);
+  --fp-rule: rgba(236, 230, 216, 0.14);
+  --fp-well: rgba(8, 9, 11, 0.34);
+  --fp-accent: var(--accent-warm);
+  --panel-top: #292c31;
+  --panel-bot: #1b1d21;
+  position: relative;
+  color: var(--fp-ink);
+  background-color: var(--panel-bot);
+  background-image:
+    radial-gradient(120% 90% at 12% 0%, rgba(255, 248, 232, 0.065) 0%, transparent 56%),
+    radial-gradient(100% 80% at 95% 100%, rgba(0, 0, 0, 0.28) 0%, transparent 62%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 1px,
+      rgba(0, 0, 0, 0.03) 1px,
+      rgba(0, 0, 0, 0.03) 2px
+    ),
+    linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
+  box-shadow:
+    inset 0 1px 0 var(--light-rim),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.68),
+    inset 1px 0 0 rgba(255, 248, 232, 0.06),
+    inset -1px 0 0 rgba(0, 0, 0, 0.55);
+}
+
+/* ---------------------------------------------------------------------
+   7 Authentic Industrial Material Recipes
+   --------------------------------------------------------------------- */
+
+/* 1. wrinkle-black — Vintage Ampex / Shure Level-Loc / Decapitator */
+.fp-surface[data-finish="wrinkle-black"] {
+  --panel-top: #222326;
+  --panel-bot: #121315;
+  background-image:
+    radial-gradient(110% 85% at 10% 0%, rgba(255, 246, 228, 0.055) 0%, transparent 52%),
+    radial-gradient(100% 85% at 92% 100%, rgba(0, 0, 0, 0.42) 0%, transparent 65%),
+    repeating-radial-gradient(circle at 18% 24%, rgba(255, 255, 255, 0.028) 0px, rgba(0, 0, 0, 0.05) 1.5px, transparent 3px),
+    repeating-radial-gradient(circle at 73% 61%, rgba(255, 255, 255, 0.022) 0px, rgba(0, 0, 0, 0.045) 1.2px, transparent 2.8px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.09'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
+}
+
+/* 2. brushed-anodized-dark — UREI 1176 Blackface / Lexicon Prime Time 93 */
+.fp-surface[data-finish="brushed-anodized-dark"] {
+  --panel-top: #262a2f;
+  --panel-bot: #17191d;
+  background-image:
+    radial-gradient(120% 90% at 15% 0%, rgba(255, 248, 232, 0.07) 0%, transparent 50%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.022) 0px,
+      rgba(255, 255, 255, 0.022) 1px,
+      rgba(0, 0, 0, 0.045) 1px,
+      rgba(0, 0, 0, 0.045) 2px,
+      transparent 2px,
+      transparent 4px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.01) 0px,
+      transparent 80px,
+      rgba(0, 0, 0, 0.03) 140px
+    ),
+    linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
+}
+
+/* 3. brushed-anodized-silver — EMT 140 / LA-2A Silver Pewter (dark etched ink!) */
+.fp-surface[data-finish="brushed-anodized-silver"] {
+  --panel-top: #aeb2b5;
+  --panel-bot: #8a9095;
+  --fp-ink: #17191c;
+  --fp-ink-sub: #2d3136;
+  --fp-ink-dim: #3d4248;
+  --ink-primary: #17191c;
+  --ink-secondary: #2d3136;
+  --ink-muted: #3d4248;
+  --fp-rule: rgba(20, 22, 26, 0.24);
+  --fp-well: rgba(20, 24, 28, 0.14);
+  --hw-ink: #17191c;
+  --hw-ink-muted: #2e3238;
+  background-image:
+    radial-gradient(120% 80% at 12% 0%, rgba(255, 252, 242, 0.26) 0%, transparent 52%),
+    radial-gradient(90% 80% at 92% 100%, rgba(20, 22, 26, 0.22) 0%, transparent 60%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.07) 0px,
+      rgba(255, 255, 255, 0.07) 1px,
+      rgba(20, 22, 26, 0.055) 1px,
+      rgba(20, 22, 26, 0.055) 2px
+    ),
+    linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 252, 244, 0.42),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.52);
+}
+
+/* Gold 240 / Gold Foil warm tint variant (Valhalla-inspired model surface shift) */
+.fp-surface[data-finish="brushed-anodized-silver"][data-model-tint="gold"] {
+  --panel-top: #b8a577;
+  --panel-bot: #917f54;
+  --fp-ink: #19150d;
+  --fp-ink-sub: #322a1b;
+  --fp-ink-dim: #443a25;
+  --ink-primary: #19150d;
+  --ink-secondary: #322a1b;
+  --ink-muted: #443a25;
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] .rack-unit-name {
+  text-shadow: 0 1px 0 rgba(255, 252, 244, 0.34);
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] .fp-section-head {
+  color: #2c2f34;
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] :is(select, input, textarea) {
+  background-color: #141619;
+  color: #f2eee6;
+  border-color: rgba(20, 22, 26, 0.55);
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] select option {
+  background-color: #141619;
+  color: #f2eee6;
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] .hw-knob-readout,
+.fp-surface[data-finish="brushed-anodized-silver"] .hw-knob-readout:hover,
+.fp-surface[data-finish="brushed-anodized-silver"] .hw-knob-readout:focus-visible {
+  background: rgba(14, 15, 18, 0.84);
+  color: #f2eee6;
+  border-color: rgba(20, 22, 26, 0.45);
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] :is(.fp-zone-header, .preset-popover, .fp-meter-wing, .fp-viz-frame, .readout-bar) {
+  --ink-primary: #ece6d8;
+  --ink-secondary: #b8b1a3;
+  --ink-muted: #8a8376;
+  --fp-ink: #ece6d8;
+  --fp-ink-sub: #c6bfb1;
+  --hw-ink: #ece6d8;
+  --hw-ink-muted: #b8b1a3;
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] .fp-zone-header {
+  background: rgba(18, 20, 24, 0.82);
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] .fp-zone-header .fp-lineage {
+  color: #e5a93b;
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] .fp-zone-header .fp-title {
+  text-shadow: none;
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] :is(.rack-unit-code, .rack-drag-handle) {
+  background: rgba(18, 20, 24, 0.82);
+  color: #ece6d8;
+  border-color: rgba(20, 22, 26, 0.52);
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] .rack-drag-handle:is(:hover, :focus-visible) {
+  background: rgba(34, 38, 44, 0.94);
+  color: #fff6e8;
+}
+
+/* 4. hammertone-blue-grey — Pultec EQP-1A / AMS DMX / Eventide WideShift */
+.fp-surface[data-finish="hammertone-blue-grey"] {
+  --panel-top: #465865;
+  --panel-bot: #293640;
+  background-image:
+    radial-gradient(120% 85% at 12% 0%, rgba(255, 248, 232, 0.08) 0%, transparent 50%),
+    repeating-radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.035) 0px, rgba(0, 0, 0, 0.04) 6px, transparent 13px),
+    repeating-radial-gradient(circle at 68% 72%, rgba(255, 255, 255, 0.025) 0px, rgba(0, 0, 0, 0.05) 8px, transparent 16px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='h'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.14' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23h)' opacity='0.11'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
+}
+
+/* 5. altec-hammered-olive — Altec 1567A / Roland RE-201 Space Echo */
+.fp-surface[data-finish="altec-hammered-olive"] {
+  --panel-top: #3e5040;
+  --panel-bot: #253127;
+  --fp-ink: #efe7d2;
+  --fp-ink-sub: #c6bea8;
+  --fp-rule: rgba(234, 225, 201, 0.2);
+  background-image:
+    radial-gradient(120% 85% at 12% 0%, rgba(255, 244, 214, 0.08) 0%, transparent 50%),
+    repeating-radial-gradient(circle at 26% 35%, rgba(255, 236, 185, 0.028) 0px, rgba(0, 0, 0, 0.05) 5px, transparent 11px),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='o'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.18' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23o)' opacity='0.10'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
+}
+
+.fp-surface[data-finish="altec-hammered-olive"][data-toy="echokid"],
+.fp-surface[data-finish="altec-hammered-olive"][data-toy="echokidjr"] {
+  --panel-top: #2c3e33;
+  --panel-bot: #19241d;
+}
+
+/* 6. bbc-grey — Siemens Sitral W295b / BS 381C 633 Broadcast Steel */
+.fp-surface[data-finish="bbc-grey"] {
+  --panel-top: #4d555c;
+  --panel-bot: #33393e;
+  --fp-ink: #efeae0;
+  --fp-ink-sub: #c6c1b6;
+  --fp-rule: rgba(239, 234, 224, 0.34);
+  background-image:
+    radial-gradient(120% 85% at 10% 0%, rgba(255, 250, 240, 0.07) 0%, transparent 50%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23s)' opacity='0.055'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
+}
+
+/* 7. industrial-putty-tan — Shure Champagne / Eventide Putty / Antique Bronze */
+.fp-surface[data-finish="industrial-putty-tan"] {
+  --panel-top: #5e5546;
+  --panel-bot: #3b352c;
+  --fp-ink: #f4eee0;
+  --fp-ink-sub: #cfc7b4;
+  --fp-rule: rgba(244, 238, 224, 0.22);
+  background-image:
+    radial-gradient(120% 85% at 12% 0%, rgba(255, 245, 220, 0.085) 0%, transparent 50%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      transparent 1px,
+      rgba(0, 0, 0, 0.03) 2px
+    ),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.52' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23p)' opacity='0.075'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
+}
+
+/* Subtle warm per-toy character undertones (Valhalla era-shift restraint) */
+.fp-surface[data-toy="nebulablender"] {
+  --panel-top: #1d2b2a;
+  --panel-bot: #101919;
+  --fp-accent: #3e9b8f;
+}
+.fp-surface[data-toy="alterkid"] {
+  --panel-top: #372b28;
+  --panel-bot: #211a18;
+}
+.fp-surface[data-toy="freakfilter1"],
+.fp-surface[data-toy="freakfilter2"] {
+  --panel-top: #312820;
+  --panel-bot: #1d1713;
+}
+.fp-surface[data-toy="phasequeen"] {
+  --panel-top: #352727;
+  --panel-bot: #201717;
+}
+.fp-surface[data-toy="panbox"] {
+  --panel-top: #263139;
+  --panel-bot: #182026;
+}
+.fp-surface[data-toy="tremolobox"] {
+  --panel-top: #332c21;
+  --panel-bot: #1d1812;
+}
+.fp-surface[data-toy="prismgrain"] {
+  --panel-top: #383021;
+  --panel-bot: #1f1b13;
+}
+.fp-surface[data-toy="gremlindeluxe"] {
+  --panel-top: #2c2424;
+  --panel-bot: #191414;
+}
+.fp-surface[data-toy="gremlin"] {
+  --panel-top: #272020;
+  --panel-bot: #151212;
+}
+
+/* Subtle Guillotine circuit tint shift (A/E/N/T/P) */
+.fp-surface[data-toy="guillotine"][data-style-idx="0"] { --panel-top: #26221e; --panel-bot: #141210; }
+.fp-surface[data-toy="guillotine"][data-style-idx="1"] { --panel-top: #232421; --panel-bot: #121311; }
+.fp-surface[data-toy="guillotine"][data-style-idx="2"] { --panel-top: #212326; --panel-bot: #111315; }
+.fp-surface[data-toy="guillotine"][data-style-idx="3"] { --panel-top: #27201c; --panel-bot: #15110f; }
+.fp-surface[data-toy="guillotine"][data-style-idx="4"] { --panel-top: #281e1c; --panel-bot: #16100f; }
+
+/* ---------------------------------------------------------------------
+   19-Inch Studio Rack Cabinet: Oiled Walnut Cheeks + Punched Steel Rails
+   --------------------------------------------------------------------- */
+.rack-enclosure {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px 26px minmax(0, 1fr) 26px 24px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg-chassis-deep);
+  border: 1px solid #050607;
+  box-shadow:
+    0 22px 54px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 248, 232, 0.14);
+}
+
+/* Oiled American Black Walnut Side Cheeks */
+.rack-walnut {
+  position: relative;
+  background-color: var(--walnut-mid);
+  background-image:
+    linear-gradient(
+      90deg,
+      rgba(255, 224, 184, 0.16) 0px,
+      rgba(255, 224, 184, 0.04) 4px,
+      transparent 10px,
+      rgba(0, 0, 0, 0.45) 100%
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0px,
+      transparent 2px,
+      var(--walnut-vein) 2px,
+      var(--walnut-vein) 3px,
+      transparent 3px,
+      transparent 6px,
+      var(--walnut-streak) 6px,
+      var(--walnut-streak) 8px
+    ),
+    linear-gradient(180deg, var(--walnut-light) 0%, var(--walnut-mid) 42%, var(--walnut-dark) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 198, 0.22);
+}
+
+.rack-walnut--right {
+  background-image:
+    linear-gradient(
+      270deg,
+      rgba(255, 224, 184, 0.12) 0px,
+      rgba(255, 224, 184, 0.03) 4px,
+      transparent 10px,
+      rgba(0, 0, 0, 0.5) 100%
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0px,
+      transparent 2px,
+      var(--walnut-vein) 2px,
+      var(--walnut-vein) 3px,
+      transparent 3px,
+      transparent 6px,
+      var(--walnut-streak) 6px,
+      var(--walnut-streak) 8px
+    ),
+    linear-gradient(180deg, var(--walnut-light) 0%, var(--walnut-mid) 42%, var(--walnut-dark) 100%);
+}
+
+/* Punched Anodized Aluminum Vertical Rack Rails (EIA-310 oval slots) */
+.rack-rail {
+  position: relative;
+  background-color: #1c1f23;
+  background-image:
+    radial-gradient(ellipse 5px 3.5px at 50% 14px, #070809 0%, #0a0b0d 65%, rgba(255, 248, 232, 0.16) 72%, transparent 82%),
+    radial-gradient(ellipse 5px 3.5px at 50% 38px, #070809 0%, #0a0b0d 65%, rgba(255, 248, 232, 0.16) 72%, transparent 82%),
+    radial-gradient(ellipse 5px 3.5px at 50% 62px, #070809 0%, #0a0b0d 65%, rgba(255, 248, 232, 0.16) 72%, transparent 82%),
+    repeating-linear-gradient(
+      90deg,
+      #141619 0px,
+      #2a2e34 4px,
+      #1e2126 12px,
+      #26292f 22px,
+      #101214 26px
+    );
+  background-size: 26px 86px, 26px 86px, 26px 86px, 26px 100%;
+  background-repeat: repeat-y, repeat-y, repeat-y, no-repeat;
+  box-shadow:
+    inset 1px 0 0 rgba(0, 0, 0, 0.8),
+    inset -1px 0 0 rgba(255, 248, 232, 0.09);
+}
+
+/* Inner Rack Equipment Bay */
+.rack-bay {
+  min-width: 0;
+  background: #07080a;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0;
+  position: relative;
+}
+
+.rack-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  position: relative;
+  min-height: 112px;
+}
+
+/* Drop indicator line (Modern Web Guidance drag-and-drop) */
+.rack-slots[data-drop]::before,
+.rack-slots[data-drop]::after {
+  content: '';
+  position: fixed;
+  pointer-events: none;
+  z-index: 900;
+}
+
+.rack-slots[data-drop]::after {
+  left: var(--drop-x, 0px);
+  top: var(--drop-y, 0px);
+  width: var(--drop-w, 0px);
+  height: var(--drop-line-size);
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: var(--drop-marker-color);
+  box-shadow: 0 0 8px rgba(229, 169, 59, 0.45);
+}
+
+.rack-slots[data-drop]::before {
+  left: var(--drop-x, 0px);
+  top: var(--drop-y, 0px);
+  width: var(--drop-ring-size);
+  height: var(--drop-ring-size);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--drop-marker-color);
+  border: 2px solid #0b0c0d;
+}
+
+/* ---------------------------------------------------------------------
+   Mounted 19-Inch Hardware Module Strip
+   --------------------------------------------------------------------- */
+.rack-module {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 30px;
+  border-top: 1px solid rgba(255, 248, 232, 0.14);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.85);
+  border-radius: 2px;
+  scroll-margin: 16px;
+  transition: opacity 150ms ease, filter 150ms ease;
+}
+
+.rack-module.is-bypassed .rack-module-controls,
+.rack-module.is-bypassed .rack-module-drawer {
+  opacity: 0.52;
+  filter: saturate(0.45);
+}
+
+.rack-module.is-drag-source {
+  z-index: 40;
+  opacity: 0.92;
+  scale: 1.012;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.78);
+  pointer-events: none;
+}
+
+.rack-module.is-highlighted {
+  outline: 2px solid var(--accent-warm);
+  outline-offset: -2px;
+}
+
+.rack-module:has(.rack-drag-handle:focus-visible) {
+  outline: 2px solid var(--fp-accent, var(--accent-warm));
+  outline-offset: -2px;
+}
+
+/* Integrated Rack Ears with Rotated Pan-Head #10-32 Screws */
+.rack-ear {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 4px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.28) 0%, rgba(255, 248, 232, 0.04) 40%, rgba(0, 0, 0, 0.18) 100%);
+  border-right: 1px solid rgba(0, 0, 0, 0.48);
+}
+
+.rack-ear--right {
+  border-right: 0;
+  border-left: 1px solid rgba(0, 0, 0, 0.48);
+  background: linear-gradient(270deg, rgba(0, 0, 0, 0.3) 0%, rgba(255, 248, 232, 0.04) 40%, rgba(0, 0, 0, 0.18) 100%);
+}
+
+.rack-screw {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  position: relative;
+  background: radial-gradient(circle at 35% 30%, #d2d6da 0%, #7d838a 42%, #3a3e44 76%, #181a1d 100%);
+  border: 1px solid #0e0f11;
+  box-shadow:
+    0 0 0 2px #141517,
+    0 1px 2px rgba(0, 0, 0, 0.8),
+    inset 0 1px 1px rgba(255, 255, 255, 0.45);
+  transform: rotate(var(--screw-rot, -28deg));
+}
+
+.rack-screw::before,
+.rack-screw::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  background: #17191c;
+  box-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.25);
+  transform: translate(-50%, -50%);
+}
+
+.rack-screw::before {
+  width: 9px;
+  height: 1.8px;
+}
+
+.rack-screw::after {
+  width: 1.8px;
+  height: 9px;
+}
+
+.rack-ear-slotnum {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--fp-ink-dim);
+  letter-spacing: 0.05em;
+  user-select: none;
+}
+
+.rack-module-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 14px 10px;
+  gap: 8px;
+}
+
+.rack-module-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: nowrap;
+}
+
+.rack-unit-id {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 185px;
+  max-width: 230px;
+  flex: 0 0 auto;
+}
+
+.rack-drag-handle {
+  appearance: none;
+  border: 1px solid rgba(255, 248, 232, 0.14);
+  background: rgba(0, 0, 0, 0.34);
+  color: var(--fp-ink-sub);
+  border-radius: 3px;
+  width: 22px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  font-size: 13px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.rack-drag-handle:is(:hover, :focus-visible) {
+  background: rgba(255, 248, 232, 0.14);
+  color: var(--fp-ink);
+}
+
+.rack-drag-handle:focus-visible {
+  outline: 2px solid var(--fp-accent);
+  outline-offset: 2px;
+}
+
+html.is-dragging-slot,
+html.is-dragging-slot * {
+  cursor: grabbing !important;
+}
+
+.rack-unit-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rack-unit-name-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.rack-unit-name {
+  margin: 0;
+  font-family: var(--font-condensed);
+  font-size: 19px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  line-height: 1.05;
+  color: var(--fp-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rack-unit-code {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.34);
+  border: 1px solid var(--fp-rule);
+  color: var(--fp-ink-sub);
+  letter-spacing: 0.06em;
+}
+
+.rack-unit-lineage {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--fp-ink-sub);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rack-unit-controls-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  justify-content: center;
+  min-width: 0;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: var(--fp-well);
+  border: 1px solid var(--fp-rule);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.36);
+}
+
+.rack-unit-meter {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rack-unit-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+  flex: 0 0 auto;
+}
+
+.rack-unit-action-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Miniature rack module hardware buttons */
+.rk-btn {
+  appearance: none;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 4px 7px;
+  min-height: 24px;
+  border-radius: 3px;
+  cursor: pointer;
+  background: linear-gradient(180deg, #32363c 0%, #1d2024 100%);
+  color: #e6dfd2;
+  border: 1px solid rgba(0, 0, 0, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 232, 0.14);
+}
+
+.rk-btn:hover:not(:disabled) {
+  filter: brightness(1.16);
+}
+
+.rk-btn:disabled {
+  opacity: 0.36;
+  cursor: not-allowed;
+}
+
+.rk-btn:focus-visible {
+  outline: 2px solid var(--fp-accent);
+  outline-offset: 2px;
+}
+
+.rk-btn[aria-pressed="true"].rk-btn--pwr {
+  background: linear-gradient(180deg, #e0a63b 0%, #b4771f 100%);
+  color: #16130d;
+  border-color: rgba(255, 238, 194, 0.55);
+}
+
+.rk-btn[aria-pressed="true"].rk-btn--solo {
+  background: linear-gradient(180deg, #d95d39 0%, #a53c20 100%);
+  color: #fff6ea;
+  border-color: rgba(255, 210, 180, 0.5);
+}
+
+.rk-btn[aria-expanded="true"].rk-btn--expand {
+  background: linear-gradient(180deg, #4b555f 0%, #2f363d 100%);
+  color: #fff6e8;
+  border-color: var(--fp-accent);
+}
+
+/* Inline Expanded Drawer inside Rack Module (never floating over knobs!) */
+.rack-module-drawer {
+  margin-top: 4px;
+  padding: 12px 14px;
+  border-radius: 4px;
+  background: rgba(8, 9, 11, 0.38);
+  border: 1px solid var(--fp-rule);
+  box-shadow: var(--recess-inner);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rack-drawer-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: flex-end;
+}
+
+.rack-drawer-xmod {
+  padding-top: 10px;
+  border-top: 1px dashed rgba(212, 140, 56, 0.42);
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] .rack-module-drawer {
+  background: rgba(24, 27, 31, 0.16);
+}
+
+/* ---------------------------------------------------------------------
+   Vented Steel Blanking Plate (when < 4 slots occupied)
+   --------------------------------------------------------------------- */
+.rack-vent-plate {
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 30px;
+  min-height: 76px;
+  background-color: #16181c;
+  background-image: linear-gradient(180deg, #1d2024 0%, #121417 100%);
+  border-top: 1px solid rgba(255, 248, 232, 0.08);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.85);
+}
+
+.rack-vent-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  padding: 12px 24px;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0px,
+      transparent 22px,
+      #16181c 22px,
+      #16181c 26px
+    ),
+    repeating-linear-gradient(
+      180deg,
+      transparent 0px,
+      transparent 8px,
+      #060708 8px,
+      #060708 12px,
+      rgba(255, 248, 232, 0.06) 12px,
+      rgba(255, 248, 232, 0.06) 13px
+    );
+  background-position: center;
+}
+
+.rack-vent-plaque {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #c8a258;
+  background: rgba(16, 14, 11, 0.92);
+  border: 1px solid rgba(200, 162, 88, 0.36);
+  border-radius: 2px;
+  padding: 5px 12px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------------------------------------------------------------------
+   19-Inch Master Console Strip (Bottom of ToyBox Rack)
+   --------------------------------------------------------------------- */
+.rack-master-console {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 30px;
+  border-top: 2px solid rgba(212, 140, 56, 0.45);
+  border-bottom: 1px solid #040506;
+  background-color: #191b1f;
+  background-image:
+    radial-gradient(110% 90% at 10% 0%, rgba(255, 248, 232, 0.07) 0%, transparent 52%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 1px,
+      rgba(0, 0, 0, 0.04) 1px,
+      rgba(0, 0, 0, 0.04) 2px
+    ),
+    linear-gradient(180deg, #272b30 0%, #17191d 100%);
+}
+
+.master-body {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.master-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid rgba(255, 248, 232, 0.12);
+  padding-bottom: 7px;
+  gap: 12px;
+}
+
+.master-title {
+  font-family: var(--font-condensed);
+  font-size: 16px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--accent-warm);
+}
+
+.master-sub {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-secondary);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.master-grid {
+  display: grid;
+  grid-template-columns: minmax(290px, 1.15fr) minmax(290px, 1.15fr) auto;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.master-viz-bay {
+  background: var(--bg-crt);
+  border: 1px solid rgba(0, 0, 0, 0.88);
+  border-radius: 5px;
+  padding: 6px;
+  box-shadow: var(--recess-inner);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 204px;
+}
+
+.master-viz-meta {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--ink-muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.viz-canvas-slot {
+  position: relative;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 186px;
+}
+
+.viz-canvas-slot canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.master-knobs-bay {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.master-knob-group {
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 248, 232, 0.08);
+  border-radius: 5px;
+  padding: 9px 12px;
+}
+
+.master-knob-group-label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin: 0 0 8px;
+}
+
+.master-knob-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  align-items: flex-end;
+  justify-content: flex-start;
+}
+
+.master-meters-bay {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 5px;
+  background: #101214;
+  border: 1px solid rgba(0, 0, 0, 0.85);
+  box-shadow: var(--recess-inner);
+}
+
+.master-vu-pair {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.master-meter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  justify-content: center;
+}
+
+.master-meter-tag {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+}
+
+/* ---------------------------------------------------------------------
+   Single Toy Pedestal — 5-Zone Boutique Hardware Faceplate
+   --------------------------------------------------------------------- */
+.pedestal-faceplate {
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #060708;
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 var(--light-rim);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Zone 1: Slim Utility Header */
+.fp-zone-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 11px 18px;
+  background: rgba(8, 9, 11, 0.36);
+  border-bottom: 1px solid var(--fp-rule);
+}
+
+.fp-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fp-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.fp-title-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.fp-title {
+  margin: 0;
+  font-family: var(--font-condensed);
+  font-size: 26px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: var(--fp-ink);
+}
+
+.fp-code {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  border: 1px solid var(--fp-rule);
+  color: var(--fp-ink-sub);
+  background: rgba(0, 0, 0, 0.24);
+}
+
+.fp-lineage {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--fp-accent);
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] .fp-lineage {
+  color: #4f3a12;
+}
+
+.fp-utility-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+/* Segmented A | B & Utility Controls */
+.fp-seg {
+  display: inline-flex;
+  background: rgba(0, 0, 0, 0.38);
+  border: 1px solid var(--fp-rule);
+  border-radius: 4px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.fp-seg button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--fp-ink-sub);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.fp-seg button[aria-pressed="true"] {
+  background: var(--fp-ink);
+  color: #161513;
+}
+
+.fp-util-btn {
+  appearance: none;
+  background: rgba(0, 0, 0, 0.34);
+  color: var(--fp-ink);
+  border: 1px solid var(--fp-rule);
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fp-util-btn:hover:not(:disabled) {
+  background: rgba(255, 248, 232, 0.12);
+}
+
+.fp-util-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.fp-util-btn[aria-pressed="true"] {
+  background: var(--accent-warm);
+  color: #16130d;
+  border-color: rgba(255, 235, 185, 0.5);
+}
+
+.fp-util-btn:focus-visible,
+.fp-seg button:focus-visible {
+  outline: 2px solid var(--fp-accent);
+  outline-offset: 2px;
+}
+
+/* Preset Pill & Search/Tag/Favorites Popover */
+.preset-pill-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.preset-main-btn {
+  min-width: 176px;
+  max-width: 260px;
+  justify-content: space-between;
+  text-align: left;
+  overflow: hidden;
+}
+
+.preset-main-btn .preset-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.preset-dirty-dot {
+  color: var(--led-amber);
+  margin-left: 3px;
+}
+
+.preset-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(360px, 86vw);
+  background: #17191d;
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.78);
+  padding: 10px;
+  z-index: 400;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preset-search {
+  width: 100%;
+  background: var(--bg-recess);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  padding: 6px 9px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.preset-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.preset-tag {
+  appearance: none;
+  border: 1px solid rgba(255, 248, 232, 0.14);
+  background: rgba(255, 248, 232, 0.04);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.preset-tag[aria-pressed="true"] {
+  background: var(--accent-warm);
+  color: #16130d;
+  border-color: transparent;
+}
+
+.preset-list {
+  max-height: 230px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.preset-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.preset-item-load {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--ink-primary);
+  padding: 6px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+}
+
+.preset-item-load:hover,
+.preset-item-load.is-active {
+  background: rgba(255, 248, 232, 0.08);
+  border-color: rgba(212, 140, 56, 0.45);
+}
+
+.preset-item-cat {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--ink-muted);
+}
+
+.preset-fav-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  font-size: 14px;
+  padding: 4px 6px;
+}
+
+.preset-fav-btn[aria-pressed="true"] {
+  color: var(--led-amber);
+}
+
+/* Zone 2: Hero Interactive Visualizer + VU/GR Meter Bay (210px+) */
+.fp-zone-viz {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 14px 18px;
+  background: rgba(6, 7, 8, 0.24);
+  border-bottom: 1px solid var(--fp-rule);
+  align-items: stretch;
+}
+
+.fp-meter-wing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 5px;
+  background: #0d0e10;
+  border: 1px solid rgba(0, 0, 0, 0.85);
+  box-shadow: var(--recess-inner);
+  min-width: 72px;
+}
+
+.fp-meter-label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: #a8a296;
+  text-transform: uppercase;
+}
+
+.fp-viz-frame {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-crt);
+  border: 1px solid rgba(0, 0, 0, 0.88);
+  border-radius: 5px;
+  padding: 7px 9px;
+  box-shadow: var(--recess-inner);
+  min-height: 224px;
+}
+
+.fp-viz-meta {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: #9e978a;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+/* Zone 3: Core Analog Circuit Faceplate */
+.fp-zone-core {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fp-section-head {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fp-ink-sub);
+}
+
+.fp-section-head::after {
+  content: '';
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--fp-rule);
+}
+
+/* Default Archetype Layouts by Category & Toy */
+.fp-controls-stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-around;
+  gap: 18px 22px;
+  padding: 12px 10px;
+}
+
+/* Hero Center Stage (Saturation / Plates / Filters / Delay heroes) */
+.fp-controls-stage[data-layout="hero-center"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px 20px;
+}
+
+.fp-bank-left,
+.fp-bank-right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 16px;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.fp-bank-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-radius: 6px;
+  background: var(--fp-well);
+  border: 1px solid var(--fp-rule);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.36);
+}
+
+.fp-bank-hero-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+/* Dual Big Knobs (Gremlin, AlterKid, GlowTube) */
+.fp-controls-stage[data-layout="dual-hero"] {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+}
+
+.fp-dual-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 24px 36px;
+  padding: 12px 16px;
+  border-radius: 6px;
+  background: var(--fp-well);
+  border: 1px solid var(--fp-rule);
+}
+
+.fp-secondary-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 14px 20px;
+}
+
+/* Console Horizontal EQ Strip (Klang-Q Siemens W295b) */
+.fp-controls-stage[data-layout="console-eq"] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(110px, 1fr));
+  gap: 0;
+  padding: 0;
+  border: 1px solid var(--fp-rule);
+  border-radius: 5px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.16);
+}
+
+.fp-eq-bay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 12px;
+  border-right: 1px solid var(--fp-rule);
+}
+
+.fp-eq-bay:last-child {
+  border-right: 0;
+}
+
+.fp-eq-bay-label {
+  font-family: var(--font-condensed);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--fp-ink-sub);
+  border-bottom: 1px solid var(--fp-rule);
+  width: 100%;
+  text-align: center;
+  padding-bottom: 4px;
+}
+
+.fp-switch-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--fp-rule);
+}
+
+/* Zone 4: Hinged Push-Down X-MOD Upgrades Drawer (never floating!) */
+.fp-zone-xmod {
+  border-top: 1px solid rgba(212, 140, 56, 0.42);
+  background: rgba(24, 19, 12, 0.34);
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] .fp-zone-xmod {
+  background: rgba(34, 28, 16, 0.18);
+}
+
+.fp-xmod-toggle {
+  width: 100%;
+  appearance: none;
+  border: 0;
+  background: rgba(212, 140, 56, 0.08);
+  color: var(--accent-warm);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  padding: 9px 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  text-align: left;
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] .fp-xmod-toggle {
+  color: #3f2d0b;
+}
+
+.fp-xmod-toggle:hover {
+  background: rgba(212, 140, 56, 0.14);
+}
+
+.fp-xmod-body {
+  padding: 14px 20px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 22px;
+  border-top: 1px solid rgba(212, 140, 56, 0.2);
+}
+
+.fp-xmod-body.is-collapsed {
+  display: none;
+}
+
+/* Zone 5: Valhalla Self-Documenting Bottom Readout Bar */
+.readout-bar {
+  padding: 6px 16px;
+  background: #0d0e10;
+  border-top: 1px solid rgba(255, 248, 232, 0.08);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #c9c2b4;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.readout-bar-hint {
+  color: #8a8376;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+/* Subtle decorative corner screws on Pedestal header */
+.fp-screw-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Responsive adjustments */
+@media (max-width: 1120px) {
+  .master-grid {
+    grid-template-columns: 1fr;
+  }
+  .fp-controls-stage[data-layout="hero-center"] {
+    grid-template-columns: 1fr;
+  }
+  .fp-controls-stage[data-layout="console-eq"] {
+    grid-template-columns: repeat(2, minmax(120px, 1fr));
+  }
+  .rack-module-strip {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 780px) {
+  .rack-enclosure {
+    grid-template-columns: 0px 14px minmax(0, 1fr) 14px 0px;
+  }
+  .rack-module,
+  .rack-vent-plate,
+  .rack-master-console {
+    grid-template-columns: 20px minmax(0, 1fr) 20px;
+  }
+  .fp-zone-viz {
+    grid-template-columns: 1fr;
+  }
+  .fp-meter-wing {
+    flex-direction: row;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rack-module,
+  .rack-module-drawer,
+  .fp-xmod-body {
+    transition: none !important;
+  }
+}

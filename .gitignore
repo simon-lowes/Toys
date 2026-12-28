@@ -1,0 +1,26 @@
+# Build artifacts
+build/
+build-*/
+cmake-build-*/
+third_party/
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.vst3
+*.clap
+*.component
+*.wasm
+
+# Generated WASM outputs (rebuilt via scripts/build-wasm.sh)
+web/src/wasm/toys_dsp.js
+web/src/wasm/toys_dsp.wasm
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+node_modules/
