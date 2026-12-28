@@ -22,6 +22,7 @@ std::unique_ptr<toys::ToyProcessor> gSingle;
 int gSingleToyId = 0;
 double gSampleRate = 48000.0;
 int gMaxBlock = 512;
+uint64_t gSampleCursor = 0;
 
 std::string gCatalogJson;
 std::string gRackStateJson;
@@ -171,20 +172,24 @@ TOYS_EXPORT void toys_rack_process(float* bufL, float* bufR, int numSamples, dou
     ensureInit();
     toys::TransportInfo tr;
     tr.bpm = bpm > 30.0 ? bpm : 120.0;
+    tr.ppqPosition = (static_cast<double>(gSampleCursor) / gSampleRate) * (tr.bpm / 60.0);
     tr.isPlaying = true;
     tr.midiNote = midiNote;
     float* chans[2] = {bufL, bufR};
     gRack->process(chans, 2, numSamples, tr);
+    gSampleCursor += static_cast<uint64_t>(numSamples > 0 ? numSamples : 0);
 }
 
 TOYS_EXPORT void toys_single_process(float* bufL, float* bufR, int numSamples, double bpm, int midiNote) {
     ensureInit();
     toys::TransportInfo tr;
     tr.bpm = bpm > 30.0 ? bpm : 120.0;
+    tr.ppqPosition = (static_cast<double>(gSampleCursor) / gSampleRate) * (tr.bpm / 60.0);
     tr.isPlaying = true;
     tr.midiNote = midiNote;
     float* chans[2] = {bufL, bufR};
     gSingle->process(chans, 2, numSamples, tr);
+    gSampleCursor += static_cast<uint64_t>(numSamples > 0 ? numSamples : 0);
 }
 
 // Write meter telemetry into float[52]:
@@ -246,6 +251,8 @@ TOYS_EXPORT const char* toys_get_catalog_json() {
                 << ",\"max\":" << p.maxVal
                 << ",\"def\":" << p.defaultVal
                 << ",\"step\":" << p.step
+                << ",\"skew\":" << p.skew
+                << ",\"stepped\":" << (p.isStepped ? "true" : "false")
                 << ",\"xmod\":" << (p.isXMod ? "true" : "false")
                 << ",\"choices\":[";
             for (size_t ci = 0; ci < p.choices.size(); ++ci) {

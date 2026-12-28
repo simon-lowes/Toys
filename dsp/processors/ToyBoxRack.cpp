@@ -17,6 +17,7 @@ struct ToyBoxRackProcessor::RecycleConditioner {
     DcBlocker dcL, dcR;
     StereoGrainShifter microShift;
     InterpolatedDelayLine safetyDelayL, safetyDelayR;
+    AdaaTanh tapeAdaaL, tapeAdaaR;
 
     void prepare(double sr) {
         lcL.prepare(sr); lcR.prepare(sr);
@@ -35,12 +36,14 @@ struct ToyBoxRackProcessor::RecycleConditioner {
         microShift.reset();
         safetyDelayL.reset();
         safetyDelayR.reset();
+        tapeAdaaL.reset();
+        tapeAdaaR.reset();
     }
 };
 
 ToyBoxRackProcessor::ToyBoxRackProcessor()
     : recycleCond_(std::make_unique<RecycleConditioner>()) {
-    globals = {
+    globals_.initDefaults({
         0.0f,     // 0: InputDb
         0.0f,     // 1: OutputDb
         1.0f,     // 2: GlobalMix
@@ -52,62 +55,93 @@ ToyBoxRackProcessor::ToyBoxRackProcessor()
         0.0f,     // 8: RecyclePitchShift (-12..12 st)
         0.5f,     // 9: MacroMorph
         0.0f      // 10: ParallelSplit (0=Serial, 1=DryMid/WetSide)
-    };
-    (void)0;
-    // Initialize default saved params for every slot/toy type
+    });
+
     for (int s = 0; s < kMaxRackSlots; ++s) {
+        slotOrder_[static_cast<size_t>(s)] = s;
+        bays_[static_cast<size_t>(s)].mixSmooth.setCurrentAndTarget(1.0f);
+        bays_[static_cast<size_t>(s)].activeSmooth.setCurrentAndTarget(1.0f);
         for (int t = 0; t < kNumIndividualToys; ++t) {
             const auto& meta = getToyMetadata(static_cast<ToyId>(t));
             for (size_t pi = 0; pi < meta.params.size() && pi < kMaxParamsPerToy; ++pi) {
-                slots[static_cast<size_t>(s)].savedParams[static_cast<size_t>(t)][pi] = meta.params[pi].defaultVal;
+                bays_[static_cast<size_t>(s)].savedParams[static_cast<size_t>(t)][pi] = meta.params[pi].defaultVal;
             }
         }
     }
-    // Load starter chain (index 0: "Vocal Throw Dub")
     loadRackPreset(0);
 }
 
 ToyBoxRackProcessor::~ToyBoxRackProcessor() = default;
 
-void ToyBoxRackProcessor::ensurePoolPrepared(int slotIndex) {
-    if (slotIndex < 0 || slotIndex >= kMaxRackSlots) return;
-    auto& sr = slots[static_cast<size_t>(slotIndex)];
-    for (int t = 0; t < kNumIndividualToys; ++t) {
-        if (!sr.pool[static_cast<size_t>(t)]) {
-            sr.pool[static_cast<size_t>(t)] = createToyProcessor(static_cast<ToyId>(t));
+int ToyBoxRackProcessor::findBayForLogicalLocked(int slotIndex) const noexcept {
+    if (slotIndex < 0 || slotIndex >= kMaxRackSlots) return -1;
+    const int bay = slotOrder_[static_cast<size_t>(slotIndex)];
+    return (bay >= 0 && bay < kMaxRackSlots) ? bay : -1;
+}
+
+int ToyBoxRackProcessor::computeTotalLatencyLocked() const noexcept {
+    bool anySolo = false;
+    for (int si = 0; si < kMaxRackSlots; ++si) {
+        const auto& b = bays_[static_cast<size_t>(slotOrder_[static_cast<size_t>(si)])];
+        if (b.occupied && b.solo) { anySolo = true; break; }
+    }
+    int total = 0;
+    for (int si = 0; si < kMaxRackSlots; ++si) {
+        const auto& b = bays_[static_cast<size_t>(slotOrder_[static_cast<size_t>(si)])];
+        if (!b.occupied || b.bypassed || (anySolo && !b.solo)) continue;
+        const int ti = static_cast<int>(b.activeId);
+        if (ti >= 0 && ti < kNumIndividualToys) {
+            if (const auto* proc = b.pool[static_cast<size_t>(ti)].get()) {
+                total += std::max(0, proc->getLatencySamples());
+            }
         }
-        auto& proc = sr.pool[static_cast<size_t>(t)];
-        if (proc) {
+    }
+    return total;
+}
+
+void ToyBoxRackProcessor::ensureBayPrepared(int bayIndex) {
+    if (bayIndex < 0 || bayIndex >= kMaxRackSlots) return;
+    auto& bay = bays_[static_cast<size_t>(bayIndex)];
+    bay.mixSmooth.prepare(sampleRate_, 10.0f);
+    bay.mixSmooth.setCurrentAndTarget(bay.mix);
+    bay.activeSmooth.prepare(sampleRate_, 8.0f);
+    bay.activeSmooth.setCurrentAndTarget(bay.bypassed ? 0.0f : 1.0f);
+    for (int t = 0; t < kNumIndividualToys; ++t) {
+        if (!bay.pool[static_cast<size_t>(t)]) {
+            bay.pool[static_cast<size_t>(t)] = createToyProcessor(static_cast<ToyId>(t));
+        }
+        if (auto& proc = bay.pool[static_cast<size_t>(t)]) {
             const int np = proc->getNumParams();
             for (int pi = 0; pi < np && pi < kMaxParamsPerToy; ++pi) {
-                proc->setParam(pi, sr.savedParams[static_cast<size_t>(t)][static_cast<size_t>(pi)]);
+                proc->setParam(pi, bay.savedParams[static_cast<size_t>(t)][static_cast<size_t>(pi)]);
             }
-            if (prepared_) {
-                proc->prepare(sampleRate_, maxBlockSize_);
-            }
+            proc->prepare(sampleRate_, maxBlockSize_);
         }
     }
 }
 
-void ToyBoxRackProcessor::applyDefaultsToSlotToy(int slotIndex, ToyId id) {
+void ToyBoxRackProcessor::applyDefaultsToBayToy(int bayIndex, ToyId id) {
     const int ti = static_cast<int>(id);
-    if (slotIndex < 0 || slotIndex >= kMaxRackSlots || ti < 0 || ti >= kNumIndividualToys) return;
+    if (bayIndex < 0 || bayIndex >= kMaxRackSlots || ti < 0 || ti >= kNumIndividualToys) return;
     const auto& meta = getToyMetadata(id);
-    auto& arr = slots[static_cast<size_t>(slotIndex)].savedParams[static_cast<size_t>(ti)];
+    auto& arr = bays_[static_cast<size_t>(bayIndex)].savedParams[static_cast<size_t>(ti)];
     for (size_t pi = 0; pi < meta.params.size() && pi < kMaxParamsPerToy; ++pi) {
         arr[pi] = meta.params[pi].defaultVal;
     }
-    if (auto& proc = slots[static_cast<size_t>(slotIndex)].pool[static_cast<size_t>(ti)]) {
+    if (auto& proc = bays_[static_cast<size_t>(bayIndex)].pool[static_cast<size_t>(ti)]) {
         for (size_t pi = 0; pi < meta.params.size() && pi < kMaxParamsPerToy; ++pi) {
             proc->setParam(static_cast<int>(pi), arr[pi]);
+        }
+        if (prepared_.load(std::memory_order_acquire)) {
+            proc->reset();
         }
     }
 }
 
 void ToyBoxRackProcessor::prepare(double sampleRate, int maxBlockSize) {
+    ScopedSpinLock lock(rackLock_);
     sampleRate_ = std::max(8000.0, sampleRate);
     maxBlockSize_ = std::max(64, maxBlockSize);
-    prepared_ = true;
 
     const size_t n = static_cast<size_t>(maxBlockSize_);
     dryL_.assign(n, 0.0f);
@@ -116,23 +150,33 @@ void ToyBoxRackProcessor::prepare(double sampleRate, int maxBlockSize) {
     workR_.assign(n, 0.0f);
     slotDryL_.assign(n, 0.0f);
     slotDryR_.assign(n, 0.0f);
-    recycleBufL_.assign(n, 0.0f);
-    recycleBufR_.assign(n, 0.0f);
+    rackDryDelayL_.prepare(sampleRate_, 0.25f);
+    rackDryDelayR_.prepare(sampleRate_, 0.25f);
+    globals_.prepare(sampleRate_, 12.0f);
 
     if (recycleCond_) recycleCond_->prepare(sampleRate_);
 
+    // Pre-create & prepare all 8 x 22 slot processors up front so audio/UI swaps never allocate!
     for (int s = 0; s < kMaxRackSlots; ++s) {
-        ensurePoolPrepared(s);
+        ensureBayPrepared(s);
     }
-    reset();
+    prepared_.store(true, std::memory_order_release);
+    cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
+    fbSampleL_ = fbSampleR_ = 0.0f;
 }
 
 void ToyBoxRackProcessor::reset() noexcept {
+    ScopedSpinLock lock(rackLock_);
     fbSampleL_ = fbSampleR_ = 0.0f;
+    rackDryDelayL_.reset();
+    rackDryDelayR_.reset();
+    globals_.snapToTargets();
     if (recycleCond_) recycleCond_->reset();
-    for (auto& sr : slots) {
-        sr.lastLevel = 0.0f;
-        for (auto& proc : sr.pool) {
+    for (auto& bay : bays_) {
+        bay.lastLevel = 0.0f;
+        bay.mixSmooth.setCurrentAndTarget(bay.mix);
+        bay.activeSmooth.setCurrentAndTarget(bay.bypassed ? 0.0f : 1.0f);
+        for (auto& proc : bay.pool) {
             if (proc) proc->reset();
         }
     }
@@ -143,42 +187,51 @@ void ToyBoxRackProcessor::process(float* const* channels, int numChannels, int n
     DenormalGuard guard;
     if (numSamples <= 0 || numChannels <= 0) return;
 
-    // Process in safe chunks <= maxBlockSize_ (zero heap allocation!)
+    // Non-blocking try-lock: if UI is swapping presets/slots this exact millisecond, pass clean audio without stalling
+    ScopedTrySpinLock lock(rackLock_);
+    if (!lock.isLocked()) {
+        return;
+    }
+
     const int chunkMax = std::max(1, static_cast<int>(dryL_.size()));
     int offset = 0;
     while (offset < numSamples) {
         const int n = std::min(chunkMax, numSamples - offset);
+        globals_.updateTargets();
 
-        const float inGain = dbToGain(clampf(globals[kGlobalInputDb], -24.0f, 24.0f));
-        const float outGain = dbToGain(clampf(globals[kGlobalOutputDb], -24.0f, 24.0f));
-        const float globalMix = clampf(globals[kGlobalMix], 0.0f, 1.0f);
-        const float recycleAmt = clampf(globals[kRecycle], 0.0f, 0.96f);
-        const float recLC = clampf(globals[kRecycleLowCut], 20.0f, 1500.0f);
-        const float recHC = clampf(globals[kRecycleHighCut], 800.0f, 18000.0f);
-        const float recShift = clampf(globals[kRecyclePitchShift], -12.0f, 12.0f);
-        const float macro = clampf(globals[kMacroMorph], 0.0f, 1.0f);
-        const float parallelSplit = clampf(globals[kParallelSplit], 0.0f, 1.0f);
-
+        const bool useHostTempo = globals_.get(kUseHostTempo) >= 0.5f;
+        const float manualBpm = globals_.get(kManualBpm);
         TransportInfo effTr = transport;
-        if (globals[kUseHostTempo] < 0.5f) {
-            effTr.bpm = std::clamp(static_cast<double>(globals[kManualBpm]), 30.0, 300.0);
+        if (!useHostTempo) {
+            effTr.bpm = std::clamp(static_cast<double>(manualBpm), 30.0, 300.0);
         }
 
         MeterTracker tr;
         tr.beginBlock();
 
-        if (recycleCond_) {
-            recycleCond_->lcL.setCoeffs(SvfFilter::Mode::HP, recLC, 0.707f);
-            recycleCond_->lcR.setCoeffs(SvfFilter::Mode::HP, recLC, 0.707f);
-            recycleCond_->hcL.setCoeffs(SvfFilter::Mode::LP, recHC, 0.707f);
-            recycleCond_->hcR.setCoeffs(SvfFilter::Mode::LP, recHC, 0.707f);
-        }
-
         const float recDelaySamp = std::max(8.0f, 0.018f * static_cast<float>(sampleRate_));
+        float macroLast = globals_.get(kMacroMorph);
+        float recycleLast = globals_.get(kRecycle);
+
+        // Input conditioning + recycle feedback
         for (int i = 0; i < n; ++i) {
             const float rawL = sanitize(channels[0][offset + i]);
             const float rawR = numChannels > 1 ? sanitize(channels[1][offset + i]) : rawL;
             tr.addInput(rawL, rawR);
+
+            const float inGain = dbToGain(clampf(globals_.next(kGlobalInputDb), -24.0f, 24.0f));
+            const float recycleAmt = clampf(globals_.next(kRecycle), 0.0f, 0.96f);
+            const float recLC = clampf(globals_.next(kRecycleLowCut), 20.0f, 1500.0f);
+            const float recHC = clampf(globals_.next(kRecycleHighCut), 800.0f, 18000.0f);
+            const float recShift = clampf(globals_.next(kRecyclePitchShift), -12.0f, 12.0f);
+            recycleLast = recycleAmt;
+
+            if ((i & 15) == 0 && recycleCond_) {
+                recycleCond_->lcL.setCoeffs(SvfFilter::Mode::HP, recLC, 0.707f);
+                recycleCond_->lcR.setCoeffs(SvfFilter::Mode::HP, recLC, 0.707f);
+                recycleCond_->hcL.setCoeffs(SvfFilter::Mode::LP, recHC, 0.707f);
+                recycleCond_->hcR.setCoeffs(SvfFilter::Mode::LP, recHC, 0.707f);
+            }
 
             const float dL = rawL * inGain;
             const float dR = rawR * inGain;
@@ -200,33 +253,41 @@ void ToyBoxRackProcessor::process(float* const* channels, int numChannels, int n
                     rL = lerp(rL, sL, 0.5f);
                     rR = lerp(rR, sR, 0.5f);
                 }
-                // Tape safety soft limiter inside Recycle loop prevents runaway explosion!
-                fL = fastTanh(rL * 1.15f) * 0.85f * recycleAmt;
-                fR = fastTanh(rR * 1.15f) * 0.85f * recycleAmt;
+                fL = recycleCond_->tapeAdaaL.process(rL * 1.15f) * 0.85f * recycleAmt;
+                fR = recycleCond_->tapeAdaaR.process(rR * 1.15f) * 0.85f * recycleAmt;
             }
             workL_[static_cast<size_t>(i)] = softLimit(dL + fL, 6.0f);
             workR_[static_cast<size_t>(i)] = softLimit(dR + fR, 6.0f);
         }
 
-        // Check if any slot has Solo active
+        // Determine active solo state and total slot PDC latency
         bool anySolo = false;
-        for (const auto& s : slots) {
-            if (s.occupied && s.solo) { anySolo = true; break; }
+        for (int si = 0; si < kMaxRackSlots; ++si) {
+            const auto& bay = bays_[static_cast<size_t>(slotOrder_[static_cast<size_t>(si)])];
+            if (bay.occupied && bay.solo) { anySolo = true; break; }
         }
 
-        // Macro subtly scales slot wet mix around user setting (0.5 = exact user setting)
+        const float macro = clampf(globals_.next(kMacroMorph), 0.0f, 1.0f);
+        macroLast = macro;
         const float macroMixScale = lerp(0.45f, 1.35f, macro);
 
+        int runningLatency = 0;
         for (int si = 0; si < kMaxRackSlots; ++si) {
-            auto& s = slots[static_cast<size_t>(si)];
-            if (!s.occupied || s.bypassed || (anySolo && !s.solo)) {
-                s.lastLevel *= 0.7f;
+            auto& bay = bays_[static_cast<size_t>(slotOrder_[static_cast<size_t>(si)])];
+            const bool active = bay.occupied && !bay.bypassed && (!anySolo || bay.solo);
+            bay.activeSmooth.setTarget(active ? 1.0f : 0.0f);
+            bay.mixSmooth.setTarget(clampf(bay.mix * macroMixScale, 0.0f, 1.0f));
+
+            if (!bay.occupied || (!active && bay.activeSmooth.isSettled() && bay.activeSmooth.get() < 0.001f)) {
+                bay.lastLevel *= 0.7f;
                 continue;
             }
-            const int ti = static_cast<int>(s.activeId);
+            const int ti = static_cast<int>(bay.activeId);
             if (ti < 0 || ti >= kNumIndividualToys) continue;
-            auto* proc = s.pool[static_cast<size_t>(ti)].get();
+            auto* proc = bay.pool[static_cast<size_t>(ti)].get();
             if (!proc) continue;
+
+            if (active) runningLatency += std::max(0, proc->getLatencySamples());
 
             for (int i = 0; i < n; ++i) {
                 slotDryL_[static_cast<size_t>(i)] = workL_[static_cast<size_t>(i)];
@@ -236,31 +297,39 @@ void ToyBoxRackProcessor::process(float* const* channels, int numChannels, int n
             float* slotPtrs[2] = {workL_.data(), workR_.data()};
             proc->process(slotPtrs, 2, n, effTr);
 
-            const float effMix = clampf(s.mix * macroMixScale, 0.0f, 1.0f);
             float peak = 0.0f;
             for (int i = 0; i < n; ++i) {
+                const float effMix = bay.mixSmooth.next() * bay.activeSmooth.next();
                 const float wL = lerp(slotDryL_[static_cast<size_t>(i)], sanitize(workL_[static_cast<size_t>(i)]), effMix);
                 const float wR = lerp(slotDryR_[static_cast<size_t>(i)], sanitize(workR_[static_cast<size_t>(i)]), effMix);
                 workL_[static_cast<size_t>(i)] = wL;
                 workR_[static_cast<size_t>(i)] = wR;
                 peak = std::max(peak, std::max(std::fabs(wL), std::fabs(wR)));
             }
-            s.lastLevel = clampf(peak, 0.0f, 1.0f);
+            bay.lastLevel = clampf(peak, 0.0f, 1.0f);
         }
+        cachedLatency_.store(runningLatency, std::memory_order_relaxed);
 
+        const float dryDelaySamp = static_cast<float>(std::min(runningLatency, static_cast<int>(0.22 * sampleRate_)));
         for (int i = 0; i < n; ++i) {
-            const float dryL = dryL_[static_cast<size_t>(i)];
-            const float dryR = dryR_[static_cast<size_t>(i)];
+            const float outGain = dbToGain(clampf(globals_.next(kGlobalOutputDb), -24.0f, 24.0f));
+            const float globalMix = clampf(globals_.next(kGlobalMix), 0.0f, 1.0f);
+            const float parallelSplit = clampf(globals_.next(kParallelSplit), 0.0f, 1.0f);
+
+            // Delay dry path by exact sum of active slot latencies for phase-coherent parallel blend
+            rackDryDelayL_.write(dryL_[static_cast<size_t>(i)]);
+            rackDryDelayR_.write(dryR_[static_cast<size_t>(i)]);
+            const float dryL = dryDelaySamp >= 1.0f ? rackDryDelayL_.readLinear(dryDelaySamp) : dryL_[static_cast<size_t>(i)];
+            const float dryR = dryDelaySamp >= 1.0f ? rackDryDelayR_.readLinear(dryDelaySamp) : dryR_[static_cast<size_t>(i)];
+
             float wetL = sanitize(workL_[static_cast<size_t>(i)]);
             float wetR = sanitize(workR_[static_cast<size_t>(i)]);
 
-            // Feed Recycle delay line (even when recycleAmt low, flush safely)
             if (recycleCond_) {
-                recycleCond_->safetyDelayL.write(recycleAmt > 0.002f ? softLimit(wetL, 4.0f) : 0.0f);
-                recycleCond_->safetyDelayR.write(recycleAmt > 0.002f ? softLimit(wetR, 4.0f) : 0.0f);
+                recycleCond_->safetyDelayL.write(recycleLast > 0.002f ? softLimit(wetL, 4.0f) : 0.0f);
+                recycleCond_->safetyDelayR.write(recycleLast > 0.002f ? softLimit(wetR, 4.0f) : 0.0f);
             }
 
-            // Optional Parallel Dry-Mid / Wet-Side M/S matrix
             if (parallelSplit > 0.01f) {
                 const float dM = 0.5f * (dryL + dryR);
                 const float dS = 0.5f * (dryL - dryR);
@@ -279,41 +348,58 @@ void ToyBoxRackProcessor::process(float* const* channels, int numChannels, int n
             tr.addOutput(outL, outR);
         }
 
-        // Viz curve shows per-slot activity bar profile across 32 bins
+        MeterSnapshot nextMeters{};
+        {
+            ScopedTrySpinLock mLock(meterLock_);
+            if (mLock.isLocked()) nextMeters = meters_;
+        }
         for (int k = 0; k < kVizCurveSize; ++k) {
             const int slotIdx = clampi((k * kMaxRackSlots) / kVizCurveSize, 0, kMaxRackSlots - 1);
-            const auto& s = slots[static_cast<size_t>(slotIdx)];
-            meters_.vizCurve[static_cast<size_t>(k)] = s.occupied ? (s.bypassed ? 0.12f : clampf(0.18f + s.lastLevel * 0.82f, 0.0f, 1.0f)) : 0.04f;
+            const auto& bay = bays_[static_cast<size_t>(slotOrder_[static_cast<size_t>(slotIdx)])];
+            nextMeters.vizCurve[static_cast<size_t>(k)] = bay.occupied ? (bay.bypassed ? 0.12f : clampf(0.18f + bay.lastLevel * 0.82f, 0.0f, 1.0f)) : 0.04f;
         }
-        tr.finish(meters_, recycleAmt * 12.0f, macro, recycleAmt);
+        tr.finish(nextMeters, recycleLast * 12.0f, macroLast, recycleLast);
+        {
+            ScopedTrySpinLock mLock(meterLock_);
+            if (mLock.isLocked()) meters_ = nextMeters;
+        }
 
         offset += n;
     }
 }
 
 void ToyBoxRackProcessor::setParam(int index, float value) noexcept {
-    if (index >= 0 && index < kNumGlobalParams) {
-        globals[static_cast<size_t>(index)] = value;
-    }
+    globals_.set(index, value);
 }
 
 float ToyBoxRackProcessor::getParam(int index) const noexcept {
-    return (index >= 0 && index < kNumGlobalParams) ? globals[static_cast<size_t>(index)] : 0.0f;
+    return globals_.get(index);
 }
 
-MeterSnapshot ToyBoxRackProcessor::getMeters() const noexcept { return meters_; }
+MeterSnapshot ToyBoxRackProcessor::getMeters() const noexcept {
+    ScopedSpinLock mLock(meterLock_);
+    return meters_;
+}
 
 bool ToyBoxRackProcessor::addSlot(ToyId id) {
     if (id == ToyId::ToyBoxRack || static_cast<int>(id) < 0 || static_cast<int>(id) >= kNumIndividualToys) return false;
-    for (int i = 0; i < kMaxRackSlots; ++i) {
-        if (!slots[static_cast<size_t>(i)].occupied) {
-            slots[static_cast<size_t>(i)].occupied = true;
-            slots[static_cast<size_t>(i)].activeId = id;
-            slots[static_cast<size_t>(i)].bypassed = false;
-            slots[static_cast<size_t>(i)].solo = false;
-            slots[static_cast<size_t>(i)].mix = 1.0f;
-            applyDefaultsToSlotToy(i, id);
-            ensurePoolPrepared(i);
+    ScopedSpinLock lock(rackLock_);
+    for (int si = 0; si < kMaxRackSlots; ++si) {
+        const int bayIdx = slotOrder_[static_cast<size_t>(si)];
+        auto& bay = bays_[static_cast<size_t>(bayIdx)];
+        if (!bay.occupied) {
+            bay.occupied = true;
+            bay.activeId = id;
+            bay.bypassed = false;
+            bay.solo = false;
+            bay.mix = 1.0f;
+            bay.mixSmooth.setCurrentAndTarget(1.0f);
+            bay.activeSmooth.setCurrentAndTarget(1.0f);
+            applyDefaultsToBayToy(bayIdx, id);
+            if (!prepared_.load(std::memory_order_acquire) && !bay.pool[static_cast<size_t>(id)]) {
+                bay.pool[static_cast<size_t>(id)] = createToyProcessor(id);
+            }
+            cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
             return true;
         }
     }
@@ -321,110 +407,162 @@ bool ToyBoxRackProcessor::addSlot(ToyId id) {
 }
 
 bool ToyBoxRackProcessor::setSlotToy(int slotIndex, ToyId id) {
-    if (slotIndex < 0 || slotIndex >= kMaxRackSlots) return false;
     if (id == ToyId::ToyBoxRack || static_cast<int>(id) < 0 || static_cast<int>(id) >= kNumIndividualToys) return false;
-    auto& s = slots[static_cast<size_t>(slotIndex)];
-    s.occupied = true;
-    s.activeId = id;
-    ensurePoolPrepared(slotIndex);
+    ScopedSpinLock lock(rackLock_);
+    const int bayIdx = findBayForLogicalLocked(slotIndex);
+    if (bayIdx < 0) return false;
+    auto& bay = bays_[static_cast<size_t>(bayIdx)];
+    bay.occupied = true;
+    bay.activeId = id;
+    if (auto* proc = bay.pool[static_cast<size_t>(id)].get()) {
+        if (prepared_.load(std::memory_order_acquire)) proc->reset();
+    } else if (!prepared_.load(std::memory_order_acquire)) {
+        bay.pool[static_cast<size_t>(id)] = createToyProcessor(id);
+    }
+    cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
     return true;
 }
 
 void ToyBoxRackProcessor::removeSlot(int slotIndex) {
     if (slotIndex < 0 || slotIndex >= kMaxRackSlots) return;
-    // Shift subsequent slots down to keep rack compact
+    ScopedSpinLock lock(rackLock_);
+    const int removedBay = slotOrder_[static_cast<size_t>(slotIndex)];
     for (int i = slotIndex; i < kMaxRackSlots - 1; ++i) {
-        std::swap(slots[static_cast<size_t>(i)], slots[static_cast<size_t>(i + 1)]);
+        slotOrder_[static_cast<size_t>(i)] = slotOrder_[static_cast<size_t>(i + 1)];
     }
-    auto& last = slots[static_cast<size_t>(kMaxRackSlots - 1)];
-    last.occupied = false;
-    last.bypassed = false;
-    last.solo = false;
-    last.mix = 1.0f;
-    last.lastLevel = 0.0f;
+    slotOrder_[static_cast<size_t>(kMaxRackSlots - 1)] = removedBay;
+    auto& bay = bays_[static_cast<size_t>(removedBay)];
+    bay.occupied = false;
+    bay.bypassed = false;
+    bay.solo = false;
+    bay.mix = 1.0f;
+    bay.lastLevel = 0.0f;
+    bay.activeSmooth.setCurrentAndTarget(0.0f);
+    cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
 }
 
 void ToyBoxRackProcessor::clearSlots() {
-    for (auto& s : slots) {
-        s.occupied = false;
-        s.bypassed = false;
-        s.solo = false;
-        s.mix = 1.0f;
-        s.lastLevel = 0.0f;
+    ScopedSpinLock lock(rackLock_);
+    for (int i = 0; i < kMaxRackSlots; ++i) {
+        slotOrder_[static_cast<size_t>(i)] = i;
+        auto& bay = bays_[static_cast<size_t>(i)];
+        bay.occupied = false;
+        bay.bypassed = false;
+        bay.solo = false;
+        bay.mix = 1.0f;
+        bay.lastLevel = 0.0f;
+        bay.activeSmooth.setCurrentAndTarget(0.0f);
     }
+    cachedLatency_.store(0, std::memory_order_relaxed);
 }
 
 bool ToyBoxRackProcessor::moveSlot(int fromIndex, int toIndex) {
     if (fromIndex < 0 || fromIndex >= kMaxRackSlots || toIndex < 0 || toIndex >= kMaxRackSlots) return false;
     if (fromIndex == toIndex) return true;
-    if (!slots[static_cast<size_t>(fromIndex)].occupied || !slots[static_cast<size_t>(toIndex)].occupied) return false;
-    std::swap(slots[static_cast<size_t>(fromIndex)], slots[static_cast<size_t>(toIndex)]);
+    ScopedSpinLock lock(rackLock_);
+    const int bayFrom = slotOrder_[static_cast<size_t>(fromIndex)];
+    const int bayTo = slotOrder_[static_cast<size_t>(toIndex)];
+    if (!bays_[static_cast<size_t>(bayFrom)].occupied || !bays_[static_cast<size_t>(bayTo)].occupied) return false;
+    std::swap(slotOrder_[static_cast<size_t>(fromIndex)], slotOrder_[static_cast<size_t>(toIndex)]);
+    cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
     return true;
 }
 
 void ToyBoxRackProcessor::setSlotBypass(int slotIndex, bool bypassed) noexcept {
-    if (slotIndex >= 0 && slotIndex < kMaxRackSlots) slots[static_cast<size_t>(slotIndex)].bypassed = bypassed;
+    ScopedSpinLock lock(rackLock_);
+    const int bayIdx = findBayForLogicalLocked(slotIndex);
+    if (bayIdx >= 0) {
+        bays_[static_cast<size_t>(bayIdx)].bypassed = bypassed;
+        cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
+    }
 }
 
 void ToyBoxRackProcessor::setSlotSolo(int slotIndex, bool solo) noexcept {
-    if (slotIndex >= 0 && slotIndex < kMaxRackSlots) slots[static_cast<size_t>(slotIndex)].solo = solo;
+    ScopedSpinLock lock(rackLock_);
+    const int bayIdx = findBayForLogicalLocked(slotIndex);
+    if (bayIdx >= 0) {
+        bays_[static_cast<size_t>(bayIdx)].solo = solo;
+        cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
+    }
 }
 
 void ToyBoxRackProcessor::setSlotMix(int slotIndex, float mix01) noexcept {
-    if (slotIndex >= 0 && slotIndex < kMaxRackSlots) slots[static_cast<size_t>(slotIndex)].mix = clampf(mix01, 0.0f, 1.0f);
+    ScopedSpinLock lock(rackLock_);
+    const int bayIdx = findBayForLogicalLocked(slotIndex);
+    if (bayIdx >= 0) bays_[static_cast<size_t>(bayIdx)].mix = clampf(mix01, 0.0f, 1.0f);
 }
 
 void ToyBoxRackProcessor::setSlotParam(int slotIndex, int paramIndex, float value) noexcept {
-    if (slotIndex < 0 || slotIndex >= kMaxRackSlots) return;
     if (paramIndex < 0 || paramIndex >= kMaxParamsPerToy) return;
-    auto& s = slots[static_cast<size_t>(slotIndex)];
-    const int ti = static_cast<int>(s.activeId);
+    ScopedSpinLock lock(rackLock_);
+    const int bayIdx = findBayForLogicalLocked(slotIndex);
+    if (bayIdx < 0) return;
+    auto& bay = bays_[static_cast<size_t>(bayIdx)];
+    const int ti = static_cast<int>(bay.activeId);
     if (ti < 0 || ti >= kNumIndividualToys) return;
-    s.savedParams[static_cast<size_t>(ti)][static_cast<size_t>(paramIndex)] = value;
-    if (auto* proc = s.pool[static_cast<size_t>(ti)].get()) {
+    bay.savedParams[static_cast<size_t>(ti)][static_cast<size_t>(paramIndex)] = value;
+    if (auto* proc = bay.pool[static_cast<size_t>(ti)].get()) {
         proc->setParam(paramIndex, value);
     }
 }
 
 int ToyBoxRackProcessor::getSlotCount() const noexcept {
+    ScopedSpinLock lock(rackLock_);
     int c = 0;
-    for (const auto& s : slots) if (s.occupied) ++c;
+    for (int si = 0; si < kMaxRackSlots; ++si) {
+        if (bays_[static_cast<size_t>(slotOrder_[static_cast<size_t>(si)])].occupied) ++c;
+    }
     return c;
 }
 
 bool ToyBoxRackProcessor::isSlotOccupied(int slotIndex) const noexcept {
-    return slotIndex >= 0 && slotIndex < kMaxRackSlots && slots[static_cast<size_t>(slotIndex)].occupied;
+    ScopedSpinLock lock(rackLock_);
+    const int bayIdx = findBayForLogicalLocked(slotIndex);
+    return bayIdx >= 0 && bays_[static_cast<size_t>(bayIdx)].occupied;
 }
 
 ToyId ToyBoxRackProcessor::getSlotToyId(int slotIndex) const noexcept {
-    return (slotIndex >= 0 && slotIndex < kMaxRackSlots) ? slots[static_cast<size_t>(slotIndex)].activeId : ToyId::Guillotine;
+    ScopedSpinLock lock(rackLock_);
+    const int bayIdx = findBayForLogicalLocked(slotIndex);
+    return bayIdx >= 0 ? bays_[static_cast<size_t>(bayIdx)].activeId : ToyId::Guillotine;
 }
 
 bool ToyBoxRackProcessor::isSlotBypassed(int slotIndex) const noexcept {
-    return slotIndex >= 0 && slotIndex < kMaxRackSlots && slots[static_cast<size_t>(slotIndex)].bypassed;
+    ScopedSpinLock lock(rackLock_);
+    const int bayIdx = findBayForLogicalLocked(slotIndex);
+    return bayIdx >= 0 && bays_[static_cast<size_t>(bayIdx)].bypassed;
 }
 
 bool ToyBoxRackProcessor::isSlotSolo(int slotIndex) const noexcept {
-    return slotIndex >= 0 && slotIndex < kMaxRackSlots && slots[static_cast<size_t>(slotIndex)].solo;
+    ScopedSpinLock lock(rackLock_);
+    const int bayIdx = findBayForLogicalLocked(slotIndex);
+    return bayIdx >= 0 && bays_[static_cast<size_t>(bayIdx)].solo;
 }
 
 float ToyBoxRackProcessor::getSlotMix(int slotIndex) const noexcept {
-    return (slotIndex >= 0 && slotIndex < kMaxRackSlots) ? slots[static_cast<size_t>(slotIndex)].mix : 1.0f;
+    ScopedSpinLock lock(rackLock_);
+    const int bayIdx = findBayForLogicalLocked(slotIndex);
+    return bayIdx >= 0 ? bays_[static_cast<size_t>(bayIdx)].mix : 1.0f;
 }
 
 float ToyBoxRackProcessor::getSlotParam(int slotIndex, int paramIndex) const noexcept {
-    if (slotIndex < 0 || slotIndex >= kMaxRackSlots || paramIndex < 0 || paramIndex >= kMaxParamsPerToy) return 0.0f;
-    const auto& s = slots[static_cast<size_t>(slotIndex)];
-    const int ti = static_cast<int>(s.activeId);
+    if (paramIndex < 0 || paramIndex >= kMaxParamsPerToy) return 0.0f;
+    ScopedSpinLock lock(rackLock_);
+    const int bayIdx = findBayForLogicalLocked(slotIndex);
+    if (bayIdx < 0) return 0.0f;
+    const auto& bay = bays_[static_cast<size_t>(bayIdx)];
+    const int ti = static_cast<int>(bay.activeId);
     if (ti < 0 || ti >= kNumIndividualToys) return 0.0f;
-    return s.savedParams[static_cast<size_t>(ti)][static_cast<size_t>(paramIndex)];
+    return bay.savedParams[static_cast<size_t>(ti)][static_cast<size_t>(paramIndex)];
 }
 
 float ToyBoxRackProcessor::getSlotLevel(int slotIndex) const noexcept {
-    return (slotIndex >= 0 && slotIndex < kMaxRackSlots) ? slots[static_cast<size_t>(slotIndex)].lastLevel : 0.0f;
+    ScopedSpinLock lock(rackLock_);
+    const int bayIdx = findBayForLogicalLocked(slotIndex);
+    return bayIdx >= 0 ? bays_[static_cast<size_t>(bayIdx)].lastLevel : 0.0f;
 }
 
-// 26 curated multi-effect chain presets
+// 30 curated multi-effect chain presets
 const std::vector<RackPresetSpec>& ToyBoxRackProcessor::getRackPresets() {
     static const std::vector<RackPresetSpec> kPresets = {
         {"Vocal Throw Dub", "Vocals", 0.72f, 0.25f, 220.0f, 5200.0f, 0.0f, 0.5f, 0.3f, {
@@ -551,6 +689,27 @@ const std::vector<RackPresetSpec>& ToyBoxRackProcessor::getRackPresets() {
         {"Radio Air Polish", "Mix Bus", 0.7f, 0.0f, 120.0f, 12000.0f, 0.0f, 0.5f, 0.0f, {
             {ToyId::KlangQ, {2.5f, -1.0f, 1.0f, 5.2f, 1.2f, 0.0f, 3.0f, 0.85f}},
             {ToyId::PocketGlow, {1.8f, 0.35f, 0.0f, 0.0f, 0.65f, 1.0f}}
+        }},
+        // 4 New Studio Pro Chains (27..30)
+        {"Mastering Tape & Air", "Mix Bus", 0.85f, 0.0f, 120.0f, 14000.0f, 0.0f, 0.5f, 0.15f, {
+            {ToyId::Guillotine, {0.0f, 1.6f, 0.0f, 24.0f, 0.0f, 0.05f, 20000.0f, 0.0f, 0.0f, 1.0f, 0.42f, 0.0f, -0.2f, 2.0f}},
+            {ToyId::KlangQ, {1.2f, -0.5f, 2.0f, 2.8f, 1.1f, 0.0f, 3.0f, 0.75f}},
+            {ToyId::PocketGlow, {1.4f, 0.28f, 0.0f, 0.0f, 0.55f, 1.0f}}
+        }},
+        {"Parallel Vocal Doubler", "Vocals", 0.72f, 0.0f, 180.0f, 9500.0f, 0.0f, 0.5f, 0.65f, {
+            {ToyId::AlterKid, {0.0f, 1.8f, 0.0f, 0.0f, 1.8f, 0.65f, 0.0f, 0.0f, 0.0f}},
+            {ToyId::WideShift, {1.0f, 0.68f, 210.0f, 0.48f, 0.62f, 0.92f}},
+            {ToyId::KlangQ, {-2.0f, 1.8f, 3.0f, 4.2f, 1.5f, 0.0f, 2.0f, 0.65f}}
+        }},
+        {"Acid Techno Filter Line", "Synth", 0.94f, 0.34f, 160.0f, 6800.0f, 0.0f, 0.5f, 0.0f, {
+            {ToyId::FreakFilter1, {0.0f, 2.0f, 520.0f, 0.78f, 0.65f, 1.0f, 4.0f, 1.0f, 2.0f, 0.85f, 6.0f, 1.0f, 1.0f, 0.35f}},
+            {ToyId::Guillotine, {4.0f, 5.8f, 0.0f, 60.0f, 1.0f, 0.15f, 9800.0f, 0.0f, -1.0f, 1.0f, 0.78f, 0.0f, 0.25f, 2.0f}},
+            {ToyId::EchoKid, {3.0f, 375.0f, 1.0f, 5.0f, 0.56f, 4.0f, 0.32f, 0.0f, 0.45f, 180.0f, 5200.0f, 0.9f, 0.28f, 0.38f, 0.55f, 0.0f}}
+        }},
+        {"Cinematic Shimmer Wash", "Ambient", 0.95f, 0.58f, 220.0f, 10800.0f, 12.0f, 0.5f, 0.6f, {
+            {ToyId::EchoKid, {2.0f, 500.0f, 1.0f, 8.0f, 0.62f, 11.0f, 0.15f, 0.0f, 0.2f, 180.0f, 8800.0f, 1.0f, 0.42f, 0.45f, 0.3f, 0.75f}},
+            {ToyId::NebulaBlender, {1.0f, 6.2f, 0.22f, 0.48f, 0.48f, 0.0f, 0.68f, 0.0f, 0.78f}},
+            {ToyId::UltraPlate, {4.0f, 2.0f, 8.5f, 55.0f, 0.65f, 0.52f, 0.18f, 200.0f, 0.45f, 1.0f, 0.55f, 0.62f, 0.58f, 0.0f}}
         }}
     };
     return kPresets;
@@ -560,13 +719,13 @@ void ToyBoxRackProcessor::loadRackPreset(int presetIndex) {
     const auto& presets = getRackPresets();
     if (presetIndex < 0 || presetIndex >= static_cast<int>(presets.size())) return;
     const auto& rp = presets[static_cast<size_t>(presetIndex)];
-    globals[kGlobalMix] = rp.globalMix;
-    globals[kRecycle] = rp.recycle;
-    globals[kRecycleLowCut] = rp.recycleLowCut;
-    globals[kRecycleHighCut] = rp.recycleHighCut;
-    globals[kRecyclePitchShift] = rp.recycleShift;
-    globals[kMacroMorph] = rp.macro;
-    globals[kParallelSplit] = rp.parallelSplit;
+    globals_.set(kGlobalMix, rp.globalMix);
+    globals_.set(kRecycle, rp.recycle);
+    globals_.set(kRecycleLowCut, rp.recycleLowCut);
+    globals_.set(kRecycleHighCut, rp.recycleHighCut);
+    globals_.set(kRecyclePitchShift, rp.recycleShift);
+    globals_.set(kMacroMorph, rp.macro);
+    globals_.set(kParallelSplit, rp.parallelSplit);
 
     clearSlots();
     for (const auto& [tid, vals] : rp.slots) {
@@ -579,28 +738,29 @@ void ToyBoxRackProcessor::loadRackPreset(int presetIndex) {
 }
 
 std::string ToyBoxRackProcessor::getStateJson() const {
+    ScopedSpinLock lock(rackLock_);
     std::ostringstream oss;
     oss << std::fixed << std::setprecision(4);
     oss << "{\"globals\":[";
     for (int i = 0; i < kNumGlobalParams; ++i) {
         if (i) oss << ",";
-        oss << globals[static_cast<size_t>(i)];
+        oss << globals_.get(i);
     }
     oss << "],\"slots\":[";
     bool first = true;
     for (int si = 0; si < kMaxRackSlots; ++si) {
-        const auto& s = slots[static_cast<size_t>(si)];
-        if (!s.occupied) continue;
+        const auto& bay = bays_[static_cast<size_t>(slotOrder_[static_cast<size_t>(si)])];
+        if (!bay.occupied) continue;
         if (!first) oss << ",";
         first = false;
-        const auto& meta = getToyMetadata(s.activeId);
-        oss << "{\"toy\":\"" << meta.slug << "\",\"bypass\":" << (s.bypassed ? "true" : "false")
-            << ",\"solo\":" << (s.solo ? "true" : "false")
-            << ",\"mix\":" << s.mix << ",\"params\":[";
-        const int ti = static_cast<int>(s.activeId);
+        const auto& meta = getToyMetadata(bay.activeId);
+        oss << "{\"toy\":\"" << meta.slug << "\",\"bypass\":" << (bay.bypassed ? "true" : "false")
+            << ",\"solo\":" << (bay.solo ? "true" : "false")
+            << ",\"mix\":" << bay.mix << ",\"params\":[";
+        const int ti = static_cast<int>(bay.activeId);
         for (size_t pi = 0; pi < meta.params.size() && pi < kMaxParamsPerToy; ++pi) {
             if (pi) oss << ",";
-            oss << s.savedParams[static_cast<size_t>(ti)][pi];
+            oss << bay.savedParams[static_cast<size_t>(ti)][pi];
         }
         oss << "]}";
     }
@@ -637,7 +797,6 @@ bool parseString(const std::string& s, size_t& i, std::string& out) {
 
 bool ToyBoxRackProcessor::setStateJson(const std::string& json) {
     if (json.empty()) return false;
-    // Parse globals array
     auto gPos = json.find("\"globals\"");
     if (gPos != std::string::npos) {
         size_t i = json.find('[', gPos);
@@ -648,7 +807,7 @@ bool ToyBoxRackProcessor::setStateJson(const std::string& json) {
                 skipWs(json, i);
                 if (json[i] == ']') break;
                 float val = 0.0f;
-                if (parseNumber(json, i, val)) globals[static_cast<size_t>(gi++)] = val;
+                if (parseNumber(json, i, val)) globals_.set(gi++, val);
                 skipWs(json, i);
                 if (i < json.size() && json[i] == ',') ++i;
             }

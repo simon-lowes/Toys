@@ -1,8 +1,10 @@
 #pragma once
 
+#include "toys/DspPrimitives.h"
 #include "toys/ToyProcessor.h"
 
 #include <array>
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -64,9 +66,9 @@ public:
 
     MeterSnapshot getMeters() const noexcept override;
     double getTailSeconds() const noexcept override { return 8.0; }
+    int getLatencySamples() const noexcept override { return cachedLatency_.load(std::memory_order_relaxed); }
 
-    // Slot management (called from UI / message thread or before audio starts)
-    // Pre-allocates all 22 ToyProcessors per slot so swapping in real time causes zero heap allocations!
+    // Real-time safe slot management (uses fixed bays + atomic routing order + spinlock)
     bool addSlot(ToyId id);
     bool setSlotToy(int slotIndex, ToyId id);
     void removeSlot(int slotIndex);
@@ -93,35 +95,42 @@ public:
     bool setStateJson(const std::string& json) override;
 
 private:
-    struct SlotRuntime {
+    struct SlotBay {
         bool occupied = false;
         ToyId activeId = ToyId::Guillotine;
         bool bypassed = false;
         bool solo = false;
         float mix = 1.0f;
+        dsp::SmoothedValue mixSmooth{};
+        dsp::SmoothedValue activeSmooth{};
         float lastLevel = 0.0f;
         std::array<std::unique_ptr<ToyProcessor>, kNumIndividualToys> pool{};
         std::array<std::array<float, kMaxParamsPerToy>, kNumIndividualToys> savedParams{};
     };
 
-    void ensurePoolPrepared(int slotIndex);
-    void applyDefaultsToSlotToy(int slotIndex, ToyId id);
+    void ensureBayPrepared(int bayIndex);
+    void applyDefaultsToBayToy(int bayIndex, ToyId id);
+    int computeTotalLatencyLocked() const noexcept;
+    int findBayForLogicalLocked(int slotIndex) const noexcept;
 
-    std::array<float, kNumGlobalParams> globals{};
-    std::array<SlotRuntime, kMaxRackSlots> slots{};
+    dsp::RealtimeParamBank<kNumGlobalParams> globals_{};
+    mutable dsp::AtomicSpinLock rackLock_{};
+    std::array<SlotBay, kMaxRackSlots> bays_{};
+    std::array<int, kMaxRackSlots> slotOrder_ = {0, 1, 2, 3, 4, 5, 6, 7};
+    std::atomic<int> cachedLatency_{0};
     double sampleRate_ = 48000.0;
     int maxBlockSize_ = 512;
-    bool prepared_ = false;
+    std::atomic<bool> prepared_{false};
 
     std::vector<float> dryL_, dryR_, workL_, workR_, slotDryL_, slotDryR_;
-    std::vector<float> recycleBufL_, recycleBufR_;
+    dsp::InterpolatedDelayLine rackDryDelayL_{}, rackDryDelayR_{};
     float fbSampleL_ = 0.0f;
     float fbSampleR_ = 0.0f;
 
-    // Recycle conditioner state (filters + micro-shift + tape safety)
     struct RecycleConditioner;
     std::unique_ptr<RecycleConditioner> recycleCond_;
     MeterSnapshot meters_{};
+    mutable dsp::AtomicSpinLock meterLock_{};
 };
 
 } // namespace toys

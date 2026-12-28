@@ -144,18 +144,26 @@ bool validateClap(const fs::path& clapPath, const std::string& expectedId) {
     if (ok) {
         plugin->start_processing(plugin);
         constexpr uint32_t kN = 256;
-        std::vector<float> inL(kN), inR(kN), outL(kN, 0.0f), outR(kN, 0.0f);
+        std::vector<float> inL(kN), inR(kN), scL(kN, 0.0f), scR(kN, 0.0f), outL(kN, 0.0f), outR(kN, 0.0f);
         for (uint32_t i = 0; i < kN; ++i) {
             inL[i] = inR[i] = 0.25f * std::sin(2.0f * 3.14159265f * 440.0f * i / 48000.0f);
         }
         float* inPtrs[2] = {inL.data(), inR.data()};
+        float* scPtrs[2] = {scL.data(), scR.data()};
         float* outPtrs[2] = {outL.data(), outR.data()};
-        clap_audio_buffer_t inBuf{};
-        inBuf.data32 = inPtrs;
-        inBuf.channel_count = 2;
+        clap_audio_buffer_t inBufs[2]{};
+        inBufs[0].data32 = inPtrs;
+        inBufs[0].channel_count = 2;
+        inBufs[1].data32 = scPtrs;
+        inBufs[1].channel_count = 2;
         clap_audio_buffer_t outBuf{};
         outBuf.data32 = outPtrs;
         outBuf.channel_count = 2;
+
+        uint32_t numInPorts = 1;
+        if (auto* ports = reinterpret_cast<const clap_plugin_audio_ports_t*>(plugin->get_extension(plugin, CLAP_EXT_AUDIO_PORTS))) {
+            numInPorts = std::min<uint32_t>(2, std::max<uint32_t>(1, ports->count(plugin, true)));
+        }
 
         clap_input_events_t inEv{};
         inEv.size = [](const clap_input_events_t*) -> uint32_t { return 0; };
@@ -165,8 +173,8 @@ bool validateClap(const fs::path& clapPath, const std::string& expectedId) {
 
         clap_process_t proc{};
         proc.frames_count = kN;
-        proc.audio_inputs = &inBuf;
-        proc.audio_inputs_count = 1;
+        proc.audio_inputs = inBufs;
+        proc.audio_inputs_count = numInPorts;
         proc.audio_outputs = &outBuf;
         proc.audio_outputs_count = 1;
         proc.in_events = &inEv;

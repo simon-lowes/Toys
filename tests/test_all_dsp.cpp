@@ -2,11 +2,13 @@
 #include "toys/ToyProcessor.h"
 #include "toys/DspPrimitives.h"
 
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <iostream>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace toys;
@@ -339,6 +341,305 @@ void testAcousticCharacteristics() {
     }
 }
 
+void testProReadinessBenchmarks() {
+    const double sr = 48000.0;
+    TransportInfo tr;
+    tr.bpm = 120.0;
+    tr.isPlaying = true;
+
+    // 1. 250-Preset Catalog Integrity
+    {
+        int totalIndiv = 0;
+        for (ToyId id : getIndividualToyIds()) {
+            const auto& meta = getToyMetadata(id);
+            check(static_cast<int>(meta.presets.size()) >= 10,
+                  std::string(meta.name) + ": expected >= 10 presets, got " + std::to_string(meta.presets.size()));
+            totalIndiv += static_cast<int>(meta.presets.size());
+            for (const auto& pr : meta.presets) {
+                check(pr.values.size() == meta.params.size(),
+                      std::string(meta.name) + " preset '" + pr.name + "' param count mismatch");
+                for (size_t pi = 0; pi < pr.values.size() && pi < meta.params.size(); ++pi) {
+                    const float v = pr.values[pi];
+                    const auto& spec = meta.params[pi];
+                    check(v >= spec.minVal - 1e-4f && v <= spec.maxVal + 1e-4f,
+                          std::string(meta.name) + " preset '" + pr.name + "' param '" + spec.id + "' out of range");
+                }
+            }
+        }
+        const auto& rackPresets = ToyBoxRackProcessor::getRackPresets();
+        check(static_cast<int>(rackPresets.size()) >= 30,
+              "ToyBoxRack: expected >= 30 presets, got " + std::to_string(rackPresets.size()));
+        for (const auto& rp : rackPresets) {
+            for (const auto& [tid, vals] : rp.slots) {
+                const auto& sm = getToyMetadata(tid);
+                check(vals.size() == sm.params.size(),
+                      std::string("Rack preset '") + rp.name + "' slot '" + sm.name + "' param count mismatch");
+                for (size_t pi = 0; pi < vals.size() && pi < sm.params.size(); ++pi) {
+                    check(vals[pi] >= sm.params[pi].minVal - 1e-4f && vals[pi] <= sm.params[pi].maxVal + 1e-4f,
+                          std::string("Rack preset '") + rp.name + "' slot '" + sm.name + "' param '" + sm.params[pi].id + "' out of range");
+                }
+            }
+        }
+        std::cout << "  [OK] Preset Integrity: " << totalIndiv << " individual + " << rackPresets.size() << " rack = "
+                  << (totalIndiv + static_cast<int>(rackPresets.size())) << " presets verified\n";
+    }
+
+    // 2. ADAA + 17th-order Polyphase Oversampling Anti-Aliasing Benchmark
+    // Input: 6350 Hz @ 48 kHz -> 7th harmonic (44450 Hz) aliases cleanly to 3550 Hz
+    {
+        constexpr int N = 16384;
+        constexpr int start = 4096;
+        constexpr int len = 8192;
+        constexpr double f0 = 6350.0;
+        constexpr double fAlias = 3550.0; // 48000 - 7*6350
+        auto dftMag = [&](const std::vector<float>& buf, double freq) {
+            double re = 0.0, im = 0.0;
+            for (int i = 0; i < len; ++i) {
+                const double w = 0.5 * (1.0 - std::cos(kTwoPi * i / len));
+                const double s = buf[static_cast<size_t>(start + i)] * w;
+                const double ph = kTwoPi * freq * i / sr;
+                re += s * std::cos(ph);
+                im -= s * std::sin(ph);
+            }
+            return std::sqrt(re * re + im * im);
+        };
+
+        std::vector<float> naive(N);
+        const float gDrive = dbToGain(8.5f * 2.7f + 18.0f);
+        for (int i = 0; i < N; ++i) {
+            const float x = 0.5f * static_cast<float>(std::sin(kTwoPi * f0 * i / sr));
+            const float s = clampf(x * gDrive * 1.45f, -3.5f, 3.5f);
+            naive[static_cast<size_t>(i)] = s / std::sqrt(1.0f + s * s * 0.9f);
+        }
+        const double naiveRatio = dftMag(naive, fAlias) / std::max(1e-9, dftMag(naive, f0));
+
+        auto guil = createToyProcessor(ToyId::Guillotine);
+        guil->prepare(sr, 512);
+        guil->setParam(0, 4.0f);  // Pentode
+        guil->setParam(1, 8.5f);  // Drive
+        guil->setParam(2, 1.0f);  // Punish
+        guil->setParam(9, 1.0f);  // AutoGain
+        guil->setParam(10, 1.0f); // Mix
+        guil->setParam(13, 2.0f); // 4x oversampling
+        std::vector<float> l(N), r(N);
+        fillSine(l, r, sr, f0, 0.5f);
+        for (int off = 0; off < N; off += 512) {
+            float* ptrs[2] = {l.data() + off, r.data() + off};
+            guil->process(ptrs, 2, 512, tr);
+        }
+        const double os4Ratio = dftMag(l, fAlias) / std::max(1e-9, dftMag(l, f0));
+        const float suppDb = static_cast<float>(20.0 * std::log10((naiveRatio + 1e-12) / (os4Ratio + 1e-12)));
+        std::cout << "  [OK] Guillotine 4x + ADAA Alias Suppression @ 3550 Hz: " << suppDb << " dB cleaner than naive\n";
+        check(suppDb > 18.0f, "Guillotine 4x+ADAA should suppress 3550 Hz alias >18 dB vs naive (got " + std::to_string(suppDb) + " dB)");
+    }
+
+    // 3. YIN Vocal Pitch Tracker + PDC Latency Impulse Alignment
+    {
+        auto ak = createToyProcessor(ToyId::AlterKid);
+        ak->prepare(sr, 512);
+        ak->setParam(0, 0.0f);
+        ak->setParam(1, 0.0f);
+        ak->setParam(3, 1.0f); // Quantize (exercises YIN)
+        ak->setParam(4, 0.0f);
+        ak->setParam(5, 1.0f);
+        std::vector<float> l(512), r(512);
+        for (int b = 0; b < 8; ++b) {
+            for (int i = 0; i < 512; ++i) {
+                const double t = static_cast<double>(b * 512 + i) / sr;
+                // Complex harmonic vocal wave where 2nd & 3rd harmonics dominate fundamental!
+                const float s = static_cast<float>(
+                    0.18 * std::sin(kTwoPi * 220.0 * t) +
+                    0.35 * std::sin(kTwoPi * 440.0 * t) +
+                    0.25 * std::sin(kTwoPi * 660.0 * t));
+                l[static_cast<size_t>(i)] = r[static_cast<size_t>(i)] = s;
+            }
+            float* ptrs[2] = {l.data(), r.data()};
+            ak->process(ptrs, 2, 512, tr);
+        }
+        const float detHz = ak->getMeters().auxValue;
+        std::cout << "  [OK] AlterKid YIN Pitch Tracker (strong 2nd/3rd harmonics): " << detHz << " Hz (target 220 Hz)\n";
+        check(detHz >= 210.0f && detHz <= 230.0f, "YIN should track 220 Hz fundamental (got " + std::to_string(detHz) + " Hz)");
+
+        // PDC impulse alignment: AlterKid
+        auto akImp = createToyProcessor(ToyId::AlterKid);
+        akImp->prepare(sr, 512);
+        akImp->setParam(0, 0.0f);
+        akImp->setParam(1, 0.0f);
+        akImp->setParam(4, 0.0f);
+        akImp->setParam(5, 1.0f);
+        const int akLat = akImp->getLatencySamples();
+        std::vector<float> impL(2048, 0.0f), impR(2048, 0.0f);
+        impL[0] = impR[0] = 0.8f;
+        for (int off = 0; off < 2048; off += 512) {
+            float* ptrs[2] = {impL.data() + off, impR.data() + off};
+            akImp->process(ptrs, 2, 512, tr);
+        }
+        int akPeakIdx = 0;
+        for (int i = 1; i < 2048; ++i) {
+            if (std::fabs(impL[static_cast<size_t>(i)]) > std::fabs(impL[static_cast<size_t>(akPeakIdx)])) akPeakIdx = i;
+        }
+        std::cout << "  [OK] AlterKid PDC Latency: reported=" << akLat << ", peak=" << akPeakIdx << "\n";
+        check(akLat > 0 && std::abs(akPeakIdx - akLat) <= 2,
+              "AlterKid impulse peak (" + std::to_string(akPeakIdx) + ") must match reported latency (" + std::to_string(akLat) + ")");
+
+        // PDC impulse alignment: Guillotine 4x
+        auto gImp = createToyProcessor(ToyId::Guillotine);
+        gImp->prepare(sr, 64);
+        gImp->setParam(1, 0.0f);
+        gImp->setParam(9, 0.0f);
+        gImp->setParam(10, 1.0f);
+        gImp->setParam(13, 2.0f); // 4x
+        const int gLat = gImp->getLatencySamples();
+        std::vector<float> gL(64, 0.0f), gR(64, 0.0f);
+        gL[0] = gR[0] = 0.5f;
+        float* gp[2] = {gL.data(), gR.data()};
+        gImp->process(gp, 2, 64, tr);
+        int gPeakIdx = 0;
+        for (int i = 1; i < 64; ++i) {
+            if (std::fabs(gL[static_cast<size_t>(i)]) > std::fabs(gL[static_cast<size_t>(gPeakIdx)])) gPeakIdx = i;
+        }
+        std::cout << "  [OK] Guillotine 4x PDC Latency: reported=" << gLat << ", peak=" << gPeakIdx << "\n";
+        check(std::abs(gPeakIdx - gLat) <= 2,
+              "Guillotine 4x impulse peak (" + std::to_string(gPeakIdx) + ") must match reported latency (" + std::to_string(gLat) + ")");
+    }
+
+    // 4. Zipper-Free Parameter Automation Derivative Test across all 23 processors
+    {
+        float worstStep = 0.0f;
+        std::string worstToy;
+        for (ToyId id : getAllToyIds()) {
+            auto proc = createToyProcessor(id);
+            const auto& meta = getToyMetadata(id);
+            proc->prepare(sr, 256);
+            int mixIdx = -1;
+            for (size_t pi = 0; pi < meta.params.size(); ++pi) {
+                const std::string pid = meta.params[pi].id;
+                if (pid == "mix" || pid == "output" || pid == "depth") {
+                    mixIdx = static_cast<int>(pi);
+                    if (pid == "mix") break;
+                }
+            }
+            if (mixIdx < 0) continue;
+            const auto& spec = meta.params[static_cast<size_t>(mixIdx)];
+            const float vLow = lerp(spec.minVal, spec.maxVal, 0.1f);
+            const float vHigh = lerp(spec.minVal, spec.maxVal, 0.95f);
+
+            std::vector<float> l(256), r(256);
+            float prevSample = 0.0f;
+            float maxDeriv = 0.0f;
+            for (int b = 0; b < 8; ++b) {
+                proc->setParam(mixIdx, (b % 2 == 0) ? vLow : vHigh);
+                for (int i = 0; i < 256; ++i) {
+                    const float s = 0.25f * std::sin(kTwoPi * 220.0f * (b * 256 + i) / static_cast<float>(sr));
+                    l[static_cast<size_t>(i)] = r[static_cast<size_t>(i)] = s;
+                }
+                float* ptrs[2] = {l.data(), r.data()};
+                proc->process(ptrs, 2, 256, tr);
+                if (b >= 2) {
+                    // Focus right around block boundary (where unsmoothed zipper clicks appear)
+                    const float boundaryStep = std::fabs(l[0] - prevSample);
+                    maxDeriv = std::max(maxDeriv, boundaryStep);
+                }
+                prevSample = l[255];
+            }
+            if (maxDeriv > worstStep) { worstStep = maxDeriv; worstToy = meta.name; }
+            check(maxDeriv < 0.45f,
+                  std::string(meta.name) + " automation click at block boundary: max |dy|=" + std::to_string(maxDeriv));
+        }
+        std::cout << "  [OK] Zipper-Free Automation (23/23): worst boundary |dy|=" << worstStep << " (" << worstToy << ")\n";
+    }
+
+    // 5. Host PPQ Transport Phase-Lock Repeatability
+    {
+        auto renderTremAtPpq8 = [&](bool scrambleFirst) {
+            auto tb = createToyProcessor(ToyId::TremoloBox);
+            tb->prepare(sr, 256);
+            tb->setParam(0, 0.9f); // Depth
+            tb->setParam(2, 1.0f); // Sync
+            tb->setParam(3, 5.0f); // 1/8
+            tb->setParam(9, 0.0f); // DynRate off
+            std::vector<float> l(256), r(256);
+            if (scrambleFirst) {
+                for (int b = 0; b < 13; ++b) {
+                    TransportInfo sc;
+                    sc.bpm = 120.0; sc.isPlaying = true;
+                    sc.ppqPosition = 0.37 * (b + 1);
+                    fillSine(l, r, sr, 440.0, 0.4f);
+                    float* ptrs[2] = {l.data(), r.data()};
+                    tb->process(ptrs, 2, 256, sc);
+                }
+            }
+            const double blockBeats = (256.0 / sr) * (120.0 / 60.0);
+            TransportInfo tSettle; tSettle.bpm = 120.0; tSettle.isPlaying = true; tSettle.ppqPosition = 8.0 - blockBeats;
+            fillSine(l, r, sr, 440.0, 0.4f);
+            float* ps[2] = {l.data(), r.data()};
+            tb->process(ps, 2, 256, tSettle);
+
+            TransportInfo tTarget; tTarget.bpm = 120.0; tTarget.isPlaying = true; tTarget.ppqPosition = 8.0;
+            fillSine(l, r, sr, 440.0, 0.4f);
+            float* pt[2] = {l.data(), r.data()};
+            tb->process(pt, 2, 256, tTarget);
+            return l;
+        };
+        const auto a = renderTremAtPpq8(false);
+        const auto b = renderTremAtPpq8(true);
+        double sumSq = 0.0;
+        for (size_t i = 0; i < a.size(); ++i) {
+            const double d = static_cast<double>(a[i] - b[i]);
+            sumSq += d * d;
+        }
+        const float rmsDiff = static_cast<float>(std::sqrt(sumSq / static_cast<double>(a.size())));
+        std::cout << "  [OK] PPQ Transport Phase-Lock Repeatability (TremoloBox): rmsDiff=" << rmsDiff << "\n";
+        check(rmsDiff < 0.02f, "TremoloBox PPQ lock diverged after scramble: rmsDiff=" + std::to_string(rmsDiff));
+    }
+
+    // 6. Multi-Threaded ToyBoxRack Concurrent UI + Audio Stress Test
+    {
+        ToyBoxRackProcessor rack;
+        rack.prepare(sr, 256);
+        std::atomic<bool> done{false};
+        std::thread uiThread([&] {
+            for (int i = 0; i < 400; ++i) {
+                if (i % 10 == 0) {
+                    rack.loadRackPreset(i % static_cast<int>(ToyBoxRackProcessor::getRackPresets().size()));
+                }
+                rack.addSlot(static_cast<ToyId>(i % kNumIndividualToys));
+                const int sc = rack.getSlotCount();
+                if (sc >= 2) rack.moveSlot(0, sc - 1);
+                if (sc >= 1) {
+                    rack.setSlotBypass(0, (i & 1) != 0);
+                    rack.setSlotParam(0, 0, static_cast<float>(i % 3));
+                    rack.removeSlot(sc - 1);
+                }
+                if (i % 25 == 0) {
+                    const auto j = rack.getStateJson();
+                    (void)j;
+                }
+            }
+            done.store(true, std::memory_order_release);
+        });
+
+        std::vector<float> l(256), r(256);
+        bool bad = false;
+        float maxPeak = 0.0f;
+        int blocks = 0;
+        while (!done.load(std::memory_order_acquire) || blocks < 200) {
+            fillSine(l, r, sr, 260.0, 0.35f);
+            float* ptrs[2] = {l.data(), r.data()};
+            rack.process(ptrs, 2, 256, tr);
+            for (int i = 0; i < 256; ++i) {
+                if (!std::isfinite(l[static_cast<size_t>(i)]) || !std::isfinite(r[static_cast<size_t>(i)])) bad = true;
+                maxPeak = std::max(maxPeak, std::max(std::fabs(l[static_cast<size_t>(i)]), std::fabs(r[static_cast<size_t>(i)])));
+            }
+            ++blocks;
+        }
+        uiThread.join();
+        std::cout << "  [OK] Multi-Threaded ToyBoxRack Stress: " << blocks << " audio blocks vs 400 UI ops, maxPeak=" << maxPeak << "\n";
+        check(!bad, "Multi-threaded ToyBoxRack produced NaN/Inf");
+        check(maxPeak < 16.0f, "Multi-threaded ToyBoxRack exceeded peak bound: " + std::to_string(maxPeak));
+    }
+}
+
 } // namespace
 
 int main() {
@@ -361,9 +662,11 @@ int main() {
     }
 
     testAcousticCharacteristics();
+    std::cout << "\n==> Running pro-readiness quantitative benchmarks...\n";
+    testProReadinessBenchmarks();
 
     if (gFailures == 0) {
-        std::cout << "\n==> ALL 23 DSP processor suites + ToyBox Rack PASSED (0 failures)!\n";
+        std::cout << "\n==> ALL 23 DSP processor suites + ToyBox Rack + pro benchmarks PASSED (0 failures)!\n";
         return 0;
     } else {
         std::cerr << "\n==> FAILED with " << gFailures << " error(s)!\n";

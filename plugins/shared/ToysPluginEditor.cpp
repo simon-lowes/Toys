@@ -15,25 +15,38 @@ ToysPluginEditor::ToysPluginEditor(ToysPluginProcessor& proc)
     const auto& meta = processor_.getMetadata();
     const auto accent = lnf_.getAccent();
 
-    // Zone 1: Preset prev/next + ComboBox
+    // Zone 1: Preset prev/next + ComboBox + Disk Save/Load
     prevPresetBtn_.setTooltip("Previous Preset");
     prevPresetBtn_.onClick = [this] { selectPresetOffset(-1); };
     addAndMakeVisible(prevPresetBtn_);
 
     presetBox_.setTextWhenNothingSelected("Factory Presets");
-    for (int i = 0; i < static_cast<int>(meta.presets.size()); ++i) {
-        presetBox_.addItem(meta.presets[static_cast<size_t>(i)].name, i + 1);
-    }
-    if (!meta.presets.empty()) presetBox_.setSelectedId(1, juce::dontSendNotification);
     presetBox_.onChange = [this] {
-        const int idx = presetBox_.getSelectedId() - 1;
-        if (idx >= 0) processor_.loadPresetByIndex(idx);
+        const int selId = presetBox_.getSelectedId();
+        if (selId >= 1000) {
+            const size_t uIdx = static_cast<size_t>(selId - 1000);
+            if (uIdx < userPresets_.size() && processor_.loadUserPreset(userPresets_[uIdx])) {
+                updateHint("LOADED USER PRESET: " + userPresets_[uIdx].getFileNameWithoutExtension());
+                repaint();
+            }
+        } else if (selId >= 1) {
+            processor_.loadPresetByIndex(selId - 1);
+        }
     };
     addAndMakeVisible(presetBox_);
+    refreshPresetList();
 
     nextPresetBtn_.setTooltip("Next Preset");
     nextPresetBtn_.onClick = [this] { selectPresetOffset(1); };
     addAndMakeVisible(nextPresetBtn_);
+
+    savePresetBtn_.setTooltip("Save current state as a .toyspreset file on disk");
+    savePresetBtn_.onClick = [this] { savePresetAsync(); };
+    addAndMakeVisible(savePresetBtn_);
+
+    loadPresetBtn_.setTooltip("Load a .toyspreset file from disk");
+    loadPresetBtn_.onClick = [this] { loadPresetAsync(); };
+    addAndMakeVisible(loadPresetBtn_);
 
     // Dual A | B LED indicators + Copy
     processor_.saveSnapshotAB(false);
@@ -201,10 +214,76 @@ ToysPluginEditor::~ToysPluginEditor() {
 void ToysPluginEditor::selectPresetOffset(int delta) {
     const int n = presetBox_.getNumItems();
     if (n <= 0) return;
-    int cur = presetBox_.getSelectedId() - 1;
-    if (cur < 0) cur = 0;
-    const int next = (cur + delta + n) % n;
-    presetBox_.setSelectedId(next + 1, juce::sendNotificationSync);
+    const int cur = presetBox_.getSelectedItemIndex();
+    const int next = ((cur >= 0 ? cur : 0) + delta + n) % n;
+    const int id = presetBox_.getItemId(next);
+    if (id > 0) presetBox_.setSelectedId(id, juce::sendNotificationSync);
+}
+
+void ToysPluginEditor::refreshPresetList(int selectUserIdx) {
+    const auto& meta = processor_.getMetadata();
+    presetBox_.clear(juce::dontSendNotification);
+    for (int i = 0; i < static_cast<int>(meta.presets.size()); ++i) {
+        presetBox_.addItem(meta.presets[static_cast<size_t>(i)].name, i + 1);
+    }
+    userPresets_ = processor_.scanUserPresets();
+    if (!userPresets_.empty()) {
+        presetBox_.addSectionHeading("User Presets");
+        for (int i = 0; i < static_cast<int>(userPresets_.size()); ++i) {
+            presetBox_.addItem(userPresets_[static_cast<size_t>(i)].getFileNameWithoutExtension(), 1000 + i);
+        }
+    }
+    if (selectUserIdx >= 0 && selectUserIdx < static_cast<int>(userPresets_.size())) {
+        presetBox_.setSelectedId(1000 + selectUserIdx, juce::dontSendNotification);
+    } else if (!meta.presets.empty()) {
+        presetBox_.setSelectedId(juce::jlimit(1, static_cast<int>(meta.presets.size()), processor_.getCurrentProgram() + 1),
+                                 juce::dontSendNotification);
+    }
+}
+
+void ToysPluginEditor::savePresetAsync() {
+    auto dir = processor_.getUserPresetDirectory();
+    dir.createDirectory();
+    const auto defaultFile = dir.getChildFile("MyPreset.toyspreset");
+    fileChooser_ = std::make_unique<juce::FileChooser>("Save TOYS Preset", defaultFile, "*.toyspreset");
+    juce::Component::SafePointer<ToysPluginEditor> safe(this);
+    fileChooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
+                                  juce::FileBrowserComponent::warnAboutOverwriting,
+                              [safe](const juce::FileChooser& fc) {
+                                  if (safe == nullptr) return;
+                                  const auto f = fc.getResult();
+                                  if (f != juce::File{}) {
+                                      if (safe->processor_.saveUserPreset(f)) {
+                                          safe->refreshPresetList();
+                                          safe->updateHint("SAVED PRESET: " + f.getFileName());
+                                      } else {
+                                          safe->updateHint("FAILED TO SAVE PRESET");
+                                      }
+                                  }
+                                  safe->fileChooser_.reset();
+                              });
+}
+
+void ToysPluginEditor::loadPresetAsync() {
+    auto dir = processor_.getUserPresetDirectory();
+    dir.createDirectory();
+    fileChooser_ = std::make_unique<juce::FileChooser>("Load TOYS Preset", dir, "*.toyspreset");
+    juce::Component::SafePointer<ToysPluginEditor> safe(this);
+    fileChooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [safe](const juce::FileChooser& fc) {
+                                  if (safe == nullptr) return;
+                                  const auto f = fc.getResult();
+                                  if (f != juce::File{}) {
+                                      if (safe->processor_.loadUserPreset(f)) {
+                                          safe->refreshPresetList();
+                                          safe->updateHint("LOADED PRESET: " + f.getFileNameWithoutExtension());
+                                          safe->repaint();
+                                      } else {
+                                          safe->updateHint("INVALID OR MISMATCHED .TOYSPRESET FILE");
+                                      }
+                                  }
+                                  safe->fileChooser_.reset();
+                              });
 }
 
 void ToysPluginEditor::switchAB(bool targetB) {
@@ -383,14 +462,18 @@ void ToysPluginEditor::resized() {
     headerRect_ = b.removeFromTop(48);
     {
         auto hr = headerRect_;
-        auto right = hr.removeFromRight(juce::jmin(410, hr.getWidth() - 260));
+        auto right = hr.removeFromRight(juce::jmin(520, hr.getWidth() - 250));
         copyAbBtn_.setBounds(right.removeFromRight(42).reduced(1, 10));
         right.removeFromRight(4);
-        btnB_.setBounds(right.removeFromRight(32).reduced(1, 10));
-        btnA_.setBounds(right.removeFromRight(32).reduced(1, 10));
-        right.removeFromRight(10);
-        nextPresetBtn_.setBounds(right.removeFromRight(26).reduced(1, 10));
-        prevPresetBtn_.setBounds(right.removeFromLeft(26).reduced(1, 10));
+        btnB_.setBounds(right.removeFromRight(30).reduced(1, 10));
+        btnA_.setBounds(right.removeFromRight(30).reduced(1, 10));
+        right.removeFromRight(8);
+        loadPresetBtn_.setBounds(right.removeFromRight(44).reduced(1, 10));
+        right.removeFromRight(2);
+        savePresetBtn_.setBounds(right.removeFromRight(44).reduced(1, 10));
+        right.removeFromRight(6);
+        nextPresetBtn_.setBounds(right.removeFromRight(24).reduced(1, 10));
+        prevPresetBtn_.setBounds(right.removeFromLeft(24).reduced(1, 10));
         presetBox_.setBounds(right.reduced(2, 10));
     }
 

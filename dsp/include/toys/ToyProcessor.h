@@ -28,6 +28,7 @@ public:
 
     virtual MeterSnapshot getMeters() const noexcept = 0;
     virtual double getTailSeconds() const noexcept { return 0.5; }
+    virtual int getLatencySamples() const noexcept { return 0; }
 
     // Optional JSON state serialization (used primarily by ToyBoxRack)
     virtual std::string getStateJson() const { return {}; }

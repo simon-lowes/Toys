@@ -22,7 +22,7 @@ class UltraPlateProcessor final : public ToyProcessor {
 public:
     static constexpr int kNumParams = 14;
     UltraPlateProcessor() {
-        p_ = {0.0f, 0.0f, 2.8f, 24.0f, 0.75f, 0.35f, 0.0f, 110.0f, 0.1f, 0.9f, 0.34f, 0.35f, 0.12f, 0.0f};
+        params_.initDefaults({0.0f, 0.0f, 2.8f, 24.0f, 0.75f, 0.35f, 0.0f, 110.0f, 0.1f, 0.9f, 0.34f, 0.35f, 0.12f, 0.0f});
     }
     ToyId getId() const noexcept override { return ToyId::UltraPlate; }
 
@@ -30,13 +30,14 @@ public:
         sr_ = std::max(8000.0, sampleRate);
         preL_.prepare(sr_, 0.35f);
         preR_.prepare(sr_, 0.35f);
-        tank_.prepare(sr_, {29.7f, 37.1f, 41.3f, 47.9f});
+        tank_.prepare(sr_, 1.05f);
         shimmer_.prepare(sr_, 0.45f);
         for (int ch = 0; ch < 2; ++ch) {
             tiltL_[ch].prepare(sr_);
             tiltH_[ch].prepare(sr_);
         }
         autoEnv_.prepare(sr_, 5.0f, 320.0f);
+        params_.prepare(sr_, 14.0f);
         reset();
     }
 
@@ -48,62 +49,77 @@ public:
         for (int ch = 0; ch < 2; ++ch) {
             tiltL_[ch].reset();
             tiltH_[ch].reset();
+            preAdaa_[ch].reset();
         }
         autoEnv_.reset();
+        params_.snapToTargets();
     }
 
-    void process(float* const* channels, int numChannels, int numSamples, const TransportInfo&) noexcept override {
+    void process(float* const* channels, int numChannels, int numSamples, const TransportInfo& trInfo) noexcept override {
         DenormalGuard guard;
         MeterTracker tr;
         tr.beginBlock();
 
-        const int model = clampi(static_cast<int>(std::round(p_[0])), 0, 4);
-        const int preamp = clampi(static_cast<int>(std::round(p_[1])), 0, 2);
-        const float decaySec = clampf(p_[2], 0.5f, 30.0f);
-        const float preMs = clampf(p_[3], 0.0f, 250.0f);
-        const float modRate = clampf(p_[4], 0.1f, 5.0f);
-        const float modAmt = clampf(p_[5], 0.0f, 1.0f);
-        const float autoDecay = clampf(p_[6], 0.0f, 1.0f);
-        const float lowCutHz = clampf(p_[7], 20.0f, 600.0f);
-        const float tilt = clampf(p_[8], -1.0f, 1.0f);
-        const float width = clampf(p_[9], 0.0f, 1.0f);
-        const float mix = clampf(p_[10], 0.0f, 1.0f);
-        const float chirp = clampf(p_[11], 0.0f, 1.0f);
-        const float shimmerAmt = clampf(p_[12], 0.0f, 1.0f);
-        const bool freeze = p_[13] >= 0.5f;
+        params_.updateTargets();
+        const int model = clampi(static_cast<int>(std::round(params_.get(0))), 0, 4);
+        const int preamp = clampi(static_cast<int>(std::round(params_.get(1))), 0, 2);
+        const bool freeze = params_.get(13) >= 0.5f;
 
-        // Model damping/scale voicing: Classic140, Gold240, Audicon, EcoPlate, Stock4000
+        // Model damping/scale/dispersion voicing: Classic140, Gold240, Audicon, EcoPlate, Stock4000
         static constexpr std::array<float, 5> kDampHz = {7800.0f, 11500.0f, 6200.0f, 5200.0f, 13200.0f};
         static constexpr std::array<float, 5> kDispBase = {0.45f, 0.25f, 0.65f, 0.72f, 0.52f};
-
-        const float baseDecay01 = clampf((std::log(decaySec) - std::log(0.5f)) / (std::log(30.0f) - std::log(0.5f)), 0.0f, 1.0f);
-        const float preSamp = std::max(1.0f, preMs * 0.001f * static_cast<float>(sr_));
-
-        for (int ch = 0; ch < 2; ++ch) {
-            tiltL_[ch].setCoeffs(SvfFilter::Mode::LowShelf, 320.0f, 0.65f, -tilt * 5.0f);
-            tiltH_[ch].setCoeffs(SvfFilter::Mode::HighShelf, 3200.0f, 0.65f, tilt * 5.5f);
-        }
+        static constexpr std::array<float, 5> kSizeScale = {1.05f, 0.78f, 1.14f, 0.94f, 1.22f};
+        tank_.setSizeScale(kSizeScale[static_cast<size_t>(model)]);
 
         float lastDuck = 0.0f;
+        float baseDecay01Last = 0.5f;
+
         for (int i = 0; i < numSamples; ++i) {
             const float inL = sanitize(channels[0][i]);
             const float inR = numChannels > 1 ? sanitize(channels[1][i]) : inL;
             tr.addInput(inL, inR);
 
-            // Auto-decay temporarily shortens tank decay on dense loud hits
-            const float env = clampf(autoEnv_.process(0.5f * (std::fabs(inL) + std::fabs(inR))) * 3.5f, 0.0f, 1.0f);
+            // External sidechain support for Auto-Decay
+            const float scL = trInfo.sidechainL ? sanitize(trInfo.sidechainL[i]) : inL;
+            const float scR = trInfo.sidechainR ? sanitize(trInfo.sidechainR[i]) : (trInfo.sidechainL ? scL : inR);
+
+            const float decaySec = clampf(params_.next(2), 0.5f, 30.0f);
+            const float preMs = clampf(params_.next(3), 0.0f, 250.0f);
+            const float modRate = clampf(params_.next(4), 0.1f, 5.0f);
+            const float modAmt = clampf(params_.next(5), 0.0f, 1.0f);
+            const float autoDecay = clampf(params_.next(6), 0.0f, 1.0f);
+            const float lowCutHz = clampf(params_.next(7), 20.0f, 600.0f);
+            const float tilt = clampf(params_.next(8), -1.0f, 1.0f);
+            const float width = clampf(params_.next(9), 0.0f, 1.0f);
+            const float mix = clampf(params_.next(10), 0.0f, 1.0f);
+            const float chirp = clampf(params_.next(11), 0.0f, 1.0f);
+            const float shimmerAmt = clampf(params_.next(12), 0.0f, 1.0f);
+
+            const float baseDecay01 = clampf((std::log(decaySec) - std::log(0.5f)) / (std::log(30.0f) - std::log(0.5f)), 0.0f, 1.0f);
+            baseDecay01Last = baseDecay01;
+            const float preSamp = std::max(1.0f, preMs * 0.001f * static_cast<float>(sr_));
+
+            if ((i & 15) == 0) {
+                for (int ch = 0; ch < 2; ++ch) {
+                    tiltL_[ch].setCoeffs(SvfFilter::Mode::LowShelf, 320.0f, 0.65f, -tilt * 5.0f);
+                    tiltH_[ch].setCoeffs(SvfFilter::Mode::HighShelf, 3200.0f, 0.65f, tilt * 5.5f);
+                }
+            }
+
+            // Auto-decay temporarily shortens tank decay on dense loud hits (or external SC hits)
+            const float env = clampf(autoEnv_.process(0.5f * (std::fabs(scL) + std::fabs(scR))) * 3.5f, 0.0f, 1.0f);
             const float duckDecay = env * autoDecay * 0.45f;
             lastDuck = duckDecay;
             const float effDecay = clampf(baseDecay01 - duckDecay, 0.05f, 1.0f);
 
-            // Input preamp coloration
+            // Input preamp coloration (ADAA)
             float pL = inL, pR = inR;
             if (preamp == 0) { // Tube
-                pL = fastTanh(pL * 1.45f + 0.08f) - fastTanh(0.08f);
-                pR = fastTanh(pR * 1.45f + 0.08f) - fastTanh(0.08f);
+                pL = preAdaa_[0].process(pL * 1.45f + 0.08f) - fastTanh(0.08f);
+                pR = preAdaa_[1].process(pR * 1.45f + 0.08f) - fastTanh(0.08f);
             } else if (preamp == 1) { // Solid-State
-                pL = fastTanh(pL * 1.85f) * 0.85f;
-                pR = fastTanh(pR * 1.85f) * 0.85f;
+                pL = preAdaa_[0].process(pL * 1.85f) * 0.85f;
+                pR = preAdaa_[1].process(pR * 1.85f) * 0.85f;
             }
 
             preL_.write(pL);
@@ -142,28 +158,25 @@ public:
 
         for (int k = 0; k < kVizCurveSize; ++k) {
             const float t = static_cast<float>(k) / static_cast<float>(kVizCurveSize - 1);
-            const float curve = freeze ? 0.85f : std::exp(-t * lerp(6.0f, 0.7f, baseDecay01));
+            const float curve = freeze ? 0.85f : std::exp(-t * lerp(6.0f, 0.7f, baseDecay01Last));
             meters_.vizCurve[static_cast<size_t>(k)] = clampf(curve, 0.0f, 1.0f);
         }
-        tr.finish(meters_, lastDuck * 16.0f, tank_.modPhase, freeze ? 1.0f : baseDecay01);
+        tr.finish(meters_, lastDuck * 16.0f, tank_.modPhase, freeze ? 1.0f : baseDecay01Last);
     }
 
-    void setParam(int index, float value) noexcept override {
-        if (index >= 0 && index < kNumParams) p_[static_cast<size_t>(index)] = value;
-    }
-    float getParam(int index) const noexcept override {
-        return (index >= 0 && index < kNumParams) ? p_[static_cast<size_t>(index)] : 0.0f;
-    }
+    void setParam(int index, float value) noexcept override { params_.set(index, value); }
+    float getParam(int index) const noexcept override { return params_.get(index); }
     int getNumParams() const noexcept override { return kNumParams; }
     MeterSnapshot getMeters() const noexcept override { return meters_; }
     double getTailSeconds() const noexcept override { return 10.0; }
 
 private:
     double sr_ = 48000.0;
-    std::array<float, kNumParams> p_{};
+    RealtimeParamBank<kNumParams> params_{};
     InterpolatedDelayLine preL_{}, preR_{};
     PlateReverbTank tank_{};
     StereoGrainShifter shimmer_{};
+    std::array<AdaaTanh, 2> preAdaa_{};
     std::array<SvfFilter, 2> tiltL_{}, tiltH_{};
     EnvelopeFollower autoEnv_{};
     MeterSnapshot meters_{};
@@ -177,49 +190,51 @@ private:
 class PocketPlateProcessor final : public ToyProcessor {
 public:
     static constexpr int kNumParams = 6;
-    PocketPlateProcessor() { p_ = {2.4f, 110.0f, 1.0f, 0.35f, 0.0f, 0.2f}; }
+    PocketPlateProcessor() { params_.initDefaults({2.4f, 110.0f, 1.0f, 0.35f, 0.0f, 0.2f}); }
     ToyId getId() const noexcept override { return ToyId::PocketPlate; }
 
-    void prepare(double sampleRate, int maxBlockSize) override { core_.prepare(sampleRate, maxBlockSize); }
-    void reset() noexcept override { core_.reset(); }
+    void prepare(double sampleRate, int maxBlockSize) override {
+        params_.prepare(sampleRate, 14.0f);
+        core_.prepare(sampleRate, maxBlockSize);
+    }
+    void reset() noexcept override {
+        params_.snapToTargets();
+        core_.reset();
+    }
 
     void process(float* const* channels, int numChannels, int numSamples, const TransportInfo& t) noexcept override {
-        const float pd = clampf(p_[5], 0.0f, 1.0f);
-        core_.setParam(0, p_[4] >= 0.5f ? 1.0f : 0.0f);
+        const float pd = clampf(params_.get(5), 0.0f, 1.0f);
+        core_.setParam(0, params_.get(4) >= 0.5f ? 1.0f : 0.0f);
         core_.setParam(1, 0.0f);
-        core_.setParam(2, p_[0]);
+        core_.setParam(2, params_.get(0));
         core_.setParam(3, pd * 85.0f);
         core_.setParam(4, 0.65f);
-        core_.setParam(5, p_[2] >= 0.5f ? 0.55f : 0.0f);
+        core_.setParam(5, params_.get(2) >= 0.5f ? 0.55f : 0.0f);
         core_.setParam(6, pd * 0.65f);
-        core_.setParam(7, p_[1]);
-        core_.setParam(8, p_[4] >= 0.5f ? 0.25f : 0.0f);
+        core_.setParam(7, params_.get(1));
+        core_.setParam(8, params_.get(4) >= 0.5f ? 0.25f : 0.0f);
         core_.setParam(9, 0.9f);
-        core_.setParam(10, p_[3]);
+        core_.setParam(10, params_.get(3));
         core_.setParam(11, 0.3f);
         core_.setParam(12, 0.0f);
         core_.setParam(13, 0.0f);
         core_.process(channels, numChannels, numSamples, t);
     }
 
-    void setParam(int index, float value) noexcept override {
-        if (index >= 0 && index < kNumParams) p_[static_cast<size_t>(index)] = value;
-    }
-    float getParam(int index) const noexcept override {
-        return (index >= 0 && index < kNumParams) ? p_[static_cast<size_t>(index)] : 0.0f;
-    }
+    void setParam(int index, float value) noexcept override { params_.set(index, value); }
+    float getParam(int index) const noexcept override { return params_.get(index); }
     int getNumParams() const noexcept override { return kNumParams; }
     MeterSnapshot getMeters() const noexcept override { return core_.getMeters(); }
     double getTailSeconds() const noexcept override { return 8.0; }
 
 private:
-    std::array<float, kNumParams> p_{};
+    RealtimeParamBank<kNumParams> params_{};
     UltraPlateProcessor core_{};
 };
 
 // -----------------------------------------------------------------------------
 // 13. NebulaBlender (reimagines SpaceBlender from Soundtoys 5.5)
-// Non-linear morphable Gate -> Reverse -> Decay -> Bloom reverb + Swarm Resonator + Binaural Orbit
+// 32-tap velvet/golden-ratio decorrelated stereo swarm + 4-zone progressive Spectral Evolution
 // Params:
 // 0: ShapeMorph (0=Gate, 0.33=Reverse, 0.66=Decay, 1.0=Bloom)
 // 1: TimeSec (0.1..20.0)
@@ -234,10 +249,11 @@ private:
 class NebulaBlenderProcessor final : public ToyProcessor {
 public:
     static constexpr int kNumParams = 9;
-    static constexpr int kTaps = 8;
+    static constexpr int kTaps = 32;
+    static constexpr int kZones = 4;
 
     NebulaBlenderProcessor() {
-        p_ = {0.33f, 2.2f, 0.25f, 0.15f, 0.35f, 0.0f, 0.45f, 0.0f, 0.35f};
+        params_.initDefaults({0.33f, 2.2f, 0.25f, 0.15f, 0.35f, 0.0f, 0.45f, 0.0f, 0.35f});
     }
     ToyId getId() const noexcept override { return ToyId::NebulaBlender; }
 
@@ -245,31 +261,47 @@ public:
         sr_ = std::max(8000.0, sampleRate);
         swarmL_.prepare(sr_, 22.0f);
         swarmR_.prepare(sr_, 22.0f);
+        for (int z = 0; z < kZones; ++z) {
+            zoneLpL_[static_cast<size_t>(z)].prepare(sr_);
+            zoneLpR_[static_cast<size_t>(z)].prepare(sr_);
+            zoneHpL_[static_cast<size_t>(z)].prepare(sr_);
+            zoneHpR_[static_cast<size_t>(z)].prepare(sr_);
+        }
         for (int ch = 0; ch < 2; ++ch) {
-            evoLP_[ch].prepare(sr_);
-            evoHP_[ch].prepare(sr_);
             resA_[ch].prepare(sr_);
             resB_[ch].prepare(sr_);
         }
-        tank_.prepare(sr_, {31.3f, 43.7f, 59.1f, 73.9f});
+        tank_.prepare(sr_, 1.15f);
+        params_.prepare(sr_, 16.0f);
+
+        // Precompute golden-ratio velvet-spaced normalized tap positions (0.02..0.99)
+        for (int t = 0; t < kTaps; ++t) {
+            const float base = (static_cast<float>(t) + 0.5f) / static_cast<float>(kTaps);
+            const float golden = std::fmod(static_cast<float>(t + 1) * 0.61803398875f, 1.0f) - 0.5f;
+            tapBasePos_[static_cast<size_t>(t)] = clampf(base + golden * (0.65f / static_cast<float>(kTaps)), 0.02f, 0.99f);
+        }
         reset();
     }
 
     void reset() noexcept override {
         swarmL_.reset();
         swarmR_.reset();
+        for (int z = 0; z < kZones; ++z) {
+            zoneLpL_[static_cast<size_t>(z)].reset();
+            zoneLpR_[static_cast<size_t>(z)].reset();
+            zoneHpL_[static_cast<size_t>(z)].reset();
+            zoneHpR_[static_cast<size_t>(z)].reset();
+        }
         for (int ch = 0; ch < 2; ++ch) {
-            evoLP_[ch].reset();
-            evoHP_[ch].reset();
             resA_[ch].reset();
             resB_[ch].reset();
         }
         tank_.reset();
         orbitPhase_ = 0.0f;
         modPhase_ = 0.0f;
+        params_.snapToTargets();
     }
 
-    // Continuous morph across Gate (0.0), Reverse (0.33), Decay (0.66), Bloom (1.0)
     static float evalShapeEnvelope(float normT, float shapeMorph) noexcept {
         const float t = clampf(normT, 0.0f, 1.0f);
         const float gate = t < 0.72f ? 1.0f : std::max(0.0f, 1.0f - (t - 0.72f) / 0.28f);
@@ -288,25 +320,10 @@ public:
         MeterTracker tr;
         tr.beginBlock();
 
-        const float shape = clampf(p_[0], 0.0f, 1.0f);
-        const float timeSec = clampf(p_[1], 0.1f, 20.0f);
-        const float texture = clampf(p_[2], 0.0f, 1.0f);
-        const float evo = clampf(p_[3], -1.0f, 1.0f);
-        const float mod = clampf(p_[4], 0.0f, 1.0f);
-        const bool freeze = p_[5] >= 0.5f;
-        const float mix = clampf(p_[6], 0.0f, 1.0f);
-        const int tunedIdx = clampi(static_cast<int>(std::round(p_[7])), 0, 12);
-        const float orbit = clampf(p_[8], 0.0f, 1.0f);
+        params_.updateTargets();
+        const bool freeze = params_.get(5) >= 0.5f;
+        const int tunedIdx = clampi(static_cast<int>(std::round(params_.get(7))), 0, 12);
 
-        // Spectral evolution filter shaping
-        const float lpHz = evo < 0.0f ? lerp(14000.0f, 1400.0f, -evo) : 16000.0f;
-        const float hpHz = evo > 0.0f ? lerp(40.0f, 1800.0f, evo) : 35.0f;
-        for (int ch = 0; ch < 2; ++ch) {
-            evoLP_[ch].setCoeffs(SvfFilter::Mode::LP, lpHz, 0.65f);
-            evoHP_[ch].setCoeffs(SvfFilter::Mode::HP, hpHz, 0.65f);
-        }
-
-        // Tuned Swarm Resonator (root + 5th)
         const float rootFreq = tunedIdx > 0 ? midiToFreq(static_cast<float>(48 + (tunedIdx - 1))) : 220.0f;
         if (tunedIdx > 0) {
             for (int ch = 0; ch < 2; ++ch) {
@@ -315,53 +332,97 @@ public:
             }
         }
 
-        // Precompute tap times & shape weights across [0..timeSec]
+        // Compute per-tap delay & weights at block head using smoothed targets
+        const float shapeBlk = clampf(params_.get(0), 0.0f, 1.0f);
+        const float timeSecBlk = clampf(params_.get(1), 0.1f, 20.0f);
+        const float textureBlk = clampf(params_.get(2), 0.0f, 1.0f);
+        const float evoBlk = clampf(params_.get(3), -1.0f, 1.0f);
+
+        // 4-zone progressive spectral evolution filters (Early -> Mid-Early -> Mid-Late -> Late)
+        for (int z = 0; z < kZones; ++z) {
+            const float zFrac = static_cast<float>(z) / static_cast<float>(kZones - 1); // 0, 0.33, 0.66, 1
+            float lpHz = 16500.0f;
+            float hpHz = 35.0f;
+            if (evoBlk < 0.0f) {
+                // Darken progressively from 15 kHz early down to ~900 Hz late
+                lpHz = lerp(15000.0f, lerp(15000.0f, 900.0f, -evoBlk), zFrac);
+            } else if (evoBlk > 0.0f) {
+                // Brighten progressively: thin early lows slightly, open air late
+                lpHz = lerp(lerp(15000.0f, 4500.0f, evoBlk * 0.65f), 17500.0f, zFrac);
+                hpHz = lerp(35.0f, lerp(35.0f, 1650.0f, evoBlk), zFrac);
+            }
+            const size_t zi = static_cast<size_t>(z);
+            zoneLpL_[zi].setCoeffs(SvfFilter::Mode::LP, lpHz, 0.65f);
+            zoneLpR_[zi].setCoeffs(SvfFilter::Mode::LP, lpHz, 0.65f);
+            zoneHpL_[zi].setCoeffs(SvfFilter::Mode::HP, hpHz, 0.65f);
+            zoneHpR_[zi].setCoeffs(SvfFilter::Mode::HP, hpHz, 0.65f);
+        }
+
         std::array<float, kTaps> tapSamp{};
         std::array<float, kTaps> tapW{};
         float wSum = 0.0f;
-        static constexpr std::array<float, kTaps> kNormPos = {0.06f, 0.17f, 0.29f, 0.43f, 0.56f, 0.70f, 0.83f, 0.96f};
         for (int t = 0; t < kTaps; ++t) {
-            const float jitter = texture * ((t % 2 == 0) ? 0.025f : -0.02f);
-            const float nt = clampf(kNormPos[static_cast<size_t>(t)] + jitter, 0.01f, 0.99f);
-            tapSamp[static_cast<size_t>(t)] = std::max(8.0f, nt * timeSec * static_cast<float>(sr_));
-            tapW[static_cast<size_t>(t)] = evalShapeEnvelope(nt, shape);
+            const float jitter = textureBlk * ((t % 2 == 0) ? 0.018f : -0.015f);
+            const float nt = clampf(tapBasePos_[static_cast<size_t>(t)] + jitter, 0.015f, 0.99f);
+            tapSamp[static_cast<size_t>(t)] = std::max(8.0f, nt * timeSecBlk * static_cast<float>(sr_));
+            tapW[static_cast<size_t>(t)] = evalShapeEnvelope(nt, shapeBlk);
             wSum += tapW[static_cast<size_t>(t)];
         }
-        const float wNorm = wSum > 0.01f ? (1.25f / wSum) : 0.2f;
+        const float wNorm = wSum > 0.01f ? (1.45f / wSum) : 0.05f;
+        const float tankLp = evoBlk < 0.0f ? lerp(13500.0f, 2400.0f, -evoBlk) : 14500.0f;
+        const float tankHp = evoBlk > 0.0f ? lerp(60.0f, 900.0f, evoBlk) : 60.0f;
 
         for (int i = 0; i < numSamples; ++i) {
             const float inL = sanitize(channels[0][i]);
             const float inR = numChannels > 1 ? sanitize(channels[1][i]) : inL;
             tr.addInput(inL, inR);
 
+            const float shape = clampf(params_.next(0), 0.0f, 1.0f);
+            (void)shape;
+            (void)params_.next(1);
+            const float texture = clampf(params_.next(2), 0.0f, 1.0f);
+            (void)params_.next(3);
+            const float mod = clampf(params_.next(4), 0.0f, 1.0f);
+            const float mix = clampf(params_.next(6), 0.0f, 1.0f);
+            const float orbit = clampf(params_.next(8), 0.0f, 1.0f);
+
             modPhase_ += (0.18f + mod * 1.6f) / static_cast<float>(sr_);
             if (modPhase_ >= 1.0f) modPhase_ -= 1.0f;
             orbitPhase_ += (0.09f + orbit * 0.48f) / static_cast<float>(sr_);
             if (orbitPhase_ >= 1.0f) orbitPhase_ -= 1.0f;
 
-            // Feed diffuse tank first for lush density when texture is low
+            // Feed 8-line FDN tank for dense lush core when texture is low
             float dL = 0.0f, dR = 0.0f;
-            const float tankDecay = freeze ? 0.99f : clampf(0.45f + (1.0f - texture) * 0.35f, 0.3f, 0.82f);
-            tank_.processStereo(inL, inR, dL, dR, tankDecay, lpHz, hpHz, 0.5f + mod * 1.4f, mod * 2.1f, 0.65f, freeze);
+            const float tankDecay = freeze ? 0.99f : clampf(0.45f + (1.0f - texture) * 0.36f, 0.3f, 0.84f);
+            tank_.processStereo(inL, inR, dL, dR, tankDecay, tankLp, tankHp, 0.5f + mod * 1.4f, mod * 2.1f, 0.65f, freeze);
 
-            const float writeL = freeze ? swarmL_.readLinear(tapSamp[0]) : lerp(dL, inL, texture * 0.8f);
-            const float writeR = freeze ? swarmR_.readLinear(tapSamp[1]) : lerp(dR, inR, texture * 0.8f);
+            const float writeL = freeze ? swarmL_.readLinear(tapSamp[0]) : lerp(dL, inL, texture * 0.78f);
+            const float writeR = freeze ? swarmR_.readLinear(tapSamp[1]) : lerp(dR, inR, texture * 0.78f);
             swarmL_.write(writeL);
             swarmR_.write(writeR);
 
-            // Sum shape-weighted swarm taps
-            float sL = 0.0f, sR = 0.0f;
+            // Accumulate 32 velvet-spaced taps into 4 spectral evolution zones
+            std::array<float, kZones> zL{}, zR{};
             for (int t = 0; t < kTaps; ++t) {
-                const float modOff = std::sin(kTwoPi * (modPhase_ + static_cast<float>(t) * 0.137f)) * mod * 120.0f;
+                const int zone = t >> 3; // 0..3 (8 taps per zone)
+                const float modOff = std::sin(kTwoPi * (modPhase_ + static_cast<float>(t) * 0.071f)) * mod * 110.0f;
                 const float d = std::max(8.0f, tapSamp[static_cast<size_t>(t)] + modOff);
                 const float w = tapW[static_cast<size_t>(t)] * wNorm;
-                if (t % 2 == 0) {
-                    sL += swarmL_.readHermite(d) * w;
-                    sR += swarmR_.readHermite(d * 1.015f) * w * 0.82f;
+                const size_t zi = static_cast<size_t>(zone);
+                if ((t & 1) == 0) {
+                    zL[zi] += swarmL_.readLinear(d) * w;
+                    zR[zi] += swarmR_.readLinear(d * 1.012f) * w * 0.82f;
                 } else {
-                    sR += swarmR_.readHermite(d) * w;
-                    sL += swarmL_.readHermite(d * 1.015f) * w * 0.82f;
+                    zR[zi] += swarmR_.readLinear(d) * w;
+                    zL[zi] += swarmL_.readLinear(d * 1.012f) * w * 0.82f;
                 }
+            }
+
+            float sL = 0.0f, sR = 0.0f;
+            for (int z = 0; z < kZones; ++z) {
+                const size_t zi = static_cast<size_t>(z);
+                sL += zoneHpL_[zi].process(zoneLpL_[zi].process(zL[zi]));
+                sR += zoneHpR_[zi].process(zoneLpR_[zi].process(zR[zi]));
             }
 
             if (tunedIdx > 0) {
@@ -369,10 +430,6 @@ public:
                 sR = lerp(sR, resA_[1].process(sR) * 2.2f + resB_[1].process(sR) * 1.7f, 0.38f);
             }
 
-            sL = evoHP_[0].process(evoLP_[0].process(sL));
-            sR = evoHP_[1].process(evoLP_[1].process(sR));
-
-            // Binaural orbit gentle stereo rotation
             if (orbit > 0.02f) {
                 const float angle = kTwoPi * orbitPhase_ * orbit;
                 const float c = std::cos(angle);
@@ -392,32 +449,29 @@ public:
             tr.addOutput(outL, outR);
         }
 
-        // Send exact 32-point morph envelope curve to UI visualizer!
         for (int k = 0; k < kVizCurveSize; ++k) {
             const float nt = static_cast<float>(k) / static_cast<float>(kVizCurveSize - 1);
-            const float env = evalShapeEnvelope(nt, shape);
-            const float grainRipple = texture * 0.14f * std::sin(nt * 42.0f + modPhase_ * kTwoPi);
+            const float env = evalShapeEnvelope(nt, shapeBlk);
+            const float grainRipple = textureBlk * 0.14f * std::sin(nt * 42.0f + modPhase_ * kTwoPi);
             meters_.vizCurve[static_cast<size_t>(k)] = clampf(env + grainRipple * env, 0.0f, 1.0f);
         }
-        tr.finish(meters_, 0.0f, orbitPhase_, shape);
+        tr.finish(meters_, 0.0f, orbitPhase_, shapeBlk);
     }
 
-    void setParam(int index, float value) noexcept override {
-        if (index >= 0 && index < kNumParams) p_[static_cast<size_t>(index)] = value;
-    }
-    float getParam(int index) const noexcept override {
-        return (index >= 0 && index < kNumParams) ? p_[static_cast<size_t>(index)] : 0.0f;
-    }
+    void setParam(int index, float value) noexcept override { params_.set(index, value); }
+    float getParam(int index) const noexcept override { return params_.get(index); }
     int getNumParams() const noexcept override { return kNumParams; }
     MeterSnapshot getMeters() const noexcept override { return meters_; }
     double getTailSeconds() const noexcept override { return 12.0; }
 
 private:
     double sr_ = 48000.0;
-    std::array<float, kNumParams> p_{};
+    RealtimeParamBank<kNumParams> params_{};
     InterpolatedDelayLine swarmL_{}, swarmR_{};
     PlateReverbTank tank_{};
-    std::array<SvfFilter, 2> evoLP_{}, evoHP_{}, resA_{}, resB_{};
+    std::array<float, kTaps> tapBasePos_{};
+    std::array<SvfFilter, kZones> zoneLpL_{}, zoneLpR_{}, zoneHpL_{}, zoneHpR_{};
+    std::array<SvfFilter, 2> resA_{}, resB_{};
     float orbitPhase_ = 0.0f;
     float modPhase_ = 0.0f;
     MeterSnapshot meters_{};

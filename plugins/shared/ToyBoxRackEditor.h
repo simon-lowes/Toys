@@ -26,6 +26,9 @@ private:
     void rebuildSlotCards();
     void layoutSlotCards();
     void scrollToSlot(int slotIdx);
+    void refreshPresetList(int selectUserIdx = -1);
+    void savePresetAsync();
+    void loadPresetAsync();
     void updateHint(const juce::String& text);
     void requestRebuildAsync();
 
@@ -37,6 +40,10 @@ private:
     juce::TextButton prevPresetBtn_{"<"};
     juce::ComboBox presetBox_;
     juce::TextButton nextPresetBtn_{">"};
+    juce::TextButton savePresetBtn_{"SAVE"};
+    juce::TextButton loadPresetBtn_{"LOAD"};
+    std::vector<juce::File> userPresets_;
+    std::unique_ptr<juce::FileChooser> fileChooser_;
     juce::ComboBox addToyBox_;
     juce::TextButton addBtn_{"+ Add Toy"};
     juce::TextButton clearBtn_{"Clear"};

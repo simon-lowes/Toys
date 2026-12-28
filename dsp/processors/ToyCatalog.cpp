@@ -82,7 +82,12 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Beefy Drum Bus", "Drums", {2, 5.2f, 0, 45, 1, 0.1f, 14500, 0, 0, 1, 0.65f, 0.25f, -0.55f, 1}},
              {"Punished Snare", "Drums", {4, 6.5f, 1, 100, 1, 0.2f, 11000, 0, -2, 1, 0.55f, 0, 0.4f, 2}},
              {"Triode Vocal Edge", "Vocals", {3, 4.2f, 0, 95, 0, 0.25f, 16000, 0, 0, 1, 0.72f, 0, -0.25f, 1}},
-             {"Dirty Synth Fuzz", "Synth", {1, 8.2f, 1, 60, 0, -0.15f, 7500, 1, -1, 1, 1, 0.35f, 0.5f, 2}}
+             {"Dirty Synth Fuzz", "Synth", {1, 8.2f, 1, 60, 0, -0.15f, 7500, 1, -1, 1, 1, 0.35f, 0.5f, 2}},
+             {"808 Sub Growl", "Bass", {2, 6.0f, 0, 35, 1, -0.25f, 4200, 1, -1.5f, 1, 0.78f, 0.3f, 0.25f, 2}},
+             {"Mastering Tape Kiss", "Mix Bus", {0, 1.4f, 0, 22, 0, 0.02f, 20000, 0, 0, 1, 0.45f, 0, -0.15f, 2}},
+             {"Lo-Fi Radio Break", "Creative", {1, 7.0f, 0, 320, 0, 0.35f, 3400, 1, 0, 1, 1, 0, 0, 1}},
+             {"Acoustic Body Warm", "Guitar", {0, 2.5f, 0, 80, 0, -0.12f, 15000, 0, 0, 1, 0.5f, 0.2f, -0.3f, 1}},
+             {"Crunchy Parallel Vox", "Vocals", {4, 5.8f, 1, 160, 0, 0.3f, 13000, 0, -3, 1, 0.32f, -0.2f, -0.4f, 2}}
          }},
 
         // 1. GlowTube (Radiator)
@@ -106,7 +111,13 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Motown DI Warmth", "Bass", {4.5f, 0, 3.0f, -1.5f, 0, 0, 1, 0.45f, 0.3f}},
              {"Sagged Guitar Pre", "Guitar", {7.2f, -1, 1.5f, 2.5f, 1, 0, 0.9f, 0.78f, 0.65f}},
              {"Broadcast Vocal", "Vocals", {3.8f, 0, -1.0f, 3.5f, 0, 0, 0.7f, 0.2f, 0.25f}},
-             {"Hot Tube Overload", "Creative", {9.5f, -3, 2.0f, 1.0f, 1, 1, 0.85f, 0.85f, 0.85f}}
+             {"Hot Tube Overload", "Creative", {9.5f, -3, 2.0f, 1.0f, 1, 1, 0.85f, 0.85f, 0.85f}},
+             {"Smooth Drum Glue", "Drums", {5.0f, -0.5f, 2.5f, 1.5f, 0, 0, 0.55f, 0.52f, 0.4f}},
+             {"Silk Rhodes Preamp", "Keys", {3.2f, 0, 1.0f, 2.8f, 0, 0, 0.8f, 0.32f, 0.2f}},
+             {"Fat Synth Thickener", "Synth", {6.4f, -1.5f, 3.5f, -0.5f, 0, 0, 0.85f, 0.62f, 0.55f}},
+             {"Clean Console Line", "Mix Bus", {1.8f, 0, 0.5f, 0.8f, 0, 0, 0.5f, 0.12f, 0.15f}},
+             {"Lo-Fi Dusty Mic", "Lo-Fi", {6.8f, -1, -3.5f, -4.0f, 1, 1, 0.9f, 0.7f, 0.75f}},
+             {"Punchy Kick Iron", "Drums", {5.8f, -1, 4.5f, 0.0f, 0, 0, 0.7f, 0.68f, 0.42f}}
          }},
 
         // 2. PocketGlow (Little Radiator)
@@ -127,7 +138,13 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Subtle Glue", "Mix Bus", {2.2f, 0.55f, 0, 0, 0.45f, 1}},
              {"Silky Air Vocal", "Vocals", {3.8f, 0.8f, 0, 0, 0.85f, 1}},
              {"Cranked Stomp", "Guitar", {8.4f, 1.0f, 1, 0, 0.35f, 1}},
-             {"Dusty Room", "Lo-Fi", {6.0f, 0.75f, 1, 1, 0.1f, 1}}
+             {"Dusty Room", "Lo-Fi", {6.0f, 0.75f, 1, 1, 0.1f, 1}},
+             {"Bass Tube DI", "Bass", {5.2f, 0.85f, 0, 0, 0.2f, 1}},
+             {"Bright Acoustic Lift", "Guitar", {2.8f, 0.65f, 0, 0, 0.78f, 1}},
+             {"Parallel Drum Heat", "Drums", {7.4f, 0.42f, 1, 0, 0.5f, 1}},
+             {"Mastering Air Polish", "Mix Bus", {1.2f, 0.35f, 0, 0, 0.68f, 1}},
+             {"Analog Synth Spark", "Synth", {6.2f, 0.7f, 1, 0, 0.62f, 1}},
+             {"Velvet Keys", "Keys", {3.0f, 0.6f, 0, 0, 0.32f, 1}}
          }},
 
         // 3. GremlinDeluxe (Devil-Loc Deluxe)
@@ -149,7 +166,13 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Exploding Drum Room", "Drums", {7.5f, 6.0f, 0, 4.0f, 0.7f, 95, 0}},
              {"80s Gated Snare", "Drums", {8.2f, 5.0f, 1, 2.5f, 0.85f, 120, 0.45f}},
              {"Punchy Parallel Bus", "Drums", {6.0f, 3.2f, 1, 1.8f, 0.42f, 140, 0}},
-             {"Blown Out Break", "Creative", {9.8f, 8.8f, 1, 5.5f, 0.9f, 60, 0.2f}}
+             {"Blown Out Break", "Creative", {9.8f, 8.8f, 1, 5.5f, 0.9f, 60, 0.2f}},
+             {"Vocal Whisper Smash", "Vocals", {5.2f, 2.4f, 0, 2.2f, 0.35f, 160, 0}},
+             {"Dark Pumping Room", "Drums", {8.5f, 4.5f, 0, 7.2f, 0.6f, 110, 0}},
+             {"Aggressive Bass Grit", "Bass", {6.5f, 6.8f, 1, 3.0f, 0.55f, 180, 0}},
+             {"Tight Overhead Bite", "Drums", {4.8f, 2.0f, 1, 1.2f, 0.32f, 220, 0}},
+             {"Gated Synth Stabs", "Synth", {7.2f, 5.5f, 1, 2.8f, 0.75f, 90, 0.58f}},
+             {"Subtle Density Blend", "Mix Bus", {3.2f, 1.5f, 0, 1.5f, 0.22f, 130, 0}}
          }},
 
         // 4. Gremlin (Devil-Loc)
@@ -168,7 +191,14 @@ const std::vector<ToyMetadata>& buildCatalog() {
          {
              {"Instant Attitude", "Drums", {5.5f, 3.5f, 0.5f, 0.5f, 0}},
              {"Heavy Parallel Smash", "Drums", {8.8f, 7.2f, 0.38f, 0.7f, 1}},
-             {"Filthy Mono Bass", "Bass", {6.8f, 6.5f, 0.6f, 0.85f, 1}}
+             {"Filthy Mono Bass", "Bass", {6.8f, 6.5f, 0.6f, 0.85f, 1}},
+             {"Room Mic Monster", "Drums", {9.5f, 5.0f, 0.72f, 0.4f, 0}},
+             {"Vocal Edge Kiss", "Vocals", {4.2f, 2.2f, 0.25f, 0.75f, 1}},
+             {"Broken Breakbeat", "Creative", {9.8f, 9.0f, 0.85f, 0.2f, 1}},
+             {"Snare Crack", "Drums", {6.4f, 4.8f, 0.45f, 0.6f, 1}},
+             {"Guitar Sustain Fuzz", "Guitar", {7.5f, 6.2f, 0.62f, 0.35f, 0}},
+             {"Light Drum Glue", "Drums", {3.0f, 1.8f, 0.32f, 0.65f, 0}},
+             {"Synth Pump Crush", "Synth", {8.0f, 5.4f, 0.52f, 0.5f, 1}}
          }},
 
         // 5. EchoKid (EchoBoy)
@@ -204,7 +234,12 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Dub Space Echo", "Dub", {2, 375, 1, 7, 0.78f, 3, 0.15f, 0.1f, 0.65f, 200, 4200, 0.85f, 0.52f, 0.48f, 0.2f, -0.55f}},
              {"Shimmering Tape Clouds", "Ambient", {1, 500, 1, 8, 0.64f, 11, 0, 0, 0.25f, 140, 10500, 1.0f, 0.35f, 0.45f, 0.3f, 0.72f}},
              {"Rhythm Groove Taps", "Synth", {3, 375, 1, 5, 0.46f, 4, 0.35f, 0, 0.4f, 160, 5600, 0.95f, 0.3f, 0.4f, 0.3f, 0}},
-             {"Vintage Slapback", "Guitar", {0, 115, 0, 2, 0.16f, 1, 0, 0, 0.5f, 120, 6800, 0.45f, 0.2f, 0.38f, 0, 0}}
+             {"Vintage Slapback", "Guitar", {0, 115, 0, 2, 0.16f, 1, 0, 0, 0.5f, 120, 6800, 0.45f, 0.2f, 0.38f, 0, 0}},
+             {"Stereo Dual 1/4 + 1/8", "Vocals", {1, 500, 1, 8, 0.44f, 0, 0.0f, 0.05f, 0.18f, 220, 8800, 0.95f, 0.15f, 0.32f, 0.62f, 0}},
+             {"BBD Dark Analog", "Guitar", {0, 310, 1, 5, 0.58f, 5, 0, 0, 0.42f, 190, 3400, 0.6f, 0.4f, 0.36f, 0.25f, -0.25f}},
+             {"Telephone Throw", "Vocals", {2, 250, 1, 5, 0.55f, 9, 0, 0, 0.68f, 540, 2800, 0.75f, 0.12f, 0.42f, 0.65f, 0}},
+             {"Oil Can Pulse", "Keys", {0, 280, 0, 6, 0.52f, 6, 0.2f, 0.1f, 0.48f, 210, 4600, 0.8f, 0.75f, 0.4f, 0.15f, -0.35f}},
+             {"Clean PCM42 Micro", "Mix Bus", {1, 45, 0, 1, 0.14f, 7, 0, 0, 0.08f, 180, 13500, 0.92f, 0.08f, 0.22f, 0, 0}}
          }},
 
         // 6. EchoKidJr (EchoBoy Jr.)
@@ -229,7 +264,14 @@ const std::vector<ToyMetadata>& buildCatalog() {
          {
              {"Quick Vocal Bounce", "Vocals", {1, 300, 1, 7, 0.42f, 0.35f, 2, 0.35f, 0.35f, 0.55f, 0}},
              {"Wide Memory Wash", "Guitar", {3, 420, 1, 8, 0.58f, 0.42f, 1, 0.65f, 0.44f, 0.25f, 0}},
-             {"Transmitter Slap", "Lo-Fi", {6, 140, 0, 2, 0.3f, 0.72f, 0, 0.2f, 0.42f, 0, 0}}
+             {"Transmitter Slap", "Lo-Fi", {6, 140, 0, 2, 0.3f, 0.72f, 0, 0.2f, 0.42f, 0, 0}},
+             {"Dub Space Swell", "Dub", {2, 375, 1, 7, 0.78f, 0.55f, 2, 0.55f, 0.5f, 0.2f, 0}},
+             {"Ambient Diffused Pad", "Ambient", {4, 520, 1, 10, 0.68f, 0.25f, 1, 0.72f, 0.48f, 0.3f, 0}},
+             {"Cheap Tape Grit", "Lo-Fi", {5, 220, 0, 4, 0.48f, 0.78f, 1, 0.68f, 0.4f, 0.1f, 0}},
+             {"Lead Guitar Quarter", "Guitar", {1, 480, 1, 8, 0.38f, 0.4f, 0, 0.3f, 0.32f, 0.42f, 0}},
+             {"Snare Throw 1/4D", "Drums", {0, 350, 1, 10, 0.44f, 0.3f, 2, 0.25f, 0.28f, 0.65f, 0}},
+             {"Tight Double Wide", "Vocals", {0, 68, 0, 1, 0.12f, 0.22f, 1, 0.15f, 0.26f, 0, 0}},
+             {"Infinite Dub Hold", "Creative", {2, 320, 1, 5, 0.85f, 0.6f, 2, 0.5f, 0.52f, 0, 1}}
          }},
 
         // 7. TimeWarp93 (PrimalTap)
@@ -257,7 +299,13 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Classic Cross-Tap 2x", "Delay", {256, 384, 1, 0.25f, 0.55f, 1, 0.7f, 0.28f, 6200, 0, 0.42f, 0, 0.2f}},
              {"8x Crushed Memory", "Lo-Fi", {180, 270, 3, 0.55f, 0.62f, 1, 1.2f, 0.55f, 2800, 0, 0.52f, 0, 0.72f}},
              {"Metallic Flange Tap", "Synth", {28, 37, 0, 0.35f, 0.72f, 1, 0.45f, 0.65f, 9500, 0, 0.45f, 0, 0.15f}},
-             {"Stutter Loop Rig", "Creative", {220, 330, 1, 0.3f, 0.5f, 2, 0.3f, 0.15f, 7000, 1, 0.65f, 0.65f, 0.25f}}
+             {"Stutter Loop Rig", "Creative", {220, 330, 1, 0.3f, 0.5f, 2, 0.3f, 0.15f, 7000, 1, 0.65f, 0.65f, 0.25f}},
+             {"Warm 1x Stereo Slap", "Vocals", {92, 138, 0, 0.22f, 0.24f, 0, 0.55f, 0.18f, 8800, 0, 0.34f, 0, 0.05f}},
+             {"Dark 4x Dub Matrix", "Dub", {160, 240, 2, 0.48f, 0.74f, 1, 0.85f, 0.4f, 3400, 0, 0.48f, 0, 0.42f}},
+             {"Wide Chorus Drift", "Guitar", {24, 31, 0, 0.18f, 0.35f, 2, 1.45f, 0.58f, 10500, 0, 0.5f, 0, 0.0f}},
+             {"Driven Preamp Echo", "Guitar", {310, 465, 1, 0.78f, 0.52f, 1, 0.6f, 0.32f, 5200, 0, 0.38f, 0, 0.28f}},
+             {"Long Ambient Decay", "Ambient", {480, 720, 2, 0.2f, 0.68f, 1, 0.35f, 0.45f, 4500, 0, 0.5f, 0, 0.35f}},
+             {"Polyrhythm 3:4", "Synth", {250, 333, 1, 0.32f, 0.58f, 0, 0.9f, 0.22f, 7600, 0, 0.44f, 0, 0.18f}}
          }},
 
         // 8. PocketTap (Little PrimalTap)
@@ -279,7 +327,14 @@ const std::vector<ToyMetadata>& buildCatalog() {
          {
              {"Retro Warble", "Delay", {300, 0.5f, 0.45f, 1, 0, 0.42f, 0, 0.45f}},
              {"Broken Tape Loop", "Lo-Fi", {420, 0.68f, 0.25f, 3, 0, 0.5f, 0, 0.8f}},
-             {"Reverse Drone Hold", "Ambient", {500, 0.7f, 0.65f, 1, 1, 0.65f, 1, 0.35f}}
+             {"Reverse Drone Hold", "Ambient", {500, 0.7f, 0.65f, 1, 1, 0.65f, 1, 0.35f}},
+             {"Clean 1x Vocal Slap", "Vocals", {115, 0.2f, 0.78f, 0, 0, 0.32f, 0, 0.12f}},
+             {"Dub 4x Cavern", "Dub", {240, 0.76f, 0.38f, 2, 0, 0.46f, 0, 0.52f}},
+             {"Jet Comb Sweep", "Synth", {25, 0.74f, 0.72f, 0, 0, 0.48f, 0, 0.85f}},
+             {"Lo-Fi Keys Trail", "Keys", {380, 0.54f, 0.42f, 2, 0, 0.38f, 0, 0.6f}},
+             {"Guitar Thickener", "Guitar", {64, 0.28f, 0.65f, 0, 0, 0.35f, 0, 0.32f}},
+             {"8x Radio Ghost", "Creative", {190, 0.62f, 0.18f, 3, 0, 0.52f, 0, 0.7f}},
+             {"Short Freeze Hitch", "Drums", {140, 0.5f, 0.55f, 0, 1, 0.6f, 0, 0.15f}}
          }},
 
         // 9. PrismGrain (Crystallizer)
@@ -305,7 +360,13 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Heavenly Octave Shimmer", "Ambient", {1200, 190, 220, 0.55f, 1, 0.2f, 220, 12500, 0.48f, 5, 0.85f}},
              {"Reverse Chord Swell", "Synth", {0, 260, 140, 0.48f, 1, 0.35f, 180, 9500, 0.52f, 3, 0.7f}},
              {"Sub-Octave Glitch", "Creative", {-1200, 110, 120, 0.45f, 1, -0.25f, 80, 6200, 0.42f, 1, 0.65f}},
-             {"Forward Pitch Arp", "Guitar", {700, 140, 320, 0.62f, 0, 0.1f, 240, 11000, 0.44f, 2, 0.9f}}
+             {"Forward Pitch Arp", "Guitar", {700, 140, 320, 0.62f, 0, 0.1f, 240, 11000, 0.44f, 2, 0.9f}},
+             {"Minor 7th Halo", "Ambient", {0, 310, 260, 0.58f, 1, 0.4f, 250, 10800, 0.45f, 4, 0.82f}},
+             {"Ducked Vocal Sparkle", "Vocals", {1200, 165, 190, 0.38f, 1, 0.68f, 420, 12000, 0.34f, 2, 0.78f}},
+             {"Reverse Tape Echo", "Guitar", {0, 420, 380, 0.42f, 1, 0.0f, 180, 7200, 0.46f, 0, 0.35f}},
+             {"Gated Percussion Spark", "Drums", {1200, 80, 95, 0.32f, 0, -0.65f, 360, 11500, 0.38f, 1, 0.92f}},
+             {"Fifth Choir Drone", "Synth", {700, 340, 290, 0.72f, 1, 0.25f, 200, 8800, 0.55f, 5, 0.75f}},
+             {"Micro Detune Cloud", "Keys", {18, 220, 110, 0.4f, 0, 0.1f, 180, 13000, 0.36f, 3, 0.68f}}
          }},
 
         // 10. UltraPlate (SuperPlate)
@@ -334,7 +395,13 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Classic 140 Vocal", "Vocals", {0, 0, 2.6f, 32, 0.75f, 0.35f, 0.3f, 180, 0.18f, 1, 0.32f, 0.35f, 0.05f, 0}},
              {"Gold Foil Shimmer", "Synth", {1, 2, 5.8f, 45, 0.95f, 0.55f, 0, 210, 0.45f, 1, 0.45f, 0.25f, 0.55f, 0}},
              {"Snare Plate Snap", "Drums", {2, 1, 1.4f, 14, 0.6f, 0.2f, 0.4f, 160, 0.25f, 0.9f, 0.36f, 0.6f, 0, 0}},
-             {"Infinite Steel Tank", "Ambient", {4, 0, 18.0f, 60, 1.2f, 0.62f, 0, 150, 0.3f, 1, 0.62f, 0.5f, 0.38f, 1}}
+             {"Infinite Steel Tank", "Ambient", {4, 0, 18.0f, 60, 1.2f, 0.62f, 0, 150, 0.3f, 1, 0.62f, 0.5f, 0.38f, 1}},
+             {"Short Drum Chamber", "Drums", {3, 1, 0.85f, 12, 0.45f, 0.22f, 0.25f, 140, -0.1f, 0.85f, 0.26f, 0.45f, 0, 0}},
+             {"Warm Ballad Hall", "Vocals", {0, 0, 4.4f, 52, 0.68f, 0.42f, 0.38f, 220, -0.18f, 1, 0.38f, 0.32f, 0.08f, 0}},
+             {"Bright Pop Lead", "Vocals", {4, 2, 2.1f, 28, 0.82f, 0.3f, 0.48f, 260, 0.42f, 0.95f, 0.28f, 0.25f, 0.12f, 0}},
+             {"Vintage EcoPlate Dark", "Guitar", {3, 0, 3.2f, 22, 0.7f, 0.48f, 0, 180, -0.45f, 0.8f, 0.35f, 0.65f, 0, 0}},
+             {"Massive Cinematic Tail", "Ambient", {0, 0, 14.0f, 78, 0.55f, 0.65f, 0.15f, 160, 0.15f, 1, 0.55f, 0.58f, 0.42f, 0}},
+             {"Tight Guitar Ambience", "Guitar", {1, 1, 1.1f, 8, 0.5f, 0.18f, 0, 130, 0.08f, 0.72f, 0.22f, 0.2f, 0, 0}}
          }},
 
         // 11. PocketPlate (Little Plate)
@@ -354,7 +421,14 @@ const std::vector<ToyMetadata>& buildCatalog() {
          {
              {"Tight Studio Plate", "Drums", {1.2f, 140, 1, 0.28f, 0, 0.15f}},
              {"Lush Lead Vocal", "Vocals", {3.2f, 220, 1, 0.35f, 1, 0.55f}},
-             {"Endless Gold Tail", "Ambient", {16.0f, 160, 1, 0.58f, 1, 0.25f}}
+             {"Endless Gold Tail", "Ambient", {16.0f, 160, 1, 0.58f, 1, 0.25f}},
+             {"Dry Snare Touch", "Drums", {0.75f, 180, 0, 0.22f, 0, 0.05f}},
+             {"Ducked Rap Adlib", "Vocals", {2.6f, 280, 1, 0.4f, 1, 0.85f}},
+             {"Acoustic Body", "Guitar", {1.8f, 150, 1, 0.26f, 0, 0.32f}},
+             {"Synth Wash 8s", "Synth", {8.0f, 200, 1, 0.48f, 1, 0.4f}},
+             {"Vintage Mono Slap", "Lo-Fi", {1.5f, 260, 0, 0.32f, 0, 0.0f}},
+             {"Bright Gold Air", "Keys", {3.8f, 240, 1, 0.3f, 1, 0.45f}},
+             {"Subtle Room Glue", "Mix Bus", {0.9f, 220, 1, 0.14f, 0, 0.6f}}
          }},
 
         // 12. NebulaBlender (SpaceBlender)
@@ -378,7 +452,13 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Reverse Gravity Swell", "Ambient", {0.33f, 2.4f, 0.25f, 0.18f, 0.45f, 0, 0.52f, 0, 0.65f}},
              {"Gated 80s Burst", "Drums", {0.0f, 0.42f, 0.18f, 0.2f, 0.2f, 0, 0.48f, 0, 0.25f}},
              {"Tuned C-Drone Bloom", "Synth", {1.0f, 6.5f, 0.22f, 0.35f, 0.55f, 0, 0.68f, 1, 0.85f}},
-             {"Grainy Swarm Dark", "Creative", {0.66f, 4.2f, 0.88f, -0.55f, 0.72f, 0, 0.55f, 0, 0.9f}}
+             {"Grainy Swarm Dark", "Creative", {0.66f, 4.2f, 0.88f, -0.55f, 0.72f, 0, 0.55f, 0, 0.9f}},
+             {"Bright Shimmer Decay", "Vocals", {0.66f, 3.4f, 0.15f, 0.75f, 0.4f, 0, 0.42f, 0, 0.5f}},
+             {"Reverse Snare Pull", "Drums", {0.33f, 0.68f, 0.2f, 0.25f, 0.18f, 0, 0.44f, 0, 0.15f}},
+             {"A-Minor Pad Halo", "Keys", {1.0f, 5.2f, 0.3f, 0.3f, 0.6f, 0, 0.58f, 10, 0.72f}},
+             {"Darkening Cave Wash", "Ambient", {0.72f, 9.0f, 0.35f, -0.82f, 0.5f, 0, 0.6f, 0, 0.68f}},
+             {"Scattered Particle Cloud", "Creative", {0.5f, 3.1f, 0.96f, 0.42f, 0.85f, 0, 0.5f, 0, 0.95f}},
+             {"Frozen Glass Pad", "Ambient", {0.88f, 8.0f, 0.2f, 0.2f, 0.35f, 1, 0.64f, 8, 0.4f}}
          }},
 
         // 13. AlterKid (Little AlterBoy)
@@ -402,7 +482,13 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Deep Formant Double", "Vocals", {0, -4.5f, 0, 0, 2.5f, 0.5f, 0, 0, 0}},
              {"Pop Hard-Tune Major", "Vocals", {0, 0.5f, 0, 1, 1.5f, 1.0f, 1, 0, 0}},
              {"MIDI Robot Choir", "Vocals", {0, 2.0f, 0, 2, 3.8f, 0.9f, 1, 2, 0.62f}},
-             {"Chipmunk Hook +12", "Creative", {12, 9.0f, 0, 0, 2.2f, 0.65f, 0, 1, 0.35f}}
+             {"Chipmunk Hook +12", "Creative", {12, 9.0f, 0, 0, 2.2f, 0.65f, 0, 1, 0.35f}},
+             {"Monster Demon -12", "Creative", {-12, -8.5f, 0, 0, 5.5f, 0.85f, 0, 0, 0}},
+             {"Subtle Airy Lift", "Vocals", {0, 2.2f, 0, 0, 1.2f, 0.38f, 0, 0, 0}},
+             {"Trap Minor Hard-Tune", "Vocals", {0, -1.0f, 0, 1, 2.0f, 1.0f, 2, 0, 0}},
+             {"Power Fifth Stack", "Guitar", {0, 0, 0, 0, 3.2f, 0.72f, 0, 2, 0.68f}},
+             {"Octave Up Sparkle", "Vocals", {12, 0, 0, 0, 1.8f, 0.32f, 0, 0, 0}},
+             {"Warm Tube Doubler", "Vocals", {0, -1.5f, 0, 0, 4.2f, 0.45f, 0, 3, 0.25f}}
          }},
 
         // 14. WideShift (MicroShift)
@@ -422,7 +508,14 @@ const std::vector<ToyMetadata>& buildCatalog() {
          {
              {"Tight Vocal Spread", "Vocals", {0, 0.48f, 240, 0.35f, 0.45f, 0.85f}},
              {"Wide 80s Guitar", "Guitar", {1, 0.68f, 160, 0.65f, 0.72f, 0.75f}},
-             {"Massive Synth Halo", "Synth", {2, 0.82f, 180, 0.85f, 0.9f, 0.65f}}
+             {"Massive Synth Halo", "Synth", {2, 0.82f, 180, 0.85f, 0.9f, 0.65f}},
+             {"Acoustic Double", "Guitar", {0, 0.42f, 320, 0.4f, 0.38f, 0.92f}},
+             {"Mix Bus Top Width", "Mix Bus", {0, 0.18f, 650, 0.28f, 0.32f, 0.96f}},
+             {"Lush Backing Vox", "Vocals", {2, 0.76f, 280, 0.72f, 0.78f, 0.82f}},
+             {"Thick Snare Presence", "Drums", {1, 0.34f, 450, 0.25f, 0.48f, 0.9f}},
+             {"Analog Bass Chorus", "Bass", {1, 0.46f, 220, 0.5f, 0.6f, 0.95f}},
+             {"Wide Electric Piano", "Keys", {2, 0.58f, 180, 0.62f, 0.65f, 0.78f}},
+             {"Subtle Mono-Safe Glue", "Mix Bus", {0, 0.24f, 480, 0.32f, 0.4f, 1.0f}}
          }},
 
         // 15. PocketShift (Little MicroShift)
@@ -440,7 +533,14 @@ const std::vector<ToyMetadata>& buildCatalog() {
          {
              {"Vocal Width Touch", "Vocals", {0, 0.4f, 0.65f, 0}},
              {"Chorus Stack", "Synth", {2, 0.75f, 0.45f, 0}},
-             {"Acoustic Double", "Guitar", {1, 0.52f, 0.55f, 0}}
+             {"Acoustic Double", "Guitar", {1, 0.52f, 0.55f, 0}},
+             {"Lead Air Halo", "Vocals", {2, 0.46f, 0.78f, 0}},
+             {"Rock Rhythm Thick", "Guitar", {1, 0.64f, 0.42f, 0}},
+             {"Pad Horizon", "Ambient", {2, 0.88f, 0.35f, 0}},
+             {"Bass Top Spread", "Bass", {0, 0.38f, 0.92f, 0}},
+             {"Tight Overhead Lift", "Drums", {0, 0.28f, 0.85f, 0}},
+             {"Keys Detune Bloom", "Keys", {1, 0.58f, 0.5f, 0}},
+             {"Mono Check Reference", "Mix Bus", {0, 0.5f, 0.7f, 1}}
          }},
 
         // 16. FreakFilter1 (FilterFreak)
@@ -468,7 +568,14 @@ const std::vector<ToyMetadata>& buildCatalog() {
          {
              {"Funk Auto-Wah", "Guitar", {1, 1, 680, 0.72f, 0.35f, 2, 1.5f, 1, 5, 0.85f, 0, 1, 2, 0.15f}},
              {"Rhythmic Ladder Chops", "Synth", {0, 1, 750, 0.62f, 0.45f, 1, 2.0f, 1, 5, 0.78f, 0, 0.95f, 0, 0.55f}},
-             {"Screaming MS-20 Sweep", "Creative", {0, 2, 920, 0.85f, 0.7f, 0, 0.8f, 1, 9, 0.8f, 0, 1, 1, -0.45f}}
+             {"Screaming MS-20 Sweep", "Creative", {0, 2, 920, 0.85f, 0.7f, 0, 0.8f, 1, 9, 0.8f, 0, 1, 1, -0.45f}},
+             {"8-Pole Sub Swell", "Bass", {0, 3, 420, 0.52f, 0.38f, 0, 0.65f, 1, 11, 0.68f, 0, 1, 0, 0.0f}},
+             {"Tresillo Synth Gate", "Synth", {0, 1, 1100, 0.68f, 0.5f, 5, 3.0f, 1, 4, 0.82f, 1, 0.92f, 0, 0.42f}},
+             {"Vocal Telephone Band", "Vocals", {1, 1, 1450, 0.42f, 0.32f, 0, 0.4f, 1, 12, 0.12f, 0, 0.9f, 2, 0.1f}},
+             {"Ducking Drum HPF", "Drums", {2, 1, 320, 0.55f, 0.25f, 3, 2.0f, 1, 5, 0.72f, 0, 0.8f, 1, 0.0f}},
+             {"Random S&H Arp", "Synth", {0, 2, 980, 0.76f, 0.42f, 4, 4.0f, 1, 2, 0.78f, 7, 0.95f, 2, 0.68f}},
+             {"Euclidean 5/16 Acid", "Creative", {0, 2, 620, 0.88f, 0.65f, 1, 3.0f, 1, 2, 0.88f, 6, 1, 1, 0.35f}},
+             {"Silky Peak Resonator", "Keys", {3, 0, 1250, 0.6f, 0.2f, 0, 0.9f, 1, 10, 0.5f, 0, 0.65f, 2, 0.5f}}
          }},
 
         // 17. FreakFilter2 (FilterFreak 2)
@@ -499,7 +606,14 @@ const std::vector<ToyMetadata>& buildCatalog() {
          {
              {"Talking Vowel Synth", "Synth", {520, 0.72f, 1, 1450, 0.7f, 1, 1, 0, 1.2f, 1, 6, 0.75f, -0.7f, 0.45f, 0.95f, 0.9f, 0.15f}},
              {"Dual Band Sweep", "Guitar", {420, 0.65f, 1, 2200, 0.6f, 1, 1, 2, 1.5f, 1, 5, 0.6f, -0.5f, 0.3f, 0.85f, 0, 0}},
-             {"FM Acid Screamer", "Creative", {360, 0.82f, 0, 1600, 0.72f, 0, 0, 0, 2.5f, 1, 5, 0.55f, 0.75f, 0.65f, 0.9f, 0, 0.78f}}
+             {"FM Acid Screamer", "Creative", {360, 0.82f, 0, 1600, 0.72f, 0, 0, 0, 2.5f, 1, 5, 0.55f, 0.75f, 0.65f, 0.9f, 0, 0.78f}},
+             {"Bandpass Focus Split", "Mix Bus", {260, 0.45f, 2, 4200, 0.45f, 0, 0, 0, 0.5f, 1, 12, 0.08f, -0.08f, 0.2f, 0.75f, 0, 0}},
+             {"Auto-Wah Robot Vox", "Vocals", {600, 0.68f, 1, 1900, 0.72f, 1, 1, 2, 1.5f, 1, 5, 0.82f, 0.65f, 0.32f, 0.88f, 0.78f, 0}},
+             {"Contra-Motion Pads", "Ambient", {380, 0.58f, 0, 2400, 0.55f, 2, 1, 0, 0.42f, 1, 12, 0.68f, -0.68f, 0.15f, 0.82f, 0, 0}},
+             {"Step Rhythmic Split", "Drums", {520, 0.75f, 0, 2600, 0.68f, 1, 1, 5, 2.5f, 1, 4, 0.85f, -0.82f, 0.42f, 0.8f, 0, 0}},
+             {"Dub Low/Mid Chamber", "Dub", {280, 0.62f, 0, 980, 0.58f, 1, 1, 1, 1.0f, 1, 8, 0.48f, -0.42f, 0.5f, 0.86f, 0.35f, 0}},
+             {"Alien Talker S&H", "Creative", {480, 0.8f, 1, 1750, 0.78f, 1, 1, 4, 3.2f, 1, 2, 0.88f, -0.78f, 0.55f, 0.92f, 0.85f, 0.42f}},
+             {"Warm Serial Sculpt", "Bass", {180, 0.48f, 2, 1100, 0.64f, 0, 0, 2, 1.0f, 1, 8, -0.25f, 0.72f, 0.38f, 0.9f, 0, 0.18f}}
          }},
 
         // 18. PhaseQueen (PhaseMistress)
@@ -526,7 +640,14 @@ const std::vector<ToyMetadata>& buildCatalog() {
          {
              {"Classic 6-Stage Swirl", "Guitar", {2, 820, 0.62f, 0, 0.65f, 1, 8, 0.72f, 0.2f, 0.45f, 0.55f, 1, 90}},
              {"Infinite Up Jet", "Synth", {5, 720, 0.8f, 0, 0.35f, 1, 11, 0.88f, 0.35f, 0.85f, 0.78f, 2, 120}},
-             {"Hollow Negative Phase", "Keys", {4, 1250, -0.78f, 0, 0.48f, 1, 9, 0.65f, 0.15f, 0.6f, 0.6f, 1, 110}}
+             {"Hollow Negative Phase", "Keys", {4, 1250, -0.78f, 0, 0.48f, 1, 9, 0.65f, 0.15f, 0.6f, 0.6f, 1, 110}},
+             {"Subtle 2-Stage Sheen", "Vocals", {0, 1400, 0.35f, 0, 0.3f, 1, 12, 0.42f, 0.08f, 0.5f, 0.38f, 1, 160}},
+             {"Slow Falling Spiral", "Ambient", {6, 950, 0.76f, 0, 0.22f, 1, 13, 0.92f, 0.25f, 0.95f, 0.72f, 0, 110}},
+             {"Funk Clav 4-Stage", "Keys", {1, 680, 0.72f, 2, 1.5f, 1, 5, 0.78f, 0.28f, 0.35f, 0.62f, 1, 130}},
+             {"Heavy Drum Overhead", "Drums", {3, 1800, 0.68f, 1, 1.2f, 1, 8, 0.64f, 0.4f, 0.7f, 0.45f, 1, 180}},
+             {"Moog-Style Bass Phase", "Bass", {2, 540, 0.58f, 0, 0.5f, 1, 10, 0.68f, 0.32f, 0.4f, 0.5f, 1, 210}},
+             {"Hyper 24-Stage Wash", "Creative", {6, 1100, 0.88f, 0, 0.8f, 1, 7, 0.95f, 0.45f, 1.0f, 0.82f, 2, 95}},
+             {"Bi-Phase Rhodes", "Keys", {4, 780, 0.52f, 0, 0.4f, 1, 11, 0.68f, 0.12f, 0.85f, 0.58f, 1, 100}}
          }},
 
         // 19. PanBox (PanMan)
@@ -551,7 +672,14 @@ const std::vector<ToyMetadata>& buildCatalog() {
          {
              {"Silky Rhodes Ping-Pong", "Keys", {0, 0.72f, 1.2f, 1, 7, 2, 0.15f, 0, 0.15f, 0.52f, 160}},
              {"3D Psychoacoustic Drift", "Ambient", {0, 1.0f, 0.35f, 1, 11, 0, 0.08f, 0, 0.1f, 0.92f, 180}},
-             {"Hard Chopping Hats", "Drums", {0, 0.95f, 6.0f, 1, 2, 1, 0.92f, 0.4f, 0.25f, 0.3f, 140}}
+             {"Hard Chopping Hats", "Drums", {0, 0.95f, 6.0f, 1, 2, 1, 0.92f, 0.4f, 0.25f, 0.3f, 140}},
+             {"Random Perk Scatter", "Drums", {0, 0.88f, 3.0f, 1, 4, 3, 0.45f, 0.0f, 0.12f, 0.65f, 160}},
+             {"Dynamic Vocal Sway", "Vocals", {0, 0.6f, 1.0f, 1, 8, 0, 0.12f, 0.65f, 0.08f, 0.4f, 200}},
+             {"Wide Guitar Bounce", "Guitar", {0, 0.82f, 2.0f, 1, 5, 2, 0.32f, 0, 0.28f, 0.58f, 150}},
+             {"Hard Square 1/8 Gate", "Synth", {0, 1.0f, 4.0f, 1, 5, 0, 0.98f, 0, 0.2f, 0.25f, 120}},
+             {"Subtle Bass-Safe Tilt", "Mix Bus", {0, 0.32f, 0.5f, 1, 12, 0, 0.05f, 0, 0.05f, 0.2f, 220}},
+             {"Right-Biased Orbit", "Creative", {0.35f, 0.78f, 0.85f, 1, 9, 0, 0.18f, 0.3f, 0.16f, 0.8f, 140}},
+             {"Speed-Up Shimmer", "Synth", {0, 0.92f, 1.5f, 0, 6, 2, 0.28f, 0.88f, 0.22f, 0.7f, 160}}
          }},
 
         // 20. TremoloBox (Tremolator)
@@ -578,7 +706,14 @@ const std::vector<ToyMetadata>& buildCatalog() {
          {
              {"Brownface Amp Classic", "Guitar", {0.75f, 4.5f, 1, 5, 0.1f, 0, 0, 0, 0.2f, 0, 0.35f, 0.9f, 0.45f}},
              {"Trance Gate 1/16", "Synth", {0.95f, 8.0f, 1, 2, 0.3f, 0, 3, 3, 0, 0, 0.15f, 0, 0.35f}},
-             {"Dynamic Pick Speedup", "Guitar", {0.82f, 3.2f, 0, 5, 0, 0, 1, 0, 0.55f, 0.8f, 0.3f, 0.4f, 0.2f}}
+             {"Dynamic Pick Speedup", "Guitar", {0.82f, 3.2f, 0, 5, 0, 0, 1, 0, 0.55f, 0.8f, 0.3f, 0.4f, 0.2f}},
+             {"Swung Rhodes Pulse", "Keys", {0.62f, 3.8f, 1, 5, 0.58f, 0.1f, 0, 0, 0, 0, 0.25f, 0.72f, 0.65f}},
+             {"Euclidean Chop 5/16", "Creative", {0.9f, 6.0f, 1, 2, 0.15f, 0, 3, 6, 0, 0, 0.28f, 0.2f, 0.5f}},
+             {"Slow Underwater Pad", "Ambient", {0.68f, 0.9f, 1, 11, 0, 0, 0, 0, 0, 0, 0.12f, 0.95f, 0.88f}},
+             {"Breakbeat Stutter", "Drums", {0.88f, 8.0f, 1, 2, 0.22f, 0, 3, 4, 0, 0, 0.32f, 0, 0.25f}},
+             {"Vibro Twin Surf", "Guitar", {0.78f, 5.4f, 0, 5, 0, 0, 2, 0, 0, 0, 0.4f, 0.25f, 0.15f}},
+             {"Bias Tube Throb", "Bass", {0.58f, 2.8f, 1, 5, 0.32f, 0, 1, 0, 0.3f, 0, 0.45f, 0.55f, 0.0f}},
+             {"Hard Stereo Helicopter", "Creative", {1.0f, 7.2f, 1, 2, 0, 0, 3, 1, 0, 0, 0.2f, 0, 1.0f}}
          }},
 
         // 21. KlangQ (Sie-Q)
@@ -601,7 +736,13 @@ const std::vector<ToyMetadata>& buildCatalog() {
              {"Vocal Air Sheen", "Vocals", {-1.5f, 2.0f, 3, 6.5f, 2.2f, 0, 0, 0.72f}},
              {"Wide Mix Bus Polish", "Mix Bus", {2.2f, -1.0f, 1, 4.2f, 1.8f, 0, 3, 0.65f}},
              {"Kick Sub Punch", "Drums", {5.5f, -2.5f, 0, 2.0f, 3.0f, 0, 0, 0.25f}},
-             {"Lo-Fi Radio Box", "Creative", {-14.0f, 9.0f, 2, -13.0f, 6.2f, 0, 0, 0}}
+             {"Lo-Fi Radio Box", "Creative", {-14.0f, 9.0f, 2, -13.0f, 6.2f, 0, 0, 0}},
+             {"Acoustic Sparkle", "Guitar", {-2.0f, 1.2f, 4, 5.8f, 1.4f, 0, 0, 0.6f}},
+             {"Mid-Focused Snare", "Drums", {1.5f, 4.2f, 2, 3.0f, 3.5f, 0, 0, 0.3f}},
+             {"Warm Mastering Tilt", "Mix Bus", {1.8f, 0.0f, 1, 2.4f, 1.2f, 0, 3, 0.85f}},
+             {"Bass Finger Cut", "Bass", {4.0f, 3.2f, 1, -2.5f, 4.0f, 0, 0, 0.1f}},
+             {"Side Air Expander", "Mix Bus", {0.0f, 1.5f, 5, 6.0f, 1.0f, 0, 2, 0.78f}},
+             {"Smooth Dark Keys", "Keys", {2.8f, -1.8f, 3, -3.5f, 2.5f, 0, 0, 0.2f}}
          }},
 
         // 22. ToyBoxRack (Effect Rack)

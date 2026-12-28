@@ -1765,7 +1765,20 @@ btnClearRack.addEventListener('click', () => {
 });
 
 document.getElementById('btn-patch-modal').addEventListener('click', () => {
-  patchArea.value = JSON.stringify(rackState, null, 2);
+  const titleEl = document.getElementById('dialog-patch-title');
+  if (modeSingle) {
+    const meta = catalog.find((m) => m.id === selectedToyId);
+    if (titleEl) titleEl.textContent = meta ? `${meta.name} Preset JSON` : 'Single Toy Preset JSON';
+    patchArea.value = JSON.stringify({
+      kind: 'toys-single-preset',
+      toy: meta ? meta.slug : '',
+      name: meta ? `${meta.name} Custom` : 'Custom',
+      params: [...singleParams]
+    }, null, 2);
+  } else {
+    if (titleEl) titleEl.textContent = 'ToyBox Rack Patch JSON';
+    patchArea.value = JSON.stringify(rackState, null, 2);
+  }
   patchMsg.textContent = '';
   patchMsg.classList.remove('is-error');
   dialogPatch.showModal();
@@ -1785,11 +1798,42 @@ document.getElementById('btn-copy-patch').addEventListener('click', async () => 
 document.getElementById('btn-load-patch').addEventListener('click', () => {
   try {
     const parsed = JSON.parse(patchArea.value);
-    if (!parsed || typeof parsed !== 'object' || (!Array.isArray(parsed.slots) && !Array.isArray(parsed.globals))) {
-      patchMsg.classList.add('is-error');
-      patchMsg.textContent = 'Import failed: JSON must be a ToyBox Rack state object with globals/slots.';
+    if (parsed && parsed.kind === 'toys-single-preset' && typeof parsed.toy === 'string' && Array.isArray(parsed.params)) {
+      const meta = catalogBySlug.get(parsed.toy) || catalog.find((t) => t.slug === parsed.toy);
+      if (!meta || meta.slug === 'toyboxrack') {
+        patchMsg.classList.add('is-error');
+        patchMsg.textContent = `Unknown plugin slug: ${parsed.toy}`;
+        return;
+      }
+      if (!modeSingle) {
+        selectedToyId = meta.id;
+        setMode(true);
+      } else {
+        selectSingleToy(meta.id, -1);
+      }
+      const nextVec = meta.params.map((p, i) => {
+        const raw = Number(parsed.params[i]);
+        return Number.isFinite(raw) ? Math.max(p.min, Math.min(p.max, raw)) : p.def;
+      });
+      applySingleParamsVector(meta, nextVec, true);
+      const ab = ensureAbState(meta);
+      ab[ab.active] = [...singleParams];
+      pushUndoSnapshot(meta);
+      if (pedestalReadoutEl && meta.params[0]) {
+        updateReadout(pedestalReadoutEl, meta.params[0], singleParams[0], `Imported preset: ${typeof parsed.name === 'string' && parsed.name ? parsed.name : meta.name}`);
+      }
+      patchMsg.classList.remove('is-error');
+      patchMsg.textContent = `Imported preset for ${meta.name}!`;
+      setStatus(`Imported preset for ${meta.name}`);
+      dialogPatch.close();
       return;
     }
+    if (!parsed || typeof parsed !== 'object' || (!Array.isArray(parsed.slots) && !Array.isArray(parsed.globals))) {
+      patchMsg.classList.add('is-error');
+      patchMsg.textContent = 'Import failed: JSON must be a ToyBox Rack state or a toys-single-preset object.';
+      return;
+    }
+    if (modeSingle) setMode(false);
     const json = JSON.stringify(parsed);
     patchMsg.classList.remove('is-error');
     patchMsg.textContent = 'Validating & importing patch…';

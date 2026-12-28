@@ -6,6 +6,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
 #include <memory>
+#include <vector>
 
 namespace toys::plugin {
 
@@ -18,6 +19,9 @@ public:
     void releaseResources() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void processBlockBypassed(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    juce::AudioProcessorParameter* getBypassParameter() const override { return bypassParam_; }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -48,21 +52,39 @@ public:
     void saveSnapshotAB(bool slotB);
     void recallSnapshotAB(bool slotB);
 
+    // Cross-platform user preset disk management (~/Documents/Toys/Presets/<slug>/*.toyspreset)
+    juce::File getUserPresetDirectory() const;
+    std::vector<juce::File> scanUserPresets() const;
+    bool saveUserPreset(const juce::File& file);
+    bool loadUserPreset(const juce::File& file);
+
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout(const ToyMetadata& meta);
+    void processInternal(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages, bool forceBypass);
 
     ToyId toyId_;
     const ToyMetadata& meta_;
     std::unique_ptr<ToyProcessor> dsp_;
     juce::AudioProcessorValueTreeState apvts_;
     std::vector<std::atomic<float>*> paramPtrs_;
+    juce::AudioParameterBool* bypassParam_ = nullptr;
 
-    int currentProgram_ = 0;
+    std::atomic<int> currentProgram_{0};
     int activeMidiNote_ = -1;
     float activeMidiVel_ = 0.0f;
+    int reportedLatency_ = 0;
+
+    // Pre-allocated real-time safe scratch buffers for sidechain, chunked processing, & smooth latency-aligned bypass
+    double sampleRate_ = 48000.0;
+    int maxBlock_ = 512;
+    std::vector<float> scBufL_, scBufR_;
+    std::vector<float> dryCopyL_, dryCopyR_;
+    std::vector<float> bypassDelayL_, bypassDelayR_;
+    int bypassDelayMask_ = 16383;
+    int bypassWriteIdx_ = 0;
+    dsp::SmoothedValue bypassGain_{};
 
     juce::MemoryBlock snapshotA_, snapshotB_;
-    std::atomic<float> lastInL_{0.0f}, lastInR_{0.0f}, lastOutL_{0.0f}, lastOutR_{0.0f};
     MeterSnapshot cachedMeters_{};
     mutable juce::SpinLock meterLock_;
 

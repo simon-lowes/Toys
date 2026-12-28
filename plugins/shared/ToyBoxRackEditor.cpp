@@ -527,39 +527,54 @@ ToyBoxRackEditor::ToyBoxRackEditor(ToysPluginProcessor& proc)
       lnf_(0xD48C38) {
     setLookAndFeel(&lnf_);
 
-    // Header preset browser w/ prev/next
+    // Header preset browser w/ prev/next + Disk Save/Load
     prevPresetBtn_.setTooltip("Previous Rack Preset");
     prevPresetBtn_.onClick = [this] {
         const int n = presetBox_.getNumItems();
         if (n <= 0) return;
-        const int next = ((presetBox_.getSelectedId() - 1) - 1 + n) % n;
-        presetBox_.setSelectedId(next + 1, juce::sendNotificationSync);
+        const int curIdx = presetBox_.getSelectedItemIndex();
+        const int nextIdx = (curIdx >= 0 ? curIdx - 1 + n : 0) % n;
+        const int id = presetBox_.getItemId(nextIdx);
+        if (id > 0) presetBox_.setSelectedId(id, juce::sendNotificationSync);
     };
     addAndMakeVisible(prevPresetBtn_);
 
-    const auto& rackPresets = ToyBoxRackProcessor::getRackPresets();
-    for (int i = 0; i < static_cast<int>(rackPresets.size()); ++i) {
-        presetBox_.addItem(rackPresets[static_cast<size_t>(i)].name, i + 1);
-    }
-    presetBox_.setSelectedId(1, juce::dontSendNotification);
     presetBox_.onChange = [this] {
-        const int idx = presetBox_.getSelectedId() - 1;
-        if (idx >= 0) {
-            processor_.loadPresetByIndex(idx);
+        const int selId = presetBox_.getSelectedId();
+        if (selId >= 1000) {
+            const size_t uIdx = static_cast<size_t>(selId - 1000);
+            if (uIdx < userPresets_.size() && processor_.loadUserPreset(userPresets_[uIdx])) {
+                expandedSlot_ = 0;
+                rebuildSlotCards();
+                updateHint("LOADED USER RACK: " + userPresets_[uIdx].getFileNameWithoutExtension());
+            }
+        } else if (selId >= 1) {
+            processor_.loadPresetByIndex(selId - 1);
             expandedSlot_ = 0;
             rebuildSlotCards();
         }
     };
     addAndMakeVisible(presetBox_);
+    refreshPresetList();
 
     nextPresetBtn_.setTooltip("Next Rack Preset");
     nextPresetBtn_.onClick = [this] {
         const int n = presetBox_.getNumItems();
         if (n <= 0) return;
-        const int next = ((presetBox_.getSelectedId() - 1) + 1) % n;
-        presetBox_.setSelectedId(next + 1, juce::sendNotificationSync);
+        const int curIdx = presetBox_.getSelectedItemIndex();
+        const int nextIdx = (curIdx >= 0 ? curIdx + 1 : 0) % n;
+        const int id = presetBox_.getItemId(nextIdx);
+        if (id > 0) presetBox_.setSelectedId(id, juce::sendNotificationSync);
     };
     addAndMakeVisible(nextPresetBtn_);
+
+    savePresetBtn_.setTooltip("Save current rack chain as a .toyspreset file on disk");
+    savePresetBtn_.onClick = [this] { savePresetAsync(); };
+    addAndMakeVisible(savePresetBtn_);
+
+    loadPresetBtn_.setTooltip("Load a rack .toyspreset file from disk");
+    loadPresetBtn_.onClick = [this] { loadPresetAsync(); };
+    addAndMakeVisible(loadPresetBtn_);
 
     for (ToyId tid : getIndividualToyIds()) {
         const auto& m = getToyMetadata(tid);
@@ -680,6 +695,73 @@ ToyBoxRackEditor::ToyBoxRackEditor(ToysPluginProcessor& proc)
 ToyBoxRackEditor::~ToyBoxRackEditor() {
     stopTimer();
     setLookAndFeel(nullptr);
+}
+
+void ToyBoxRackEditor::refreshPresetList(int selectUserIdx) {
+    const auto& rackPresets = ToyBoxRackProcessor::getRackPresets();
+    presetBox_.clear(juce::dontSendNotification);
+    for (int i = 0; i < static_cast<int>(rackPresets.size()); ++i) {
+        presetBox_.addItem(rackPresets[static_cast<size_t>(i)].name, i + 1);
+    }
+    userPresets_ = processor_.scanUserPresets();
+    if (!userPresets_.empty()) {
+        presetBox_.addSectionHeading("User Racks");
+        for (int i = 0; i < static_cast<int>(userPresets_.size()); ++i) {
+            presetBox_.addItem(userPresets_[static_cast<size_t>(i)].getFileNameWithoutExtension(), 1000 + i);
+        }
+    }
+    if (selectUserIdx >= 0 && selectUserIdx < static_cast<int>(userPresets_.size())) {
+        presetBox_.setSelectedId(1000 + selectUserIdx, juce::dontSendNotification);
+    } else if (!rackPresets.empty()) {
+        presetBox_.setSelectedId(juce::jlimit(1, static_cast<int>(rackPresets.size()), processor_.getCurrentProgram() + 1),
+                                 juce::dontSendNotification);
+    }
+}
+
+void ToyBoxRackEditor::savePresetAsync() {
+    auto dir = processor_.getUserPresetDirectory();
+    dir.createDirectory();
+    const auto defaultFile = dir.getChildFile("MyRack.toyspreset");
+    fileChooser_ = std::make_unique<juce::FileChooser>("Save ToyBox Rack Preset", defaultFile, "*.toyspreset");
+    juce::Component::SafePointer<ToyBoxRackEditor> safe(this);
+    fileChooser_->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
+                                  juce::FileBrowserComponent::warnAboutOverwriting,
+                              [safe](const juce::FileChooser& fc) {
+                                  if (safe == nullptr) return;
+                                  const auto f = fc.getResult();
+                                  if (f != juce::File{}) {
+                                      if (safe->processor_.saveUserPreset(f)) {
+                                          safe->refreshPresetList();
+                                          safe->updateHint("SAVED RACK PRESET: " + f.getFileName());
+                                      } else {
+                                          safe->updateHint("FAILED TO SAVE RACK PRESET");
+                                      }
+                                  }
+                                  safe->fileChooser_.reset();
+                              });
+}
+
+void ToyBoxRackEditor::loadPresetAsync() {
+    auto dir = processor_.getUserPresetDirectory();
+    dir.createDirectory();
+    fileChooser_ = std::make_unique<juce::FileChooser>("Load ToyBox Rack Preset", dir, "*.toyspreset");
+    juce::Component::SafePointer<ToyBoxRackEditor> safe(this);
+    fileChooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [safe](const juce::FileChooser& fc) {
+                                  if (safe == nullptr) return;
+                                  const auto f = fc.getResult();
+                                  if (f != juce::File{}) {
+                                      if (safe->processor_.loadUserPreset(f)) {
+                                          safe->expandedSlot_ = 0;
+                                          safe->rebuildSlotCards();
+                                          safe->refreshPresetList();
+                                          safe->updateHint("LOADED RACK PRESET: " + f.getFileNameWithoutExtension());
+                                      } else {
+                                          safe->updateHint("INVALID OR MISMATCHED .TOYSPRESET FILE");
+                                      }
+                                  }
+                                  safe->fileChooser_.reset();
+                              });
 }
 
 void ToyBoxRackEditor::updateHint(const juce::String& text) {
@@ -839,14 +921,18 @@ void ToyBoxRackEditor::resized() {
     headerRect_ = b.removeFromTop(48);
     {
         auto hr = headerRect_.reduced(10, 10);
-        hr.removeFromLeft(250);
-        clearBtn_.setBounds(hr.removeFromRight(50));
-        hr.removeFromRight(5);
-        addBtn_.setBounds(hr.removeFromRight(78));
-        hr.removeFromRight(5);
-        const int addW = juce::jlimit(120, 220, hr.getWidth() * 44 / 100);
+        hr.removeFromLeft(238);
+        clearBtn_.setBounds(hr.removeFromRight(46));
+        hr.removeFromRight(4);
+        addBtn_.setBounds(hr.removeFromRight(74));
+        hr.removeFromRight(4);
+        const int addW = juce::jlimit(110, 196, hr.getWidth() * 38 / 100);
         addToyBox_.setBounds(hr.removeFromRight(addW));
-        hr.removeFromRight(10);
+        hr.removeFromRight(8);
+        loadPresetBtn_.setBounds(hr.removeFromRight(42));
+        hr.removeFromRight(2);
+        savePresetBtn_.setBounds(hr.removeFromRight(42));
+        hr.removeFromRight(6);
         nextPresetBtn_.setBounds(hr.removeFromRight(24));
         prevPresetBtn_.setBounds(hr.removeFromLeft(24));
         presetBox_.setBounds(hr.reduced(2, 0));

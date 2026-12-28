@@ -35,7 +35,7 @@ Every plugin uses a playful **TOYS** name, unique 4-character plugin code under 
 | 20 | **PanBox** | `TyPb` | PanMan | Psychoacoustic **3D Haas ITD**, **Bass Center Anchor** |
 | 21 | **TremoloBox** | `TyTb` | Tremolator | **Brownface Harmonic Split** tremolo, **Stereo Phase Spread** |
 | 22 | **Klang-Q** | `TyKq` | Sie-Q | **Mid / Side / Wide Air** modes, **Dynamic Silk** harshness tamer |
-| 23 | **ToyBox Rack** | `TyRk` | Effect Rack | 8-slot chainer, filtered/pitch-shifted safe **Recycle** loop, **Macro Morph**, **DryMid/WetSide** split, 26 presets |
+| 23 | **ToyBox Rack** | `TyRk` | Effect Rack | 8-slot chainer, filtered/pitch-shifted safe **Recycle** loop, **Macro Morph**, **DryMid/WetSide** split, 30 presets |
 
 ---
 
@@ -82,15 +82,15 @@ bash scripts/fetch-deps.sh
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 4
 
-# 3. Run DSP tests and Linux plugin binary validator
-ctest --test-dir build --output-on-failure
-./build/toys_validate_plugins build
+# 3. Run full validation suite (DSP tests, smoke validator, clap-validator, pluginval)
+bash scripts/validate-all.sh build
 ```
 
 ---
 
 ## Architecture Highlights
 
-- **`dsp/`**: Pure C++20 real-time audio engine (zero heap allocation in `process()`, FTZ/DAZ denormal guard, Hermite cubic delay interpolation, Cytomic TPT SVFs, non-linear Ladder & Sallen-Key filters, 2x/4x polyphase IIR oversampling, modulated Hadamard FDN plate tank, non-linear morphable SpaceBlender swarm reverb).
-- **`plugins/`**: Single-compile `toys_juce_shared` static library compiles JUCE 9.0.6 **once** and links all 23 VST3 / AU / CLAP targets cleanly via `clap-juce-extensions`.
-- **`wasm/` + `web/`**: Strict ES6 WebAssembly module built with Emscripten (`-sSTRICT`, `-sEXPORT_ES6`, `-sALLOW_MEMORY_GROWTH`) processing contiguous block buffers inside an `AudioWorkletProcessor`.
+- **`dsp/`**: Pure C++20 real-time audio engine (zero heap allocation in `process()`, FTZ/DAZ denormal guard, `RealtimeParamBank` atomic parameter smoothing, exact 17th-order Butterworth polyphase half-band oversampling + ADAA saturation (`AdaaTanh` / `AdaaPentode`), decimated YIN vocal pitch tracking + 9-band residual Bark formant preservation in `AlterKid`, 8-line Walsh-Hadamard FDN + 4 Schroeder diffusers in `UltraPlate` / `PocketPlate`, 32-tap golden-ratio velvet swarm with 4-zone spectral evolution in `NebulaBlender`, dual-drift 8-tap stereo Rhythm delays in `EchoKid`, true 2/4/6/8-pole filter cascades in `FreakFilter 1`, deterministic PPQ transport phase-lock, and spin-locked zero-allocation routing in `ToyBox Rack`).
+- **`plugins/`**: Single-compile `toys_juce_shared` static library compiles JUCE 9.0.6 **once** and links all 23 VST3 / AU / CLAP targets via `clap-juce-extensions`. Includes click-free host bypass (`getBypassParameter()`, 5 ms crossfade), dynamic DAW PDC latency reporting (`Guillotine` 2x/4x, `AlterKid`, `ToyBox Rack`), `Mono->Mono` / `Mono->Stereo` / `Stereo->Stereo` layouts + optional stereo `Sidechain` bus, **250 factory presets** (10 per individual plugin + 30 rack), and cross-platform `.toyspreset` user presets (`~/Documents/Toys/Presets/<slug>/`, async `FileChooser`).
+- **`wasm/` + `web/`**: Strict ES6 WebAssembly module built with Emscripten (`-sSTRICT`, `-sEXPORT_ES6`, `-sALLOW_MEMORY_GROWTH`) processing contiguous block buffers inside an `AudioWorkletProcessor`, with PPQ transport sync and Single Pedestal JSON preset export/import.
+- **`scripts/validate-all.sh`**: End-to-end verification running `ctest` (23 DSP suites + pro benchmarks), `toys_validate_plugins` (46/46 binaries), `clap-validator 0.4.1`, and Tracktion `pluginval 1.0.4` (`--strictness-level 5`).

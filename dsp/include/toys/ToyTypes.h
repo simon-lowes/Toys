@@ -117,6 +117,8 @@ struct TransportInfo {
     int timeSigDenom = 4;
     int midiNote = -1;            // Latest active MIDI note (0..127), -1 if none
     float midiVelocity = 0.0f;
+    const float* sidechainL = nullptr;
+    const float* sidechainR = nullptr;
 };
 
 struct MeterSnapshot {

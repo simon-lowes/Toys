@@ -36,6 +36,9 @@ private:
 
     void timerCallback() override;
     void selectPresetOffset(int delta);
+    void refreshPresetList(int selectUserIdx = -1);
+    void savePresetAsync();
+    void loadPresetAsync();
     void switchAB(bool targetB);
     void updateHint(const juce::String& text);
     void layoutSection(std::vector<ParamControl*>& ctrls, juce::Rectangle<int> rect, bool isCore);
@@ -49,6 +52,10 @@ private:
     juce::TextButton prevPresetBtn_{"<"};
     juce::ComboBox presetBox_;
     juce::TextButton nextPresetBtn_{">"};
+    juce::TextButton savePresetBtn_{"SAVE"};
+    juce::TextButton loadPresetBtn_{"LOAD"};
+    std::vector<juce::File> userPresets_;
+    std::unique_ptr<juce::FileChooser> fileChooser_;
     juce::TextButton btnA_{"A"};
     juce::TextButton btnB_{"B"};
     juce::TextButton copyAbBtn_{"A>B"};
