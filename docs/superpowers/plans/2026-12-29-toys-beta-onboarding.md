@@ -68,7 +68,8 @@
   - Read-only `window.__toysDebug` getter returning `{ engineTier, sampleRate, playing, modeSingle, selectedToyId, lastMeters, hasFatalError, statusText }` for automated verification.
 
 - [ ] **Step 1: Write `scripts/verify-web-audio.mjs` (Playwright/Chromium verification)**
-  - Accepts target URL via `process.argv[2] || 'http://127.0.0.1:8788'`, launches headless Chromium with `--autoplay-policy=no-user-gesture-required` and `--use-fake-device-for-media-stream`.
+  - Resolve `playwright-core` (or `playwright`) via `createRequire` supporting `NODE_PATH=/tmp/pw/node_modules` (keeping `package.json` out of the repo). Launch `process.env.CHROME_PATH || '/usr/bin/google-chrome'` (when present) with `--headless`, `--no-sandbox`, `--autoplay-policy=no-user-gesture-required`, and `--use-fake-device-for-media-stream`.
+  - Accepts target URL via `process.argv[2] || 'http://127.0.0.1:8788'`.
   - Fails on any `console.error`, `pageerror`, or `#audio-status.is-error` text containing `Wasm error`.
   - Asserts `#btn-play` click starts audio, `window.__toysDebug.engineTier` is `'AudioWorklet'` or `'Blob AudioWorklet'` (not `'none'`), `lastMeters` has `inPeak > 0.05` and `outPeak > 0.05`, and `#master-vu-pair` / `#transport-out-leds` DOM shows non-zero needle transform delta and lit LED count `> 0`.
   - **Review Focus #1 check:** Reloads fresh page *without* starting audio, switches to **Single Toy Pedestal**, selects **Guillotine**, sets `drive = 9.0` and `punish = ON` before clicking `#btn-play`, starts audio, verifies `window.__toysDebug.modeSingle === true`, `selectedToyId` matches Guillotine, and output peak/RMS or `grDb` differs measurably (`> 0.02` delta) from clicking bypass/default (`drive = 0`, `punish = OFF`).
@@ -105,10 +106,13 @@
   - Run: `docker build -t toys-web:fix . && docker run -d --rm -p 127.0.0.1:8788:80 --name toys-web-fix toys-web:fix && bash scripts/check-container.sh http://127.0.0.1:8788 && node scripts/verify-web-audio.mjs http://127.0.0.1:8788; docker stop toys-web-fix`
   - Expected: All 15 `check-container.sh` checks `ok` and `verify-web-audio.mjs` exits `0` with `inPeak > 0.05`, `outPeak > 0.05`, moving meters, and pre-start Guillotine delta verified.
 
-- [ ] **Step 8: Commit Phase 1, deploy to live `https://toys.simonlowes.cloud`, and verify live**
+- [ ] **Step 8: Commit Phase 1 locally**
   - Commit: `git add scripts/build-wasm.sh web/src/worklet-processor.js web/src/audio-engine.js web/src/main.js web/styles/studio.css README.md scripts/verify-web-audio.mjs && git commit -m "fix(web): restore Emscripten AudioWorklet Wasm DSP, pre-start sync & VU metering"`
-  - Push `feat/beta-onboarding` and open/merge Phase 1 PR to `main` (or push Phase 1 fix to `main` and trigger Dokploy `POST /api/application.deploy` for `dFO7uYIkFQX4IUoSuXZCX` using `$DOKPLOY_X_API_KEY_TOYS`).
-  - Run: `bash scripts/check-container.sh https://toys.simonlowes.cloud && node scripts/verify-web-audio.mjs https://toys.simonlowes.cloud`
+
+- [ ] **Step 9: [Controller Post-Review Gate] Push/merge Phase 1 to `main`, deploy live & verify**
+  - Executed by the controller only after Task 1's independent review comes back clean.
+  - Push `feat/beta-onboarding`, open and merge Phase 1 PR to `main`, trigger Dokploy `POST /api/application.deploy` for `dFO7uYIkFQX4IUoSuXZCX` using `$DOKPLOY_X_API_KEY_TOYS`, and wait for deployment status `done`.
+  - Run: `bash scripts/check-container.sh https://toys.simonlowes.cloud && NODE_PATH=/tmp/pw/node_modules node scripts/verify-web-audio.mjs https://toys.simonlowes.cloud`
   - Expected: Live site passes both checks cleanly.
 
 ---
@@ -124,13 +128,13 @@
 **Interfaces:**
 - Consumes: Environment variables `REPORT_TO`, `REPORT_FROM`, `RESEND_API_KEY`, `PORT` (default `8080`), `ALLOWED_ORIGIN` (default `https://toys.simonlowes.cloud`).
 - Produces:
-  - `LIMITS`: `{ body: 98304, description: 8000, details: 6000, crash: 48000, steps: 4000, replyTo: 254 }`.
+  - `LIMITS`: `{ body: 98304, description: 8000, details: 16000, crash: 48000, steps: 4000, replyTo: 254 }`.
   - `readReport(body: unknown): { kind: 'bug'|'crash', source: 'native'|'web', description: string, details: string, crash: string, steps: string, replyTo: string } | null`.
   - `reportEmail(report, { received?: Date }): { subject: string, text: string }`.
   - `reportLimiter({ perAddress = 6, perAddressWindowMs = 600000, perDayNative = 200, perDayWeb = 50, now = () => Date.now() })` returning `allow(address, source)` with `.reason` in `{ '', 'address', 'day' }`.
   - `resendReportMailer({ apiKey, from, to, fetch })`.
   - `reportHandler({ send, allow, log })` returning `async (request, address) => Response`.
-  - HTTP server routes in `relay.mjs`: `GET /health` (`200 {"ok":true}`), `OPTIONS /v1/report` (`204` with CORS headers for `ALLOWED_ORIGIN`), `POST /v1/report` (`200 {"ok":true}` or `400`/`405`/`413`/`429`/`502`/`503`).
+  - HTTP server routes in `relay.mjs`: `GET /health` (`200 {"ok":true}`), `OPTIONS /v1/report` (`204` with CORS headers for `ALLOWED_ORIGIN`), `POST /v1/report` (`200 {"ok":true}` or `400`/`405`/`413`/`429`/`502`/`503`, attaching `Access-Control-Allow-Origin: ALLOWED_ORIGIN` on all `/v1/report` responses).
 
 - [ ] **Step 1: Write failing tests in `server/reports/reports.test.mjs`**
   - Use `node:test` + `node:assert/strict`.
@@ -172,22 +176,26 @@
 - Consumes: `$DOKPLOY_X_API_KEY_TOYS`, existing Drenched relay `70_o4GA9GqineZalEXk8Z`, TOYS project `V_NcmppKyImA1nZnsVDWO` / env `EVZRRVz9LAxwbkondgtZz`, `server/reports/`.
 - Produces: Live `report-relay` Dokploy application routed at `https://toys.simonlowes.cloud/v1/report` (port `8080`, `https: true`, `certificateType: "letsencrypt"`, `stripPath: false`).
 
-- [ ] **Step 1: Write `scripts/deploy-report-relay.py` (strictly zero secret output)**
+- [ ] **Step 1: Write `scripts/deploy-report-relay.py` (strictly zero secret output, supports `--dry-run`)**
   - Reads `$DOKPLOY_X_API_KEY_TOYS` from env (fails loudly if unset; never prints env values).
+  - Supports `--dry-run` (validates tarball packaging of `server/reports/`, `REPORT_FROM` display-name rewriting helper, and request shapes without calling Dokploy or printing secrets).
   - Fetches Drenched `application.one?applicationId=70_o4GA9GqineZalEXk8Z` in memory, parses `env` lines for `REPORT_TO`, `RESEND_API_KEY`, and `REPORT_FROM` (extracts bare `<addr>` from `REPORT_FROM` and rewrites display name to `TOYS reports <addr>`).
   - Checks if `report-relay` already exists in project `V_NcmppKyImA1nZnsVDWO` / env `EVZRRVz9LAxwbkondgtZz`; if absent, calls `application.create` (`name: "report-relay"`).
-  - Sets `sourceType: "drop"` + `buildType: "dockerfile"` (or GitHub `dockerContextPath: "server/reports"` once pushed — prefer `drop` tar upload of `server/reports/` matching Drenched's `sourceType: "drop"` so it deploys immediately without waiting on main merge), calls `application.saveEnvironment` with `PORT=8080`, `ALLOWED_ORIGIN=https://toys.simonlowes.cloud`, `REPORT_TO`, `REPORT_FROM`, and `RESEND_API_KEY`, ensures domain `{ host: "toys.simonlowes.cloud", path: "/v1/report", port: 8080, https: true, certificateType: "letsencrypt", stripPath: false, internalPath: "/" }`, uploads tarball via `application.dropDeployment` (or triggers `application.deploy`), and polls `deployment.all` until `done`.
+  - Sets `sourceType: "drop"` + `buildType: "dockerfile"`, calls `application.saveEnvironment` with `PORT=8080`, `ALLOWED_ORIGIN=https://toys.simonlowes.cloud`, `REPORT_TO`, `REPORT_FROM`, and `RESEND_API_KEY`, ensures domain `{ host: "toys.simonlowes.cloud", path: "/v1/report", port: 8080, https: true, certificateType: "letsencrypt", stripPath: false, internalPath: "/" }`, uploads tarball via `application.dropDeployment` (or triggers `application.deploy`), and polls `deployment.all` until `done`.
   - Prints only non-secret status metadata (`applicationId`, `domain`, deployment status).
 
-- [ ] **Step 2: Run `scripts/deploy-report-relay.py` and verify live endpoint without sending spam email**
+- [ ] **Step 2: Validate `--dry-run` & commit locally**
+  - Run: `python3 -m py_compile scripts/deploy-report-relay.py && python3 scripts/deploy-report-relay.py --dry-run`
+  - Expected: Exit `0`, zero secret values in output.
+  - Commit: `git add scripts/deploy-report-relay.py && git commit -m "chore(deploy): add zero-leak Dokploy report-relay deploy script"`
+
+- [ ] **Step 3: [Controller Post-Review Gate] Run `scripts/deploy-report-relay.py` and verify live endpoint without sending spam email**
+  - Executed by the controller only after Task 3's independent review verifies secret hygiene.
   - Run: `python3 scripts/deploy-report-relay.py`
   - Verify:
     - `curl -s -o /dev/null -w '%{http_code}\n' -X OPTIONS -H 'Origin: https://toys.simonlowes.cloud' -H 'Access-Control-Request-Method: POST' https://toys.simonlowes.cloud/v1/report` → `204`
     - `curl -s -o /dev/null -w '%{http_code}\n' https://toys.simonlowes.cloud/v1/report` → `405`
     - `curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{}' https://toys.simonlowes.cloud/v1/report` → `400`
-
-- [ ] **Step 3: Commit**
-  - Commit: `git add scripts/deploy-report-relay.py && git commit -m "chore(deploy): add zero-leak Dokploy report-relay deploy script"`
 
 ---
 
@@ -218,7 +226,7 @@
     - `std::optional<PendingCrash> claimPending(const juce::File& folder);` (atomic rename `crash-*.json` → `crash-*.sending`, returns `{ sendingFile, txtFile, jsonText }`).
     - `void completeClaim(const PendingCrash& claim, bool delivered);` (deletes `.sending` + `.txt` on `true`, renames `.sending` back to `.json` on `false`).
     - `bool isInstalled();`
-  - `toys::ReportSender` (`juce::ChangeBroadcaster`):
+  - `toys::ReportSender` (`juce::ChangeBroadcaster`, plus `using ToysReportSender = ReportSender;` alias in `namespace toys` and `namespace toys::plugin`):
     - `using Post = std::function<int(const juce::String& json)>;`
     - `static Post system();` (`juce::WebInputStream` POST to `TOYS_REPORT_SERVER "/v1/report"`, `8 s` timeout, returns HTTP status or `0`).
     - `static juce::String server();`
@@ -250,7 +258,7 @@
   - Adapt Drenched's `/tmp/drenched_ref/CrashReports.{h,cpp}` and `ReportSender.{h,cpp}` into namespace `toys`:
     - POSIX signal handler (`SIGSEGV`, `SIGBUS`, `SIGILL`, `SIGFPE`, `SIGABRT`, `SA_SIGINFO | SA_ONSTACK`, `dlopen(..., RTLD_NOLOAD | RTLD_NODELETE)`, pre-captured `moduleRanges` via `dl_iterate_phdr` / `_dyld_get_image_header`) writes `crash-<epoch>.txt` + `crash-<epoch>.json` via `formatCrashJson()` and, when `TOYS_AUTO_CRASH_REPORT == 1` and `TOYS_REPORT_SERVER[0] != '\0'`, runs double-`fork()` + `execv("/bin/sh", ...)` calling `/usr/bin/curl -fsS --max-time 8 -H 'Content-Type: application/json' --data-binary @<json> <server>/v1/report && rm -f <json> <txt>` (chaining back to previous handler afterwards).
     - Windows VEH + `SIGABRT` handler uses `CreateProcessW` with `CREATE_NO_WINDOW | DETACHED_PROCESS` running `cmd.exe /c curl.exe ... && del /q ...`.
-    - `updateStateSnapshot()` uses a lock-free double-buffer (`std::atomic<int>` active index) of fixed `char[4096]` arrays so the signal handler reads a coherent snapshot without locks or heap allocation.
+    - `updateStateSnapshot()` uses a lock-free double-buffer (`std::atomic<int>` active index) of fixed `char[12288]` (`12 KiB`) arrays, and the crash handler formats JSON into a fixed `char[65536]` (`64 KiB`) static buffer so full 8-slot `ToyBoxRack` JSON never truncates and no locks or heap allocations occur.
 
 - [ ] **Step 5: Run `ctest` to verify `tests/test_telemetry.cpp` passes**
   - Run: `cmake --build build --target toys_test_telemetry -j4 && ctest --test-dir build -R Telemetry --output-on-failure`
@@ -472,23 +480,25 @@
   - Add Playwright step in `build-wasm-studio` running `node scripts/verify-web-audio.mjs http://127.0.0.1:8788` against the built container.
   - Guard `publish-release` with `if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-beta')`.
 
-- [ ] **Step 2: Write `scripts/sync-beta-volume.py`**
+- [ ] **Step 2: Write `scripts/sync-beta-volume.py` & validate workflow YAML + script locally**
   - Uses `$DOKPLOY_X_API_KEY_TOYS` via Dokploy HTTPS API (no VPS SSH required):
+    - Supports `--help` and `--dry-run` (validates pruning helper keeping latest 2 distinct build numbers and manifest JSON writer without calling Dokploy).
     - Ensures Dokploy volume mount `{ type: "volume", volumeName: "toys-beta-files", mountPath: "/usr/share/nginx/html/b/t9k4m/files", serviceType: "application", applicationId: "dFO7uYIkFQX4IUoSuXZCX" }` exists (creating via `mount.create` if absent).
     - Downloads the 3 CI outer `.zip` artifacts from the specified `gh run` ID into a temp dir, checks SHA-256 + byte sizes, uploads them into `toys-beta-files` via a short-lived Dokploy `drop` helper application (`beta-sync`, removed after sync) that copies the 3 `.zip`s into `/data`, prunes any `Toys-*-build-<old>-*.zip` beyond the **latest 2 distinct build numbers**, verifies exact filenames/sizes inside `/data`, and updates `web/beta/release-manifest.json` locally with `{ version, build, sha, date, files }`.
+  - Validate locally: `python3 -c "import yaml; yaml.safe_load(open('.github/workflows/build-plugins.yml'))"` and `python3 -m py_compile scripts/sync-beta-volume.py && python3 scripts/sync-beta-volume.py --dry-run`.
   - Commit: `git add .github/workflows/build-plugins.yml scripts/sync-beta-volume.py && git commit -m "ci: add GUI installer builds, debug symbols & beta volume sync"`
 
-- [ ] **Step 3: Open PR, merge to `main`, and wait for all 4 CI jobs to succeed**
+- [ ] **Step 3: [Controller Post-Final-Review Gate] Open PR, merge to `main`, and wait for all 4 CI jobs to succeed**
   - Push `feat/beta-onboarding`, create PR with `gh pr create`, wait for PR checks (`gh pr checks --watch`), merge to `main`, and watch the `main` push run (`gh run watch`) until `macOS Universal`, `Windows x64`, `Linux x64`, and `WebAssembly Browser Studio` all show `success`.
 
-- [ ] **Step 4: Sync CI `.zip`s into `toys-beta-files`, update `release-manifest.json`, deploy & verify live**
+- [ ] **Step 4: [Controller Post-Final-Review Gate] Sync CI `.zip`s into `toys-beta-files`, update `release-manifest.json`, deploy & verify live**
   - Run: `python3 scripts/sync-beta-volume.py --run-id <main_run_id>`
   - Commit updated `web/beta/release-manifest.json` on `main` (or PR), redeploy Dokploy app `dFO7uYIkFQX4IUoSuXZCX`, and wait for deployment `done`.
   - Verify live:
     - `bash scripts/check-container.sh https://toys.simonlowes.cloud`
-    - `node scripts/verify-web-audio.mjs https://toys.simonlowes.cloud`
+    - `NODE_PATH=/tmp/pw/node_modules node scripts/verify-web-audio.mjs https://toys.simonlowes.cloud`
     - `HEAD` (`200`, matching `Content-Length`) on all 3 `https://toys.simonlowes.cloud/b/t9k4m/files/Toys-1.0.0-beta-build-<N>-{macOS,Windows,Linux}.zip` URLs.
     - Clean up temporary reference files: `rm -rf /tmp/keel_ref /tmp/drenched_ref /tmp/ref_beta.html /tmp/live_toys_dsp.js /tmp/mwg-guide-*.md`.
 
-- [ ] **Step 5: Hand off to Simon for beta tester email list**
+- [ ] **Step 5: [Controller Post-Final-Review Gate] Hand off to Simon for beta tester email list**
   - Report live URLs, exact build number/SHA, verified installer sizes, and confirm whether to send [docs/beta-email-template.txt](file:///home/antigravity/simon-lowes/Toys/docs/beta-email-template.txt) from connected Gmail `simoncodingapi@gmail.com` or create drafts once Simon provides the recipient addresses.
