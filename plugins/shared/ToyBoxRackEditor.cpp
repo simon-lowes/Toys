@@ -1,4 +1,6 @@
 #include "ToyBoxRackEditor.h"
+#include "ToysBuildInfo.h"
+#include "ToysReportOverlay.h"
 
 #include <algorithm>
 #include <cmath>
@@ -143,6 +145,8 @@ struct ToyBoxRackEditor::SlotCardComponent final : public juce::Component,
             if (auto* r = owner.processor_.getRackDsp()) {
                 if (slotIdx > 0 && r->moveSlot(slotIdx, slotIdx - 1)) {
                     if (owner.expandedSlot_ == slotIdx) owner.expandedSlot_ = slotIdx - 1;
+                    owner.processor_.recordStep("Rack moved slot " + juce::String(slotIdx) + " -> " + juce::String(slotIdx - 1));
+                    owner.processor_.updateCrashSnapshot();
                     owner.requestRebuildAsync();
                 }
             }
@@ -152,6 +156,8 @@ struct ToyBoxRackEditor::SlotCardComponent final : public juce::Component,
             if (auto* r = owner.processor_.getRackDsp()) {
                 if (slotIdx + 1 < r->getSlotCount() && r->moveSlot(slotIdx, slotIdx + 1)) {
                     if (owner.expandedSlot_ == slotIdx) owner.expandedSlot_ = slotIdx + 1;
+                    owner.processor_.recordStep("Rack moved slot " + juce::String(slotIdx) + " -> " + juce::String(slotIdx + 1));
+                    owner.processor_.updateCrashSnapshot();
                     owner.requestRebuildAsync();
                 }
             }
@@ -167,9 +173,12 @@ struct ToyBoxRackEditor::SlotCardComponent final : public juce::Component,
         removeBtn.setTooltip("Remove module from rack");
         removeBtn.onClick = [this] {
             if (auto* r = owner.processor_.getRackDsp()) {
+                const auto name = juce::String(getToyMetadata(toyId).name);
                 r->removeSlot(slotIdx);
                 if (owner.expandedSlot_ == slotIdx) owner.expandedSlot_ = -1;
                 else if (owner.expandedSlot_ > slotIdx) --owner.expandedSlot_;
+                owner.processor_.recordStep("Rack removed slot " + juce::String(slotIdx) + " (" + name + ")");
+                owner.processor_.updateCrashSnapshot();
                 owner.requestRebuildAsync();
             }
         };
@@ -372,6 +381,8 @@ struct ToyBoxRackEditor::SlotCardComponent final : public juce::Component,
         if (auto* r = owner.processor_.getRackDsp()) {
             if (r->moveSlot(fromIdx, toIdx)) {
                 if (owner.expandedSlot_ == fromIdx) owner.expandedSlot_ = toIdx;
+                owner.processor_.recordStep("Rack reordered slot " + juce::String(fromIdx) + " -> " + juce::String(toIdx));
+                owner.processor_.updateCrashSnapshot();
                 owner.requestRebuildAsync();
             }
         }
@@ -589,6 +600,8 @@ ToyBoxRackEditor::ToyBoxRackEditor(ToysPluginProcessor& proc)
             const int id = addToyBox_.getSelectedId() - 1;
             if (id >= 0 && id < kNumIndividualToys && r->addSlot(static_cast<ToyId>(id))) {
                 expandedSlot_ = r->getSlotCount() - 1;
+                processor_.recordStep("Rack added slot " + juce::String(getToyMetadata(static_cast<ToyId>(id)).name));
+                processor_.updateCrashSnapshot();
                 rebuildSlotCards();
                 scrollToSlot(expandedSlot_);
             }
@@ -601,10 +614,16 @@ ToyBoxRackEditor::ToyBoxRackEditor(ToysPluginProcessor& proc)
         if (auto* r = processor_.getRackDsp()) {
             r->clearSlots();
             expandedSlot_ = -1;
+            processor_.recordStep("Rack cleared all slots");
+            processor_.updateCrashSnapshot();
             rebuildSlotCards();
         }
     };
     addAndMakeVisible(clearBtn_);
+
+    reportBtn_.setTooltip("Report a bug or copy setup diagnostics");
+    reportBtn_.onClick = [this] { openReportOverlay(); };
+    addAndMakeVisible(reportBtn_);
 
     // Master Console Strip: stereo analog VU pair + Dorrough-style LED ladders
     vuL_ = std::make_unique<AnalogVuMeterComponent>(AnalogVuMeterComponent::Style::VintageAged, "VU L");
@@ -685,16 +704,28 @@ ToyBoxRackEditor::ToyBoxRackEditor(ToysPluginProcessor& proc)
     activeHint_ = "19-INCH MODULAR RACK  ·  Drag grips to reorder · Inline knobs stay live even when collapsed · Macro × Recycle XY pad below";
     lastTickSec_ = juce::Time::getMillisecondCounterHiRes() * 0.001;
 
+    reportOverlay_ = std::make_unique<ToysReportOverlay>(processor_);
+    addChildComponent(*reportOverlay_);
+
     setResizable(true, true);
     setResizeLimits(820, 560, 1440, 960);
     setSize(1040, 720);
     rebuildSlotCards();
+    processor_.recordStep("Opened ToyBox Rack editor");
     startTimerHz(30);
 }
 
 ToyBoxRackEditor::~ToyBoxRackEditor() {
+    processor_.recordStep("Closed ToyBox Rack editor");
     stopTimer();
+    reportOverlay_.reset();
     setLookAndFeel(nullptr);
+}
+
+void ToyBoxRackEditor::openReportOverlay() {
+    if (reportOverlay_) {
+        reportOverlay_->open();
+    }
 }
 
 void ToyBoxRackEditor::refreshPresetList(int selectUserIdx) {
@@ -873,12 +904,15 @@ void ToyBoxRackEditor::paint(juce::Graphics& g) {
     ToysLookAndFeel::drawJewelLamp(g, {static_cast<float>(headerRect_.getX() + 14), static_cast<float>(headerRect_.getCentreY() - 8), 16.0f, 16.0f},
                                    accent, true, 0.95f);
 
+    const int titleMaxW = juce::jmax(100, (prevPresetBtn_.getX() - 8) - (headerRect_.getX() + 38));
     g.setColour(juce::Colour(0xFFF2EEE6));
     g.setFont(juce::FontOptions(19.0f, juce::Font::bold));
-    g.drawText("TOYBOX RACK", headerRect_.getX() + 38, headerRect_.getY() + 6, 200, 22, juce::Justification::centredLeft);
+    g.drawFittedText("TOYBOX RACK", headerRect_.getX() + 38, headerRect_.getY() + 6, titleMaxW, 22,
+                     juce::Justification::centredLeft, 1, 0.78f);
     g.setColour(accent.brighter(0.24f));
     g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
-    g.drawText("19-INCH 8-SLOT CHASSIS  //  EFFECT RACK", headerRect_.getX() + 39, headerRect_.getY() + 28, 250, 12, juce::Justification::centredLeft);
+    g.drawFittedText("19-INCH 8-SLOT CHASSIS  //  EFFECT RACK", headerRect_.getX() + 39, headerRect_.getY() + 28,
+                     titleMaxW, 12, juce::Justification::centredLeft, 1, 0.72f);
 
     // 19-Inch Cabinet Walnut Side Cheeks & Punched Anodized Rails flanking viewport_
     if (!cabinetRect_.isEmpty()) {
@@ -908,9 +942,14 @@ void ToyBoxRackEditor::paint(juce::Graphics& g) {
     if (!hintBarRect_.isEmpty()) {
         g.setColour(juce::Colour(0xFF0C0D0F));
         g.fillRoundedRectangle(hintBarRect_.toFloat(), 3.0f);
+        const auto hintInner = hintBarRect_.reduced(10, 1);
         g.setColour(juce::Colour(0xFFD0C9BC));
         g.setFont(juce::FontOptions(10.0f));
-        g.drawFittedText(activeHint_, hintBarRect_.reduced(10, 1), juce::Justification::centredLeft, 1, 0.85f);
+        g.drawFittedText(activeHint_, hintInner.withTrimmedRight(180), juce::Justification::centredLeft, 1, 0.85f);
+        g.setColour(juce::Colour(0xFF8A8376));
+        g.setFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 9.5f, juce::Font::plain));
+        g.drawFittedText(toys::buildInfo::buildLine(), hintInner.withTrimmedLeft(juce::jmax(0, hintInner.getWidth() - 176)),
+                         juce::Justification::centredRight, 1, 0.8f);
     }
 }
 
@@ -921,21 +960,27 @@ void ToyBoxRackEditor::resized() {
     headerRect_ = b.removeFromTop(48);
     {
         auto hr = headerRect_.reduced(10, 10);
-        hr.removeFromLeft(238);
-        clearBtn_.setBounds(hr.removeFromRight(46));
-        hr.removeFromRight(4);
-        addBtn_.setBounds(hr.removeFromRight(74));
-        hr.removeFromRight(4);
-        const int addW = juce::jlimit(110, 196, hr.getWidth() * 38 / 100);
-        addToyBox_.setBounds(hr.removeFromRight(addW));
-        hr.removeFromRight(8);
-        loadPresetBtn_.setBounds(hr.removeFromRight(42));
-        hr.removeFromRight(2);
-        savePresetBtn_.setBounds(hr.removeFromRight(42));
+        hr.removeFromLeft(214);
+        reportBtn_.setBounds(hr.removeFromRight(52));
         hr.removeFromRight(6);
-        nextPresetBtn_.setBounds(hr.removeFromRight(24));
-        prevPresetBtn_.setBounds(hr.removeFromLeft(24));
+        clearBtn_.setBounds(hr.removeFromRight(42));
+        hr.removeFromRight(3);
+        addBtn_.setBounds(hr.removeFromRight(64));
+        hr.removeFromRight(3);
+        const int addW = juce::jlimit(110, 196, hr.getWidth() * 32 / 100);
+        addToyBox_.setBounds(hr.removeFromRight(addW));
+        hr.removeFromRight(6);
+        loadPresetBtn_.setBounds(hr.removeFromRight(38));
+        hr.removeFromRight(2);
+        savePresetBtn_.setBounds(hr.removeFromRight(38));
+        hr.removeFromRight(4);
+        nextPresetBtn_.setBounds(hr.removeFromRight(22));
+        prevPresetBtn_.setBounds(hr.removeFromLeft(22));
         presetBox_.setBounds(hr.reduced(2, 0));
+    }
+
+    if (reportOverlay_) {
+        reportOverlay_->setBounds(getLocalBounds());
     }
 
     b.removeFromTop(4);

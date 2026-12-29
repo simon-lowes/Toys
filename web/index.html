@@ -29,6 +29,7 @@
 
       <div class="header-actions">
         <button id="btn-patch-modal" type="button" class="btn">Patch JSON</button>
+        <button id="btn-report-modal" type="button" class="btn">Report / Feedback</button>
         <button id="btn-install-modal" type="button" class="btn">DAW Install Guide</button>
         <a href="https://github.com/simon-lowes/Toys" target="_blank" rel="noopener noreferrer" class="btn">Source (AGPLv3)</a>
       </div>
@@ -236,6 +237,45 @@
         <button value="close" class="btn" autofocus>Done</button>
       </form>
     </div>
+  </dialog>
+
+  <!-- Native Dialog: Report / Feedback & Diagnostics -->
+  <dialog id="dialog-report" closedby="any" aria-labelledby="dialog-report-title">
+    <h1 id="dialog-report-title">Report / Feedback</h1>
+    <p class="report-intro">Describe what happened or share feedback. Diagnostics include browser, audio engine, active rack or plugin preset JSON, and the last 16 studio actions — never audio recordings or personal files.</p>
+    <p class="report-req-note">Fields marked <span aria-hidden="true">*</span> are required.</p>
+    <form id="report-form" class="report-form" method="POST" action="/v1/report" novalidate>
+      <div class="form-field">
+        <label for="report-desc">What happened? <span aria-hidden="true">*</span></label>
+        <textarea id="report-desc" name="description" class="report-textarea" rows="4" maxlength="8000" required data-error="report-desc-error" autofocus></textarea>
+        <div id="report-desc-error" class="field-error">
+          <span class="field-error-badge" role="img" aria-label="Error">!</span>
+          <span>Please describe what happened or what feedback you'd like to share.</span>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label for="report-reply">Reply-to email (optional)</label>
+        <span id="report-reply-hint" class="field-hint">Format: you@example.com — only used if you want a reply.</span>
+        <input id="report-reply" name="replyTo" type="email" class="report-input" maxlength="254" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="report-reply-hint" data-error="report-reply-error">
+        <div id="report-reply-error" class="field-error">
+          <span class="field-error-badge" role="img" aria-label="Error">!</span>
+          <span>Enter an email address in the format you@example.com.</span>
+        </div>
+      </div>
+
+      <div class="report-copy-row">
+        <button id="btn-copy-diagnostics" type="button" class="btn" data-report-copy>Copy Diagnostics</button>
+        <span class="copy-status" role="status" data-report-copy-status></span>
+      </div>
+
+      <div class="status-toast report-status" role="status" aria-live="polite" data-report-status></div>
+
+      <div class="dialog-actions">
+        <button id="btn-close-report" type="button" class="btn" data-report-close>Close</button>
+        <button id="btn-submit-report" type="submit" class="btn btn-primary">Send Report</button>
+      </div>
+    </form>
   </dialog>
 
   <script type="module" src="./src/main.js"></script>

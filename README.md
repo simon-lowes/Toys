@@ -97,25 +97,27 @@ Open `http://localhost:8765`, pick a stem (Drum Break, Vocal Formant, Vintage Ti
 
 ---
 
-## Installing Prebuilt Native Plugins
+## Installing Native Plugins
 
-Grab the prebuilt zip/tarball from **GitHub Actions → Build TOYS Audio Plugin Suite** (or push a tag like `v1.0.0` to publish a GitHub Release automatically), extract it, and run the included installer:
+Download a tagged public GA release from **GitHub Releases** (tags such as `v1.0.0`), or build directly from source using the commands below. Extract the archive for your platform and run its installer:
 
 - **macOS (Apple Silicon & Intel Universal)**:
+  Open the release `.dmg` and run the `.pkg` installer, or from a local build:
   ```bash
   chmod +x install-macos.sh && ./install-macos.sh
   ```
-  Automatically removes Gatekeeper quarantine (`xattr -cr`), ad-hoc codesigns for Apple Silicon DAWs, installs AU/VST3/CLAP, and refreshes `AudioComponentRegistrar`.
+  Installs AU, VST3, and CLAP plug-ins and refreshes `AudioComponentRegistrar`.
 - **Windows x64**:
+  Extract the release zip and run `Setup.exe`, or from a local build:
   ```powershell
   .\install-windows.ps1
   ```
-  Copies VST3 & CLAP bundles into `Common Files\VST3\Toys` and `Common Files\CLAP\Toys`.
-- **Linux x64**:
+  Installs VST3 and CLAP bundles into `Common Files\VST3\Toys` and `Common Files\CLAP\Toys`.
+- **Linux x64 (Ubuntu 24.04 or newer)**:
   ```bash
   chmod +x install-linux.sh && ./install-linux.sh
   ```
-  Copies VST3 & CLAP bundles into `~/.vst3/Toys` and `~/.clap/Toys`.
+  Copies VST3 and CLAP bundles into `~/.vst3/Toys` and `~/.clap/Toys`.
 
 ---
 

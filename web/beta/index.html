@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>TOYS private beta</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23212327' stroke='%23d48c38' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23d95d39'/%3E%3Cline x1='16' y1='16' x2='21' y2='10' stroke='%23ece6d8' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="./beta.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <div class="hero-top">
+        <p class="kicker" id="hero-kicker">Private beta · build 0</p>
+        <span class="private-pill">Invited testers only</span>
+      </div>
+      <h1>TOYS</h1>
+      <p class="lede">Twenty-two individual creative audio processors plus the 8-slot <strong>ToyBox Rack</strong> — 23 plug-ins in total, built in C++20 for VST3, Audio Unit (Mac) and CLAP. Thanks for testing. Download the zip for your computer, extract it and run the installer. Please don't share this link.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="panel preview-card" aria-label="Browser preview">
+      <div class="preview-copy">
+        <p class="preview-eyebrow">Zero install</p>
+        <h2>Try right now in your browser (zero install)</h2>
+        <p>Launch the WebAssembly Studio to audition all 22 processors and the full 8-slot ToyBox Rack straight away with built-in stems, file upload and live meters.</p>
+      </div>
+      <a class="btn btn-primary" href="/">Open Web Studio</a>
+    </section>
+
+    <div class="cards" id="download-cards">
+      <article class="panel card" data-os="mac">
+        <div class="card-head">
+          <h2>Mac <span class="mine-tag">· your computer</span></h2>
+        </div>
+        <p class="spec">Mac · macOS 11+</p>
+        <p class="req">macOS 11 or later, Apple Silicon or Intel (AU, VST3, CLAP).</p>
+        <a class="btn btn-primary is-pending" data-download-link="macos" href="./files/Toys-1.0.0-beta-build-0-macOS.zip" aria-disabled="true">Download for Mac</a>
+        <p class="meta" data-download-meta="macos">Pending first beta build</p>
+        <a class="jump-link" href="#mac">Mac install steps</a>
+      </article>
+
+      <article class="panel card" data-os="win">
+        <div class="card-head">
+          <h2>Windows <span class="mine-tag">· your computer</span></h2>
+        </div>
+        <p class="spec">Windows · 64-bit Win 10/11</p>
+        <p class="req">64-bit Windows 10 or 11 (VST3, CLAP).</p>
+        <a class="btn btn-primary is-pending" data-download-link="windows" href="./files/Toys-1.0.0-beta-build-0-Windows.zip" aria-disabled="true">Download for Windows</a>
+        <p class="meta" data-download-meta="windows">Pending first beta build</p>
+        <a class="jump-link" href="#win">Windows install steps</a>
+      </article>
+
+      <article class="panel card" data-os="linux">
+        <div class="card-head">
+          <h2>Linux <span class="mine-tag">· your computer</span></h2>
+        </div>
+        <p class="spec">Linux · 64-bit Ubuntu 24.04+</p>
+        <p class="req">64-bit Ubuntu 24.04 or newer (VST3, CLAP).</p>
+        <a class="btn btn-primary is-pending" data-download-link="linux" href="./files/Toys-1.0.0-beta-build-0-Linux.zip" aria-disabled="true">Download for Linux</a>
+        <p class="meta" data-download-meta="linux">Pending first beta build</p>
+        <a class="jump-link" href="#linux">Linux install steps</a>
+      </article>
+    </div>
+    <p id="pending-banner" class="pending-note" role="status"></p>
+
+    <div class="note">
+      <strong>Unsigned software notice:</strong> TOYS isn't code-signed yet, so your computer will warn you the first time you run the installer. That's completely expected — follow the numbered steps below, or watch the short walkthrough video for your platform.
+    </div>
+
+    <div id="os-sections">
+      <section class="os" id="mac" data-os-section="mac">
+        <h2>Installing on a Mac</h2>
+        <p class="section-sub">macOS 11 or later · Apple Silicon &amp; Intel Universal · AU, VST3 &amp; CLAP</p>
+        <div class="video-frame">
+          <video
+            data-os-video="mac"
+            width="1920"
+            height="1080"
+            controls
+            preload="metadata"
+            playsinline
+            aria-label="macOS installation walkthrough video"
+          >
+            <source src="./videos/install-macos.mp4" type="video/mp4">
+            Your browser doesn't support inline HTML5 video. A copy of the walkthrough is included inside the zip.
+          </video>
+          <p class="video-caption">macOS walkthrough — also included as <code>Install TOYS - video walkthrough.mp4</code> inside the download zip.</p>
+        </div>
+        <ol>
+          <li>Unzip the download, open the <b>.dmg</b>, then double-click the <b>.pkg</b> inside it.</li>
+          <li><b>macOS 15 (Sequoia) or later:</b> macOS refuses to open it at first. Click <b>Done</b>, then open <b>System Settings &gt; Privacy &amp; Security</b>. Scroll down to the message about TOYS, click <b>Open Anyway</b>, and enter your password.<br>
+              <b>macOS 11 to 14:</b> right-click the <code>.pkg</code>, choose <b>Open</b>, then <b>Open</b> again. If macOS still refuses, use <b>Open Anyway</b> in <b>Privacy &amp; Security</b> as above.</li>
+          <li>Follow the installer. Choose <b>Customise</b> if you'd like to leave out the Audio Unit, VST3, CLAP, or the user guide.</li>
+          <li>Restart your DAW, or rescan its plug-ins. Logic Pro lists them under <b>Audio Units &gt; Toys</b>.</li>
+        </ol>
+        <p>You only need to approve the <code>.pkg</code> once — the installer clears Gatekeeper quarantine from all 23 plug-ins automatically.</p>
+        <p>Installing a newer beta later? Run its installer over this one. In Logic Pro, open <b>Settings &gt; Plug-in Manager</b>, select the TOYS plug-ins and choose <b>Reset &amp; Rescan Selection</b>, so Logic checks the new build.</p>
+      </section>
+
+      <section class="os" id="win" data-os-section="win">
+        <h2>Installing on Windows</h2>
+        <p class="section-sub">Windows 10 or 11 (64-bit) · VST3 &amp; CLAP</p>
+        <div class="video-frame">
+          <video
+            data-os-video="win"
+            width="1920"
+            height="1080"
+            controls
+            preload="metadata"
+            playsinline
+            loading="lazy"
+            aria-label="Windows installation walkthrough video"
+          >
+            <source src="./videos/install-windows.mp4" type="video/mp4">
+            Your browser doesn't support inline HTML5 video. A copy of the walkthrough is included inside the zip.
+          </video>
+          <p class="video-caption">Windows walkthrough — also included as <code>Install TOYS - video walkthrough.mp4</code> inside the download zip.</p>
+        </div>
+        <ol>
+          <li>Right-click the downloaded zip, choose <b>Extract All…</b>, then run <b><code>Setup.exe</code></b>.</li>
+          <li>When Windows SmartScreen warns you, click <b>More info</b>, then <b>Run anyway</b>.</li>
+          <li>When User Account Control (UAC) asks for permission, click <b>Yes</b>.</li>
+          <li>Choose whether to install <b>VST3</b>, <b>CLAP</b>, or leave both ticked, then click <b>Install</b> and <b>Finish</b>.</li>
+          <li>Restart your DAW, or rescan its plug-ins. Files are installed to <code>Common Files\VST3\Toys</code> and <code>Common Files\CLAP\Toys</code>.</li>
+        </ol>
+        <p>If Windows says <b>Smart App Control</b> blocked it, there's no way past that for unsigned software yet — let me know via the feedback button below and I'll sort something out.</p>
+      </section>
+
+      <section class="os" id="linux" data-os-section="linux">
+        <h2>Installing on Linux</h2>
+        <p class="section-sub">64-bit Ubuntu 24.04 or newer · VST3 &amp; CLAP</p>
+        <div class="video-frame">
+          <video
+            data-os-video="linux"
+            width="1920"
+            height="1080"
+            controls
+            preload="metadata"
+            playsinline
+            loading="lazy"
+            aria-label="Linux installation walkthrough video"
+          >
+            <source src="./videos/install-linux.mp4" type="video/mp4">
+            Your browser doesn't support inline HTML5 video. A copy of the walkthrough is included inside the zip.
+          </video>
+          <p class="video-caption">Linux walkthrough — also included as <code>Install TOYS - video walkthrough.mp4</code> inside the download zip.</p>
+        </div>
+        <ol>
+          <li>Unzip the download in <code>~/Downloads</code>, then unpack the <b><code>Linux-x64.tar.gz</code></b> archive inside it (requires <b>Ubuntu 24.04 or newer</b>).</li>
+          <li>Run <code>chmod +x install-linux.sh &amp;&amp; ./install-linux.sh</code> — or copy the <code>.vst3</code> bundles to <code>~/.vst3/Toys/</code> and the <code>.clap</code> files to <code>~/.clap/Toys/</code>.</li>
+          <li>Rescan plug-ins in your DAW.</li>
+        </ol>
+        <p>The offline <code>User guide.html</code> and <code>Third-party licences.txt</code> are included directly inside both the zip and the tarball.</p>
+      </section>
+    </div>
+
+    <section class="info-section" id="try">
+      <h2>What to try</h2>
+      <ul>
+        <li><b>ToyBox Rack</b> — stack up to 8 processors in one rack, reorder slots, shape the conditioned <b>Recycle</b> feedback loop, and play the <b>XY Dub Pad</b>;</li>
+        <li><b>Guillotine</b> — switch between all 5 circuits, toggle <b>4x OS</b> oversampling, and sweep <b>Model Morph</b>;</li>
+        <li><b>AlterKid</b> — shift pitch and formant independently, lock notes with <b>Scale Lock</b>, and test <b>MIDI harmony</b>;</li>
+        <li>External <b>Sidechain</b> routing on <b>Gremlin Deluxe</b>, <b>EchoKid</b>, <b>UltraPlate</b>, and <b>FreakFilter 1 &amp; 2</b>;</li>
+        <li>Space and tone shaping across <b>UltraPlate</b>, <b>NebulaBlender</b>, and <b>Klang-Q</b>;</li>
+        <li><b>Session save/recall</b> (save, reopen your project and check it sounds identical), <b>host bypass</b>, <b>PDC</b> latency compensation, <b><code>.toyspreset</code></b> user presets, and Web Studio <b>Patch JSON</b> export/import.</li>
+      </ul>
+    </section>
+
+    <section class="info-section" id="bugs">
+      <h2>Found a problem?</h2>
+      <p>Every TOYS plug-in window includes a one-click <b>Report</b> button in its header bar. It automatically attaches the build line, host/DAW, OS, CPU/RAM, sample rate, block size, preset or rack state, and your recent actions — with your home directory scrubbed as <code>~/</code>.</p>
+      <p>Native beta builds also enable <b>automatic crash reporting</b>: if a plug-in crashes, a scrubbed diagnostic report is sent automatically (and retried on the next load if you were offline). You can also add an optional reply-to email or send feedback straight from this page below. Please keep the build line from the bottom-right of the plug-in window handy (for example <i>v1.0.0-beta  build 42 (abc1234)</i>).</p>
+
+      <div class="bugs-actions">
+        <button id="btn-beta-report" type="button" class="btn btn-accent">Send Feedback / Bug Report</button>
+      </div>
+
+      <div class="guide-paths" aria-label="User guide install locations">
+        <div class="guide-path-item">
+          <strong>macOS</strong>
+          <code>/Library/Application Support/Toys/User guide.html</code>
+        </div>
+        <div class="guide-path-item">
+          <strong>Windows</strong>
+          <code>C:\Program Files\Toys\User guide.html</code>
+        </div>
+        <div class="guide-path-item">
+          <strong>Linux (Ubuntu 24.04+)</strong>
+          <code>Inside the zip / Linux-x64.tar.gz</code>
+        </div>
+      </div>
+
+      <p>This is a private beta with no warranty, so please keep backups of your sessions.</p>
+    </section>
+
+    <footer>
+      <span id="footer-build">TOYS private beta 1.0.0-beta, build 0 (pending). For invited testers only.</span>
+      <a href="/">WebAssembly Studio</a>
+    </footer>
+  </main>
+
+  <dialog id="dialog-report" closedby="any" aria-labelledby="dialog-report-title">
+    <h2 id="dialog-report-title">Send Feedback / Bug Report</h2>
+    <form id="beta-report-form" class="report-form" method="POST" action="/v1/report" novalidate>
+      <div class="field">
+        <label for="beta-report-desc">What happened?</label>
+        <p id="beta-report-desc-hint" class="field-hint">Describe what you were doing, what you expected, and what happened.</p>
+        <textarea
+          id="beta-report-desc"
+          name="description"
+          rows="4"
+          required
+          aria-describedby="beta-report-desc-hint"
+          data-error="beta-report-desc-error"
+          placeholder="For example: macOS 15.2, Logic Pro 11 — clicking Reset on ToyBox Rack..."
+        ></textarea>
+        <div id="beta-report-desc-error" class="field-error">
+          <span role="img" aria-label="Error">!</span> Please add a brief description before sending.
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="beta-report-reply">Reply-to email (optional)</label>
+        <p id="beta-report-reply-hint" class="field-hint">Format: you@example.com — leave blank to send anonymously.</p>
+        <input
+          id="beta-report-reply"
+          name="replyTo"
+          type="email"
+          autocomplete="email"
+          autocorrect="off"
+          autocapitalize="none"
+          spellcheck="false"
+          aria-describedby="beta-report-reply-hint"
+          data-error="beta-report-reply-error"
+          placeholder="you@example.com"
+        >
+        <div id="beta-report-reply-error" class="field-error">
+          <span role="img" aria-label="Error">!</span> Enter a valid email address in the format you@example.com.
+        </div>
+      </div>
+
+      <p class="report-privacy">Browser details, detected OS, screen size, beta manifest version/build, and recent page steps are attached automatically. Nothing is sent until you click Send Report.</p>
+      <p class="report-status" role="status" data-report-status></p>
+
+      <div class="dialog-actions">
+        <div class="copy-group">
+          <button type="button" class="btn" data-report-copy>Copy Diagnostics</button>
+          <span class="copy-status" role="status" data-report-copy-status></span>
+        </div>
+        <button type="button" class="btn" data-report-close>Close</button>
+        <button type="submit" class="btn btn-primary">Send Report</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="./beta.js"></script>
+</body>
+</html>

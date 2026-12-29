@@ -51,6 +51,8 @@ function(toys_setup_precompiled_juce)
         ${CMAKE_SOURCE_DIR}/plugins/shared/ToysLookAndFeel.cpp
         ${CMAKE_SOURCE_DIR}/plugins/shared/ToysPluginEditor.cpp
         ${CMAKE_SOURCE_DIR}/plugins/shared/ToyBoxRackEditor.cpp
+        ${CMAKE_SOURCE_DIR}/plugins/shared/ToysCrashReports.cpp
+        ${CMAKE_SOURCE_DIR}/plugins/shared/ToysReportSender.cpp
     )
 
     set_target_properties(toys_juce_shared PROPERTIES
@@ -67,13 +69,30 @@ function(toys_setup_precompiled_juce)
         ${CMAKE_SOURCE_DIR}/dsp/include
     )
 
+    set(TOYS_VERSION_STR "${PROJECT_VERSION}" CACHE STRING "TOYS version string")
+    set(TOYS_BUILD_NUMBER "local" CACHE STRING "TOYS build number or 'local'")
+    set(TOYS_GIT_HASH "dev" CACHE STRING "TOYS short git hash")
+    set(TOYS_REPORT_SERVER "" CACHE STRING "TOYS report relay base URL")
+    set(TOYS_AUTO_CRASH_REPORT "0" CACHE STRING "Enable automatic crash report submission (0 or 1)")
+
+    if(TOYS_AUTO_CRASH_REPORT)
+        set(_toys_auto_crash_flag 1)
+    else()
+        set(_toys_auto_crash_flag 0)
+    endif()
+
     set(TOYS_JUCE_SHARED_DEFS
         JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1
         JUCE_WEB_BROWSER=0
-        JUCE_USE_CURL=0
+        JUCE_USE_CURL=1
         JUCE_VST3_CAN_REPLACE_VST2=0
         JUCE_DISPLAY_SPLASH_SCREEN=0
         JUCE_MODAL_LOOPS_PERMITTED=0
+        TOYS_VERSION_STR="${TOYS_VERSION_STR}"
+        TOYS_BUILD_NUMBER="${TOYS_BUILD_NUMBER}"
+        TOYS_GIT_HASH="${TOYS_GIT_HASH}"
+        TOYS_REPORT_SERVER="${TOYS_REPORT_SERVER}"
+        TOYS_AUTO_CRASH_REPORT=${_toys_auto_crash_flag}
     )
 
     target_compile_definitions(toys_juce_shared PUBLIC ${TOYS_JUCE_SHARED_DEFS})
@@ -87,6 +106,10 @@ function(toys_setup_precompiled_juce)
         toys_dsp
         juce::juce_audio_utils
     )
+
+    if(TARGET juce::pkgconfig_JUCE_CURL_LINUX_DEPS)
+        target_link_libraries(toys_juce_shared PUBLIC juce::pkgconfig_JUCE_CURL_LINUX_DEPS)
+    endif()
 
     message(STATUS "toys_juce_shared configured: transferred JUCE module sources once (${CMAKE_SYSTEM_NAME})")
 endfunction()
@@ -118,13 +141,14 @@ function(toys_add_plugin)
 
     juce_add_plugin(${TP_TARGET}
         COMPANY_NAME "Toys"
-        COMPANY_WEBSITE "https://github.com/simon-lowes/Toys"
-        COMPANY_EMAIL "toys@example.com"
+        COMPANY_WEBSITE "https://toys.simonlowes.cloud"
+        COMPANY_EMAIL ""
         BUNDLE_ID "com.toysaudio.${TP_SLUG}"
         IS_SYNTH FALSE
         NEEDS_MIDI_INPUT ${_midi_in}
         NEEDS_MIDI_OUTPUT FALSE
         IS_MIDI_EFFECT FALSE
+        NEEDS_CURL TRUE
         EDITOR_WANTS_KEYBOARD_FOCUS FALSE
         COPY_PLUGIN_AFTER_BUILD FALSE
         PLUGIN_MANUFACTURER_CODE TyAu

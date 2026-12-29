@@ -1,0 +1,32 @@
+TOYS is installed
+=================
+
+Restart your DAW, or ask it to rescan its plug-ins, to pick up the new build.
+
+Logic Pro lists the plug-ins under Audio Units > Toys.
+
+If you are updating from an earlier TOYS beta in Logic Pro, open
+Settings > Plug-in Manager, select the TOYS plug-ins and click
+Reset & Rescan Selection so Logic validates the new build rather than keeping
+cached results from the previous one.
+
+Offline documentation
+---------------------
+If you kept the documentation option ticked, you will find:
+
+  - /Library/Application Support/Toys/User guide.html
+  - /Library/Application Support/Toys/Third-party licences.txt
+
+Reporting a problem
+-------------------
+Every TOYS plug-in window has a Report button in its header bar, and the build
+line sits in the bottom-right corner of the window. Use Report to send feedback
+or bug details straight from your DAW, or reply to your beta invite email with
+the build line and your host and macOS versions.
+
+To uninstall later, remove the 23 TOYS .component bundles from
+/Library/Audio/Plug-Ins/Components/ and delete these folders:
+
+  - /Library/Audio/Plug-Ins/VST3/Toys
+  - /Library/Audio/Plug-Ins/CLAP/Toys
+  - /Library/Application Support/Toys

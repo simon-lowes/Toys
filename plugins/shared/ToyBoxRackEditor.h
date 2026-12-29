@@ -11,6 +11,8 @@
 
 namespace toys::plugin {
 
+class ToysReportOverlay;
+
 class ToyBoxRackEditor final : public juce::AudioProcessorEditor,
                                public juce::DragAndDropContainer,
                                private juce::Timer {
@@ -29,6 +31,7 @@ private:
     void refreshPresetList(int selectUserIdx = -1);
     void savePresetAsync();
     void loadPresetAsync();
+    void openReportOverlay();
     void updateHint(const juce::String& text);
     void requestRebuildAsync();
 
@@ -47,6 +50,8 @@ private:
     juce::ComboBox addToyBox_;
     juce::TextButton addBtn_{"+ Add Toy"};
     juce::TextButton clearBtn_{"Clear"};
+    juce::TextButton reportBtn_{"Report"};
+    std::unique_ptr<ToysReportOverlay> reportOverlay_;
 
     // Master Console Strip controls (global APVTS params)
     struct GlobalCtrl {

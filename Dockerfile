@@ -14,6 +14,8 @@ RUN rm -rf /usr/share/nginx/html/*
 COPY web/index.html /usr/share/nginx/html/index.html
 COPY web/styles /usr/share/nginx/html/styles
 COPY web/src /usr/share/nginx/html/src
+COPY web/beta /usr/share/nginx/html/b/t9k4m
+RUN mkdir -p /usr/share/nginx/html/b/t9k4m/files
 COPY --from=wasm-build /src/web/src/wasm/toys_dsp.js /usr/share/nginx/html/src/wasm/toys_dsp.js
 COPY --from=wasm-build /src/web/src/wasm/toys_dsp.wasm /usr/share/nginx/html/src/wasm/toys_dsp.wasm
 COPY LICENSE THIRD_PARTY_NOTICES.txt /usr/share/nginx/html/
