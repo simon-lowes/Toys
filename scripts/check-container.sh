@@ -77,9 +77,12 @@ expect 404 text/html /beta/
 expect_header 301 /b/t9k4m 'Location' '/b/t9k4m/'
 expect 200 text/html /b/t9k4m/ 'Private beta'
 expect_header 200 /b/t9k4m/ 'X-Robots-Tag' 'noindex,[[:space:]]*nofollow'
-expect_header 200 /src/main.js 'Cache-Control' 'no-cache'
-expect_header 200 /src/wasm/toys_dsp.js 'Cache-Control' 'no-cache'
-expect_header 200 /b/t9k4m/beta.js 'Cache-Control' 'no-cache'
+expect 200 image/webp /assets/textures/walnut.webp
+expect 200 image/webp /assets/textures/wrinkle.webp
+expect 200 image/webp /assets/textures/brushed.webp
+expect_header 200 /src/main.js 'Cache-Control' 'no-cache|must-revalidate'
+expect_header 200 /src/wasm/toys_dsp.js 'Cache-Control' 'no-cache|must-revalidate'
+expect_header 200 /b/t9k4m/beta.js 'Cache-Control' 'no-cache|must-revalidate'
 expect 200 text/css /b/t9k4m/beta.css
 expect 200 application/javascript /b/t9k4m/beta.js
 expect 200 application/json /b/t9k4m/release-manifest.json

@@ -73,8 +73,8 @@ struct ToyBoxRackEditor::SlotCardComponent final : public juce::Component,
         int paramIdx = 0;
         std::unique_ptr<juce::Label> lbl;
         std::unique_ptr<HardwareKnob> knob;
-        std::unique_ptr<juce::ComboBox> box;
-        std::unique_ptr<juce::ToggleButton> tog;
+        std::unique_ptr<HardwareComboBox> box;
+        std::unique_ptr<HardwareToggleButton> tog;
     };
 
     ToyBoxRackEditor& owner;
@@ -199,9 +199,12 @@ struct ToyBoxRackEditor::SlotCardComponent final : public juce::Component,
         mixLbl.setColour(juce::Label::textColourId, juce::Colour(0xFFCFC8BA));
         addAndMakeVisible(mixLbl);
 
+        auto bpmFn = [this] { return owner.processor_.getCurrentBpm(); };
+
         mixKnob = std::make_unique<HardwareKnob>(mixSpec, "mini", accent, 0u, false);
         mixKnob->setValue(rack ? rack->getSlotMix(idx) : 1.0, juce::dontSendNotification);
         mixKnob->onHoverHint = [this](const juce::String& t) { owner.updateHint(t); };
+        mixKnob->getBpmFn = bpmFn;
         mixKnob->onValueChange = [this] {
             if (auto* r = owner.processor_.getRackDsp()) {
                 r->setSlotMix(slotIdx, static_cast<float>(mixKnob->getValue()));
@@ -234,6 +237,7 @@ struct ToyBoxRackEditor::SlotCardComponent final : public juce::Component,
             ip.knob = std::make_unique<HardwareKnob>(ps, "mini", accent, capCol, false);
             ip.knob->setValue(rack ? rack->getSlotParam(slotIdx, pIdx) : ps.defaultVal, juce::dontSendNotification);
             ip.knob->onHoverHint = [this](const juce::String& t) { owner.updateHint(t); };
+            ip.knob->getBpmFn = bpmFn;
             ip.knob->onValueChange = [this, pIdx, k = ip.knob.get()] {
                 if (auto* r = owner.processor_.getRackDsp()) {
                     const float v = static_cast<float>(k->getValue());
@@ -250,6 +254,7 @@ struct ToyBoxRackEditor::SlotCardComponent final : public juce::Component,
         if (expanded && rack) {
             drawerViz = std::make_unique<InteractiveVizComponent>(toyId, accent);
             drawerViz->setCompact(true);
+            drawerViz->getBpmFn = bpmFn;
             drawerViz->getParam = [this](int pi) {
                 auto* r = owner.processor_.getRackDsp();
                 return r ? r->getSlotParam(slotIdx, pi) : 0.0f;
@@ -279,7 +284,10 @@ struct ToyBoxRackEditor::SlotCardComponent final : public juce::Component,
 
                 if (ps.kind == ParamKind::Bool) {
                     dp.lbl->setVisible(false);
-                    dp.tog = std::make_unique<juce::ToggleButton>(getShortLabel(ps));
+                    dp.tog = std::make_unique<HardwareToggleButton>(getShortLabel(ps));
+                    dp.tog->attachParamSpec(ps);
+                    dp.tog->getBpmFn = bpmFn;
+                    dp.tog->onHoverHint = [this](const juce::String& t) { owner.updateHint(t); };
                     dp.tog->getProperties().set("switchStyle", getSwitchStyleForParam(ps));
                     dp.tog->getProperties().set("switchColour", static_cast<juce::int64>(getSwitchTintForParam(ps, accent).getARGB()));
                     dp.tog->setToggleState(cur >= 0.5f, juce::dontSendNotification);
@@ -289,10 +297,13 @@ struct ToyBoxRackEditor::SlotCardComponent final : public juce::Component,
                     };
                     addAndMakeVisible(*dp.tog);
                 } else if (ps.kind == ParamKind::Choice) {
-                    dp.box = std::make_unique<juce::ComboBox>();
+                    dp.box = std::make_unique<HardwareComboBox>();
                     for (size_t ci = 0; ci < ps.choices.size(); ++ci) {
                         dp.box->addItem(ps.choices[ci], static_cast<int>(ci) + 1);
                     }
+                    dp.box->attachParamSpec(ps);
+                    dp.box->getBpmFn = bpmFn;
+                    dp.box->onHoverHint = [this](const juce::String& t) { owner.updateHint(t); };
                     dp.box->setSelectedId(static_cast<int>(std::round(cur)) + 1, juce::dontSendNotification);
                     dp.box->onChange = [this, piInt = dp.paramIdx, box = dp.box.get()] {
                         if (auto* r = owner.processor_.getRackDsp())
@@ -305,6 +316,7 @@ struct ToyBoxRackEditor::SlotCardComponent final : public juce::Component,
                     dp.knob = std::make_unique<HardwareKnob>(ps, kStyle, ps.isXMod ? accent.brighter(0.18f) : accent, capCol, true);
                     dp.knob->setValue(cur, juce::dontSendNotification);
                     dp.knob->onHoverHint = [this](const juce::String& t) { owner.updateHint(t); };
+                    dp.knob->getBpmFn = bpmFn;
                     dp.knob->onValueChange = [this, piInt = dp.paramIdx, k = dp.knob.get()] {
                         if (auto* r = owner.processor_.getRackDsp()) {
                             const float v = static_cast<float>(k->getValue());
@@ -665,13 +677,16 @@ ToyBoxRackEditor::ToyBoxRackEditor(ToysPluginProcessor& proc)
     };
     xyPad_->onSelectSlot = [this](int sIdx) { scrollToSlot(sIdx); };
     xyPad_->onHoverHint = [this](const juce::String& t) { updateHint(t); };
+    xyPad_->getBpmFn = [this] { return processor_.getCurrentBpm(); };
     addAndMakeVisible(*xyPad_);
 
-    // Global Rack & Conditioned Recycle Loop controls (all HardwareKnobs w/ skew & reset)
+    // Global Rack & Conditioned Recycle Loop controls (all HardwareKnobs/HardwareToggleButtons w/ locks & BPM)
     for (size_t i = 0; i < meta.params.size(); ++i) {
         const auto& p = meta.params[i];
+        const juce::String pid(p.id);
         GlobalCtrl gc;
         gc.paramIdx = static_cast<int>(i);
+        gc.spec = &p;
         gc.label = std::make_unique<juce::Label>();
         gc.label->setText(getShortLabel(p), juce::dontSendNotification);
         gc.label->setFont(juce::FontOptions(8.5f, juce::Font::bold));
@@ -679,23 +694,55 @@ ToyBoxRackEditor::ToyBoxRackEditor(ToysPluginProcessor& proc)
         gc.label->setColour(juce::Label::textColourId, p.isXMod ? lnf_.getAccent().brighter(0.32f) : juce::Colour(0xFFE0D9CC));
         addAndMakeVisible(*gc.label);
 
+        auto bpmFn = [this] { return processor_.getCurrentBpm(); };
+        auto isLockedFn = [this, pid] { return processor_.isParamLocked(pid); };
+        auto setLockedFn = [this, pid](bool lk) {
+            processor_.setParamLocked(pid, lk);
+            syncLockBadges();
+        };
+        auto unlockAllFn = [this] {
+            processor_.clearLockedParams();
+            syncLockBadges();
+        };
+        auto beginGestFn = [&apvts, pid] {
+            if (auto* param = apvts.getParameter(pid)) param->beginChangeGesture();
+        };
+        auto endGestFn = [&apvts, pid] {
+            if (auto* param = apvts.getParameter(pid)) param->endChangeGesture();
+        };
+
         if (p.kind == ParamKind::Bool) {
             gc.label->setVisible(false);
-            gc.toggle = std::make_unique<juce::ToggleButton>(getShortLabel(p));
+            gc.toggle = std::make_unique<HardwareToggleButton>(getShortLabel(p));
+            gc.toggle->attachParamSpec(p);
             gc.toggle->getProperties().set("switchStyle", getSwitchStyleForParam(p));
             gc.toggle->getProperties().set("switchColour", static_cast<juce::int64>(getSwitchTintForParam(p, lnf_.getAccent()).getARGB()));
+            gc.toggle->onHoverHint = [this](const juce::String& t) { updateHint(t); };
+            gc.toggle->getBpmFn = bpmFn;
+            gc.toggle->isLockedFn = isLockedFn;
+            gc.toggle->setLockedFn = setLockedFn;
+            gc.toggle->unlockAllFn = unlockAllFn;
+            gc.toggle->beginGestureFn = beginGestFn;
+            gc.toggle->endGestureFn = endGestFn;
             gc.btnAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(apvts, p.id, *gc.toggle);
             addAndMakeVisible(*gc.toggle);
         } else {
             const auto kAccent = p.isXMod ? juce::Colour(0xFFE5A93B) : lnf_.getAccent();
             gc.knob = std::make_unique<HardwareKnob>(p, "collet", kAccent, 0u, true);
             gc.knob->onHoverHint = [this](const juce::String& t) { updateHint(t); };
+            gc.knob->getBpmFn = bpmFn;
+            gc.knob->isLockedFn = isLockedFn;
+            gc.knob->setLockedFn = setLockedFn;
+            gc.knob->unlockAllFn = unlockAllFn;
+            gc.knob->beginGestureFn = beginGestFn;
+            gc.knob->endGestureFn = endGestFn;
             gc.sliderAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, p.id, *gc.knob);
             addAndMakeVisible(*gc.knob);
         }
         globalCtrls_.push_back(std::move(gc));
     }
 
+    syncLockBadges();
     slotsContainer_ = std::make_unique<SlotsBackdropComponent>();
     viewport_.setViewedComponent(slotsContainer_.get(), false);
     viewport_.setScrollBarsShown(true, false);
@@ -798,10 +845,19 @@ void ToyBoxRackEditor::loadPresetAsync() {
 void ToyBoxRackEditor::updateHint(const juce::String& text) {
     const juce::String next = text.isNotEmpty()
                                   ? text
-                                  : juce::String("19-INCH MODULAR RACK  ·  Drag grips to reorder · Double-click knob to reset · Shift=5× fine");
+                                  : juce::String("19-INCH MODULAR RACK  ·  Drag grips to reorder · Wheel=adjust · Shift=5× fine · Mid/Alt/Dbl=reset · Right-click=menu");
     if (next != activeHint_) {
         activeHint_ = next;
         repaint(hintBarRect_);
+    }
+}
+
+void ToyBoxRackEditor::syncLockBadges() {
+    for (auto& gc : globalCtrls_) {
+        if (!gc.spec) continue;
+        const bool locked = processor_.isParamLocked(gc.spec->id);
+        if (gc.knob) gc.knob->setLockedState(locked);
+        if (gc.toggle) gc.toggle->setLockedState(locked);
     }
 }
 
@@ -904,7 +960,11 @@ void ToyBoxRackEditor::paint(juce::Graphics& g) {
     ToysLookAndFeel::drawJewelLamp(g, {static_cast<float>(headerRect_.getX() + 14), static_cast<float>(headerRect_.getCentreY() - 8), 16.0f, 16.0f},
                                    accent, true, 0.95f);
 
-    const int titleMaxW = juce::jmax(100, (prevPresetBtn_.getX() - 8) - (headerRect_.getX() + 38));
+    const int titleSpace = juce::jmax(100, (prevPresetBtn_.getX() - 8) - (headerRect_.getX() + 38));
+    const bool showPlaque = titleSpace >= 175;
+    const int plaqueW = showPlaque ? 42 : 0;
+    const int titleMaxW = titleSpace - (showPlaque ? (plaqueW + 6) : 0);
+
     g.setColour(juce::Colour(0xFFF2EEE6));
     g.setFont(juce::FontOptions(19.0f, juce::Font::bold));
     g.drawFittedText("TOYBOX RACK", headerRect_.getX() + 38, headerRect_.getY() + 6, titleMaxW, 22,
@@ -913,6 +973,19 @@ void ToyBoxRackEditor::paint(juce::Graphics& g) {
     g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
     g.drawFittedText("19-INCH 8-SLOT CHASSIS  //  EFFECT RACK", headerRect_.getX() + 39, headerRect_.getY() + 28,
                      titleMaxW, 12, juce::Justification::centredLeft, 1, 0.72f);
+
+    if (showPlaque) {
+        const auto plaque = juce::Rectangle<float>(static_cast<float>(prevPresetBtn_.getX() - plaqueW - 8),
+                                                   static_cast<float>(headerRect_.getCentreY() - 9),
+                                                   static_cast<float>(plaqueW), 18.0f);
+        g.setColour(juce::Colour(0xFF121316));
+        g.fillRoundedRectangle(plaque, 3.0f);
+        g.setColour(accent.withAlpha(0.55f));
+        g.drawRoundedRectangle(plaque, 3.0f, 0.9f);
+        g.setColour(juce::Colour(0xFFE6C882));
+        g.setFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 9.5f, juce::Font::bold));
+        g.drawText("TYRK", plaque.toNearestInt(), juce::Justification::centred);
+    }
 
     // 19-Inch Cabinet Walnut Side Cheeks & Punched Anodized Rails flanking viewport_
     if (!cabinetRect_.isEmpty()) {
@@ -932,6 +1005,13 @@ void ToyBoxRackEditor::paint(juce::Graphics& g) {
         const auto ms = masterStripRect_.toFloat();
         ToysLookAndFeel::drawBrushedFaceplate(g, ms,
                                               juce::Colour(0xFF282B30), juce::Colour(0xFF17191D), accent, 6.0f, true);
+        if (dorroughR_ && xyPad_) {
+            const float wellX = static_cast<float>(dorroughR_->getRight() + 6);
+            const float wellR = static_cast<float>(xyPad_->getX() - 6);
+            if (wellR > wellX + 40.0f) {
+                ToysLookAndFeel::drawRecessedWell(g, {wellX, ms.getY() + 4.0f, wellR - wellX, ms.getHeight() - 8.0f}, 5.0f);
+            }
+        }
         ToysLookAndFeel::drawRackScrew(g, {ms.getX() + 10.0f, ms.getY() + 12.0f}, 4.2f, 0.3f);
         ToysLookAndFeel::drawRackScrew(g, {ms.getRight() - 10.0f, ms.getY() + 12.0f}, 4.2f, -0.6f);
         ToysLookAndFeel::drawRackScrew(g, {ms.getX() + 10.0f, ms.getBottom() - 12.0f}, 4.2f, 1.0f);
@@ -940,8 +1020,13 @@ void ToyBoxRackEditor::paint(juce::Graphics& g) {
 
     // Bottom Hint Bar
     if (!hintBarRect_.isEmpty()) {
-        g.setColour(juce::Colour(0xFF0C0D0F));
-        g.fillRoundedRectangle(hintBarRect_.toFloat(), 3.0f);
+        const auto hb = hintBarRect_.toFloat();
+        g.setColour(juce::Colour(0xFF0C0D10).withAlpha(0.94f));
+        g.fillRoundedRectangle(hb, 3.5f);
+        g.setColour(juce::Colours::black.withAlpha(0.85f));
+        g.drawRoundedRectangle(hb, 3.5f, 0.9f);
+        g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.08f));
+        g.drawRoundedRectangle(hb.reduced(0.8f), 3.0f, 0.65f);
         const auto hintInner = hintBarRect_.reduced(10, 1);
         g.setColour(juce::Colour(0xFFD0C9BC));
         g.setFont(juce::FontOptions(10.0f));

@@ -187,7 +187,8 @@ inline const char* getSwitchStyleForParam(const ParamSpec& spec) {
     if (std::strcmp(spec.id, "punish") == 0) return "punish";
     if (std::strcmp(spec.id, "freeze") == 0 || std::strcmp(spec.id, "hold") == 0 ||
         std::strcmp(spec.id, "mono") == 0 || std::strcmp(spec.id, "link") == 0 ||
-        std::strcmp(spec.id, "hosttempo") == 0 || std::strcmp(spec.id, "parallel") == 0) {
+        std::strcmp(spec.id, "hosttempo") == 0 || std::strcmp(spec.id, "parallel") == 0 ||
+        std::strcmp(spec.id, "pdsync") == 0 || std::strcmp(spec.id, "sync") == 0) {
         return "pushbutton";
     }
     return "toggle";
@@ -196,7 +197,8 @@ inline const char* getSwitchStyleForParam(const ParamSpec& spec) {
 inline juce::Colour getSwitchTintForParam(const ParamSpec& spec, juce::Colour fallback) {
     if (std::strcmp(spec.id, "punish") == 0) return juce::Colour(0xFFD93E28);
     if (std::strcmp(spec.id, "freeze") == 0 || std::strcmp(spec.id, "hold") == 0) return juce::Colour(0xFFD98C28);
-    if (std::strcmp(spec.id, "hosttempo") == 0) return juce::Colour(0xFF3E9B8F);
+    if (std::strcmp(spec.id, "hosttempo") == 0 || std::strcmp(spec.id, "pdsync") == 0 ||
+        std::strcmp(spec.id, "sync") == 0) return juce::Colour(0xFF3E9B8F);
     if (std::strcmp(spec.id, "mono") == 0) return juce::Colour(0xFFD9A44B);
     return fallback;
 }
@@ -217,6 +219,9 @@ inline juce::String getShortLabel(const ParamSpec& spec) {
     if (std::strcmp(id, "tguard") == 0) return "T-GUARD";
     if (std::strcmp(id, "morph") == 0) return "MORPH";
     if (std::strcmp(id, "shimdrift") == 0) return "DRIFT";
+    if (std::strcmp(id, "predelay") == 0) return "PRE-DLY";
+    if (std::strcmp(id, "pdsync") == 0) return "PD SYNC";
+    if (std::strcmp(id, "pddiv") == 0) return "PD DIV";
     if (std::strcmp(id, "pdduck") == 0) return "PD/DUCK";
     if (std::strcmp(id, "tuned") == 0) return "SWARM";
     if (std::strcmp(id, "orbit") == 0) return "ORBIT";

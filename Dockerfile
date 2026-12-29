@@ -13,6 +13,7 @@ COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 RUN rm -rf /usr/share/nginx/html/*
 COPY web/index.html /usr/share/nginx/html/index.html
 COPY web/styles /usr/share/nginx/html/styles
+COPY web/assets /usr/share/nginx/html/assets
 COPY web/src /usr/share/nginx/html/src
 COPY web/beta /usr/share/nginx/html/b/t9k4m
 RUN mkdir -p /usr/share/nginx/html/b/t9k4m/files

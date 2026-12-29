@@ -569,22 +569,22 @@ const std::vector<RackPresetSpec>& ToyBoxRackProcessor::getRackPresets() {
             {ToyId::PocketGlow, {3.8f, 0.7f, 0.0f, 0.0f, 0.45f, 1.0f}},
             {ToyId::KlangQ, {-1.5f, 1.5f, 4.0f, 4.5f, 2.0f, 0.0f, 0.0f, 0.5f}},
             {ToyId::EchoKid, {2.0f, 375.0f, 1.0f, 7.0f, 0.55f, 2.0f, 0.1f, 0.0f, 0.35f, 240.0f, 6500.0f, 0.85f, 0.3f, 0.38f, 0.65f, 0.0f}},
-            {ToyId::UltraPlate, {1.0f, 0.0f, 2.6f, 35.0f, 0.8f, 0.35f, 0.35f, 220.0f, 0.25f, 1.0f, 0.28f, 0.3f, 0.15f, 0.0f}}
+            {ToyId::UltraPlate, {1.0f, 0.0f, 2.6f, 35.0f, 0.8f, 0.35f, 0.35f, 220.0f, 0.25f, 1.0f, 0.28f, 0.3f, 0.15f, 0.0f, 0.0f, 4.0f}}
         }},
         {"Crushed Drum Room", "Drums", 0.65f, 0.0f, 120.0f, 6500.0f, 0.0f, 0.5f, 0.0f, {
             {ToyId::GremlinDeluxe, {7.5f, 6.2f, 1.0f, 3.5f, 0.85f, 95.0f, 0.28f}},
             {ToyId::Guillotine, {2.0f, 5.5f, 0.0f, 40.0f, 1.0f, 0.1f, 14000.0f, 0.0f, 0.0f, 1.0f, 0.7f, 0.2f, -0.45f, 1.0f}},
-            {ToyId::PocketPlate, {1.3f, 160.0f, 1.0f, 0.28f, 0.0f, 0.15f}}
+            {ToyId::PocketPlate, {1.3f, 160.0f, 1.0f, 0.28f, 0.0f, 0.15f, 0.0f, 4.0f}}
         }},
         {"Cosmic Bloom Guitar", "Ambient", 0.85f, 0.42f, 200.0f, 8200.0f, 0.0f, 0.5f, 0.4f, {
             {ToyId::GlowTube, {3.5f, 0.0f, 1.0f, 2.0f, 0.0f, 0.0f, 0.8f, 0.4f, 0.35f}},
             {ToyId::PrismGrain, {1200.0f, 210.0f, 260.0f, 0.52f, 1.0f, 0.25f, 240.0f, 11000.0f, 0.45f, 5.0f, 0.85f}},
-            {ToyId::NebulaBlender, {1.0f, 4.5f, 0.3f, 0.2f, 0.55f, 0.0f, 0.55f, 0.0f, 0.65f}}
+            {ToyId::NebulaBlender, {1.0f, 4.5f, 0.3f, 0.2f, 0.55f, 0.0f, 0.55f, 0.0f, 0.65f, 0.0f, 0.0f, 7.0f}}
         }},
         {"Micro-Pitch Crystal Shimmer", "Ambient", 0.9f, 0.52f, 280.0f, 10500.0f, 12.0f, 0.5f, 0.55f, {
             {ToyId::WideShift, {2.0f, 0.55f, 220.0f, 0.6f, 0.75f, 0.8f}},
             {ToyId::PrismGrain, {1200.0f, 175.0f, 180.0f, 0.55f, 1.0f, 0.15f, 220.0f, 12500.0f, 0.55f, 2.0f, 0.9f}},
-            {ToyId::UltraPlate, {4.0f, 2.0f, 5.5f, 42.0f, 1.1f, 0.55f, 0.1f, 240.0f, 0.45f, 1.0f, 0.5f, 0.6f, 0.55f, 0.0f}}
+            {ToyId::UltraPlate, {4.0f, 2.0f, 5.5f, 42.0f, 1.1f, 0.55f, 0.1f, 240.0f, 0.45f, 1.0f, 0.5f, 0.6f, 0.55f, 0.0f, 0.0f, 4.0f}}
         }},
         {"Analog Synth Motion", "Synth", 0.88f, 0.0f, 120.0f, 7000.0f, 0.0f, 0.5f, 0.25f, {
             {ToyId::FreakFilter1, {0.0f, 1.0f, 680.0f, 0.62f, 0.4f, 1.0f, 2.0f, 1.0f, 5.0f, 0.72f, 0.0f, 0.95f, 0.0f, 0.45f}},
@@ -600,17 +600,17 @@ const std::vector<RackPresetSpec>& ToyBoxRackProcessor::getRackPresets() {
         {"Lead Vocal Gloss", "Vocals", 0.8f, 0.0f, 120.0f, 8000.0f, 0.0f, 0.5f, 0.2f, {
             {ToyId::KlangQ, {-1.0f, 1.5f, 3.0f, 5.5f, 2.2f, 0.0f, 3.0f, 0.65f}},
             {ToyId::WideShift, {0.0f, 0.38f, 260.0f, 0.35f, 0.45f, 0.85f}},
-            {ToyId::PocketPlate, {1.8f, 210.0f, 1.0f, 0.26f, 1.0f, 0.45f}}
+            {ToyId::PocketPlate, {1.8f, 210.0f, 1.0f, 0.26f, 1.0f, 0.45f, 0.0f, 4.0f}}
         }},
         {"Robot Choir Harmonies", "Vocals", 0.88f, 0.18f, 200.0f, 7800.0f, 0.0f, 0.5f, 0.0f, {
             {ToyId::AlterKid, {0.0f, 2.5f, 0.0f, 2.0f, 3.5f, 0.82f, 1.0f, 2.0f, 0.58f}},
             {ToyId::WideShift, {2.0f, 0.65f, 180.0f, 0.6f, 0.8f, 0.75f}},
-            {ToyId::UltraPlate, {4.0f, 1.0f, 3.4f, 28.0f, 0.9f, 0.45f, 0.2f, 200.0f, 0.3f, 1.0f, 0.38f, 0.4f, 0.25f, 0.0f}}
+            {ToyId::UltraPlate, {4.0f, 1.0f, 3.4f, 28.0f, 0.9f, 0.45f, 0.2f, 200.0f, 0.3f, 1.0f, 0.38f, 0.4f, 0.25f, 0.0f, 0.0f, 4.0f}}
         }},
         {"Infinite Dub Tank", "Dub", 0.82f, 0.74f, 260.0f, 3800.0f, 0.0f, 0.5f, 0.35f, {
             {ToyId::GlowTube, {6.5f, 0.0f, 2.5f, -3.0f, 1.0f, 0.0f, 0.9f, 0.6f, 0.65f}},
             {ToyId::EchoKid, {2.0f, 375.0f, 1.0f, 7.0f, 0.68f, 3.0f, 0.25f, 0.0f, 0.55f, 220.0f, 3800.0f, 0.95f, 0.5f, 0.55f, 0.25f, -0.45f}},
-            {ToyId::NebulaBlender, {0.0f, 1.4f, 0.15f, -0.45f, 0.4f, 0.0f, 0.35f, 0.0f, 0.5f}}
+            {ToyId::NebulaBlender, {0.0f, 1.4f, 0.15f, -0.45f, 0.4f, 0.0f, 0.35f, 0.0f, 0.5f, 0.0f, 0.0f, 7.0f}}
         }},
         {"Slammed Parallel Bass", "Bass", 0.68f, 0.0f, 120.0f, 6000.0f, 0.0f, 0.5f, 0.0f, {
             {ToyId::Guillotine, {3.0f, 6.8f, 0.0f, 110.0f, 1.0f, -0.15f, 6800.0f, 0.0f, 0.0f, 1.0f, 0.85f, 0.0f, 0.3f, 2.0f}},
@@ -625,10 +625,10 @@ const std::vector<RackPresetSpec>& ToyBoxRackProcessor::getRackPresets() {
         {"Harmonic Amp Tremverb", "Guitar", 0.9f, 0.0f, 120.0f, 6500.0f, 0.0f, 0.5f, 0.0f, {
             {ToyId::GlowTube, {4.2f, 0.0f, 2.0f, 1.5f, 0.0f, 0.0f, 0.75f, 0.55f, 0.5f}},
             {ToyId::TremoloBox, {0.78f, 4.8f, 1.0f, 6.0f, 0.1f, 0.0f, 0.0f, 0.0f, 0.25f, 0.0f, 0.3f, 0.92f, 0.65f}},
-            {ToyId::UltraPlate, {0.0f, 0.0f, 2.4f, 18.0f, 0.6f, 0.35f, 0.0f, 120.0f, -0.15f, 0.85f, 0.35f, 0.2f, 0.0f, 0.0f}}
+            {ToyId::UltraPlate, {0.0f, 0.0f, 2.4f, 18.0f, 0.6f, 0.35f, 0.0f, 120.0f, -0.15f, 0.85f, 0.35f, 0.2f, 0.0f, 0.0f, 0.0f, 4.0f}}
         }},
         {"Reverse Ghost Vox", "Ambient", 0.85f, 0.32f, 240.0f, 7500.0f, 0.0f, 0.5f, 0.5f, {
-            {ToyId::NebulaBlender, {0.33f, 2.8f, 0.35f, -0.1f, 0.45f, 0.0f, 0.62f, 0.0f, 0.75f}},
+            {ToyId::NebulaBlender, {0.33f, 2.8f, 0.35f, -0.1f, 0.45f, 0.0f, 0.62f, 0.0f, 0.75f, 0.0f, 0.0f, 7.0f}},
             {ToyId::PrismGrain, {0.0f, 260.0f, 160.0f, 0.45f, 1.0f, 0.4f, 260.0f, 8200.0f, 0.42f, 1.0f, 0.75f}}
         }},
         {"Barberpole Jetstream", "Modulation", 0.88f, 0.2f, 160.0f, 9500.0f, 0.0f, 0.5f, 0.0f, {
@@ -652,16 +652,16 @@ const std::vector<RackPresetSpec>& ToyBoxRackProcessor::getRackPresets() {
         {"Stereo Synth Choir", "Synth", 0.85f, 0.0f, 120.0f, 8500.0f, 0.0f, 0.5f, 0.35f, {
             {ToyId::PocketShift, {2.0f, 0.68f, 0.65f, 0.0f}},
             {ToyId::PhaseQueen, {2.0f, 1100.0f, 0.45f, 0.0f, 0.35f, 1.0f, 12.0f, 0.65f, 0.15f, 0.9f, 0.48f, 0.0f, 120.0f}},
-            {ToyId::UltraPlate, {1.0f, 2.0f, 3.8f, 30.0f, 0.95f, 0.48f, 0.0f, 180.0f, 0.35f, 1.0f, 0.42f, 0.35f, 0.18f, 0.0f}}
+            {ToyId::UltraPlate, {1.0f, 2.0f, 3.8f, 30.0f, 0.95f, 0.48f, 0.0f, 180.0f, 0.35f, 1.0f, 0.42f, 0.35f, 0.18f, 0.0f, 0.0f, 4.0f}}
         }},
         {"Slapback Rockabilly", "Guitar", 0.78f, 0.0f, 120.0f, 6500.0f, 0.0f, 0.5f, 0.0f, {
             {ToyId::Guillotine, {1.0f, 4.2f, 0.0f, 65.0f, 0.0f, 0.25f, 12500.0f, 0.0f, 0.0f, 1.0f, 0.75f, 0.0f, -0.25f, 1.0f}},
             {ToyId::EchoKidJr, {1.0f, 112.0f, 0.0f, 2.0f, 0.18f, 0.55f, 1.0f, 0.35f, 0.42f, 0.0f, 0.0f}},
-            {ToyId::PocketPlate, {1.1f, 180.0f, 0.0f, 0.22f, 0.0f, 0.1f}}
+            {ToyId::PocketPlate, {1.1f, 180.0f, 0.0f, 0.22f, 0.0f, 0.1f, 0.0f, 4.0f}}
         }},
         {"Shimmer Drone Pad", "Ambient", 0.92f, 0.68f, 180.0f, 9200.0f, 0.0f, 0.5f, 0.4f, {
-            {ToyId::NebulaBlender, {1.0f, 7.5f, 0.18f, 0.35f, 0.5f, 0.0f, 0.75f, 1.0f, 0.8f}},
-            {ToyId::UltraPlate, {1.0f, 0.0f, 9.0f, 45.0f, 0.55f, 0.6f, 0.0f, 210.0f, 0.4f, 1.0f, 0.52f, 0.5f, 0.48f, 0.0f}}
+            {ToyId::NebulaBlender, {1.0f, 7.5f, 0.18f, 0.35f, 0.5f, 0.0f, 0.75f, 1.0f, 0.8f, 0.0f, 0.0f, 7.0f}},
+            {ToyId::UltraPlate, {1.0f, 0.0f, 9.0f, 45.0f, 0.55f, 0.6f, 0.0f, 210.0f, 0.4f, 1.0f, 0.52f, 0.5f, 0.48f, 0.0f, 0.0f, 4.0f}}
         }},
         {"Dark Industrial Grit", "Creative", 0.82f, 0.44f, 160.0f, 4500.0f, -5.0f, 0.5f, 0.0f, {
             {ToyId::Guillotine, {4.0f, 7.2f, 1.0f, 55.0f, 1.0f, -0.25f, 6500.0f, 1.0f, -2.0f, 1.0f, 0.9f, 0.0f, 0.6f, 2.0f}},
@@ -684,7 +684,7 @@ const std::vector<RackPresetSpec>& ToyBoxRackProcessor::getRackPresets() {
         }},
         {"Swarm Gate Snare", "Drums", 0.78f, 0.0f, 120.0f, 7500.0f, 0.0f, 0.5f, 0.0f, {
             {ToyId::Gremlin, {6.0f, 4.0f, 0.55f, 0.5f, 1.0f}},
-            {ToyId::NebulaBlender, {0.0f, 0.45f, 0.22f, 0.18f, 0.28f, 0.0f, 0.52f, 0.0f, 0.45f}}
+            {ToyId::NebulaBlender, {0.0f, 0.45f, 0.22f, 0.18f, 0.28f, 0.0f, 0.52f, 0.0f, 0.45f, 0.0f, 0.0f, 7.0f}}
         }},
         {"Radio Air Polish", "Mix Bus", 0.7f, 0.0f, 120.0f, 12000.0f, 0.0f, 0.5f, 0.0f, {
             {ToyId::KlangQ, {2.5f, -1.0f, 1.0f, 5.2f, 1.2f, 0.0f, 3.0f, 0.85f}},
@@ -708,8 +708,8 @@ const std::vector<RackPresetSpec>& ToyBoxRackProcessor::getRackPresets() {
         }},
         {"Cinematic Shimmer Wash", "Ambient", 0.95f, 0.58f, 220.0f, 10800.0f, 12.0f, 0.5f, 0.6f, {
             {ToyId::EchoKid, {2.0f, 500.0f, 1.0f, 8.0f, 0.62f, 11.0f, 0.15f, 0.0f, 0.2f, 180.0f, 8800.0f, 1.0f, 0.42f, 0.45f, 0.3f, 0.75f}},
-            {ToyId::NebulaBlender, {1.0f, 6.2f, 0.22f, 0.48f, 0.48f, 0.0f, 0.68f, 0.0f, 0.78f}},
-            {ToyId::UltraPlate, {4.0f, 2.0f, 8.5f, 55.0f, 0.65f, 0.52f, 0.18f, 200.0f, 0.45f, 1.0f, 0.55f, 0.62f, 0.58f, 0.0f}}
+            {ToyId::NebulaBlender, {1.0f, 6.2f, 0.22f, 0.48f, 0.48f, 0.0f, 0.68f, 0.0f, 0.78f, 0.0f, 0.0f, 7.0f}},
+            {ToyId::UltraPlate, {4.0f, 2.0f, 8.5f, 55.0f, 0.65f, 0.52f, 0.18f, 200.0f, 0.45f, 1.0f, 0.55f, 0.62f, 0.58f, 0.0f, 0.0f, 4.0f}}
         }}
     };
     return kPresets;

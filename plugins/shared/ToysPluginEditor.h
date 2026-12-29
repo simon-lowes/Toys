@@ -29,8 +29,8 @@ private:
         bool isHero = false;
         std::unique_ptr<juce::Label> label;
         std::unique_ptr<HardwareKnob> knob;
-        std::unique_ptr<juce::ToggleButton> toggle;
-        std::unique_ptr<juce::ComboBox> combo;
+        std::unique_ptr<HardwareToggleButton> toggle;
+        std::unique_ptr<HardwareComboBox> combo;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> sliderAtt;
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> btnAtt;
         std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> comboAtt;
@@ -44,6 +44,7 @@ private:
     void openReportOverlay();
     void switchAB(bool targetB);
     void updateHint(const juce::String& text);
+    void syncLockBadges();
     void layoutSection(std::vector<ParamControl*>& ctrls, juce::Rectangle<int> rect, bool isCore);
 
     ToysPluginProcessor& processor_;
@@ -53,7 +54,7 @@ private:
 
     // Zone 1: Header controls
     juce::TextButton prevPresetBtn_{"<"};
-    juce::ComboBox presetBox_;
+    HardwareComboBox presetBox_;
     juce::TextButton nextPresetBtn_{">"};
     juce::TextButton savePresetBtn_{"SAVE"};
     juce::TextButton loadPresetBtn_{"LOAD"};

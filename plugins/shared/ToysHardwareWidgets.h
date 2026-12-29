@@ -2,6 +2,7 @@
 
 #include "ToysFaceplates.h"
 #include "ToysLookAndFeel.h"
+#include "toys/DspPrimitives.h"
 #include "toys/ToyProcessor.h"
 #include "toys/ToyTypes.h"
 
@@ -10,6 +11,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <optional>
 
 namespace toys::plugin {
 
@@ -99,6 +101,170 @@ inline double parseSmartParamText(const juce::String& raw, const ParamSpec& spec
 }
 
 // =============================================================================
+// Shared parameter clipboard & async context menu (JUCE_MODAL_LOOPS_PERMITTED=0)
+// =============================================================================
+struct ParamClipboardCache {
+    std::optional<float> value;
+    juce::String formattedText;
+};
+
+inline ParamClipboardCache& getParamClipboard() noexcept {
+    static ParamClipboardCache cache;
+    return cache;
+}
+
+inline std::optional<float> resolvePasteValue(const ParamSpec& spec) {
+    const auto clipText = juce::SystemClipboard::getTextFromClipboard().trim();
+    const auto& cache = getParamClipboard();
+    if (cache.value.has_value() && (clipText.isEmpty() || clipText == cache.formattedText)) {
+        return juce::jlimit(spec.minVal, spec.maxVal, *cache.value);
+    }
+    if (clipText.isNotEmpty()) {
+        if (spec.kind == ParamKind::Bool) {
+            const auto low = clipText.toLowerCase();
+            if (low == "on" || low == "true" || low == "1") return 1.0f;
+            if (low == "off" || low == "false" || low == "0") return 0.0f;
+        }
+        if (spec.kind == ParamKind::Choice) {
+            for (size_t i = 0; i < spec.choices.size(); ++i) {
+                if (clipText.equalsIgnoreCase(spec.choices[i])) return static_cast<float>(i);
+            }
+        }
+        if (clipText.containsAnyOf("0123456789")) {
+            return static_cast<float>(parseSmartParamText(clipText, spec));
+        }
+    }
+    if (cache.value.has_value()) {
+        return juce::jlimit(spec.minVal, spec.maxVal, *cache.value);
+    }
+    return std::nullopt;
+}
+
+inline void showParameterContextMenu(
+    juce::Component& target,
+    const ParamSpec& spec,
+    float currentVal,
+    double hostBpm,
+    std::function<void(float)> applyVal,
+    std::function<void()> openTextEditor = {},
+    std::function<bool()> isLocked = {},
+    std::function<void(bool)> setLocked = {},
+    std::function<void()> unlockAll = {}) {
+    juce::Component::SafePointer<juce::Component> safe(&target);
+    auto safeApply = [safe, applyVal](float v) {
+        if (safe != nullptr && applyVal) applyVal(v);
+    };
+
+    juce::PopupMenu menu;
+    menu.addSectionHeader(juce::String(spec.name).toUpperCase() + ": " + formatParamReadout(spec, currentVal));
+
+    menu.addItem("Reset to Default (" + formatParamReadout(spec, spec.defaultVal) + ")",
+                 true, false, [safeApply, def = spec.defaultVal] { safeApply(def); });
+
+    if (openTextEditor) {
+        menu.addItem(juce::String::fromUTF8("Enter Exact Value\xE2\x80\xA6"),
+                     true, false, [safe, openTextEditor] {
+                         if (safe != nullptr) openTextEditor();
+                     });
+    }
+
+    menu.addSeparator();
+
+    if (spec.kind == ParamKind::Choice && !spec.choices.empty()) {
+        const int curIdx = static_cast<int>(std::round(currentVal));
+        for (size_t i = 0; i < spec.choices.size(); ++i) {
+            const int idx = static_cast<int>(i);
+            menu.addItem(spec.choices[i], true, curIdx == idx,
+                         [safeApply, idx] { safeApply(static_cast<float>(idx)); });
+        }
+    } else if (spec.kind == ParamKind::Bool) {
+        const bool isOn = currentVal >= 0.5f;
+        menu.addItem("ON", true, isOn, [safeApply] { safeApply(1.0f); });
+        menu.addItem("OFF", true, !isOn, [safeApply] { safeApply(0.0f); });
+    } else {
+        const char* unit = spec.unit ? spec.unit : "";
+        if (std::strcmp(unit, "ms") == 0 || std::strcmp(unit, "s") == 0) {
+            const bool inSec = (std::strcmp(unit, "s") == 0);
+            const double safeBpm = (hostBpm > 1.0) ? hostBpm : 120.0;
+            juce::PopupMenu divMenu;
+            for (int i = 0; i < dsp::kNumPreDelayDivisions; ++i) {
+                const float ms = dsp::preDelayDivisionToMs(i, safeBpm);
+                const float val = inSec ? (ms * 0.001f) : ms;
+                if (val >= spec.minVal - 1e-4f && val <= spec.maxVal + 1e-4f) {
+                    const float clamped = juce::jlimit(spec.minVal, spec.maxVal, val);
+                    const bool ticked = std::fabs(currentVal - clamped) <= (inSec ? 0.002f : 0.6f);
+                    const juce::String label = juce::String(dsp::preDelayDivisionLabel(i))
+                                             + "  (" + formatParamReadout(spec, clamped) + ")";
+                    divMenu.addItem(label, true, ticked, [safeApply, clamped] { safeApply(clamped); });
+                }
+            }
+            if (divMenu.getNumItems() > 0) {
+                menu.addSubMenu("Set to Tempo Division (@ " + juce::String(static_cast<int>(std::round(safeBpm))) + " BPM)", divMenu);
+                menu.addSeparator();
+            }
+        }
+
+        if (isBipolarSpec(spec)) {
+            menu.addItem("Minimum (" + formatParamReadout(spec, spec.minVal) + ")",
+                         true, std::fabs(currentVal - spec.minVal) < 1e-3f,
+                         [safeApply, v = spec.minVal] { safeApply(v); });
+            menu.addItem("Center (0)",
+                         true, std::fabs(currentVal) < 1e-3f,
+                         [safeApply] { safeApply(0.0f); });
+            menu.addItem("Maximum (" + formatParamReadout(spec, spec.maxVal) + ")",
+                         true, std::fabs(currentVal - spec.maxVal) < 1e-3f,
+                         [safeApply, v = spec.maxVal] { safeApply(v); });
+        } else {
+            struct PctStop { float norm; const char* label; };
+            static constexpr PctStop kStops[] = {
+                {0.00f, "0% (Min)"}, {0.25f, "25%"}, {0.50f, "50%"}, {0.75f, "75%"}, {1.00f, "100% (Max)"}
+            };
+            for (const auto& st : kStops) {
+                const float v = normToParam(st.norm, spec);
+                const bool ticked = std::fabs(paramToNorm(currentVal, spec) - st.norm) < 0.015f;
+                menu.addItem(juce::String(st.label) + "  (" + formatParamReadout(spec, v) + ")",
+                             true, ticked, [safeApply, v] { safeApply(v); });
+            }
+        }
+    }
+
+    menu.addSeparator();
+    const juce::String copiedFmt = formatParamReadout(spec, currentVal);
+    menu.addItem("Copy Value", true, false, [currentVal, copiedFmt] {
+        auto& cache = getParamClipboard();
+        cache.value = currentVal;
+        cache.formattedText = copiedFmt;
+        juce::SystemClipboard::copyTextToClipboard(copiedFmt);
+    });
+
+    const auto pasteCandidate = resolvePasteValue(spec);
+    menu.addItem(pasteCandidate.has_value()
+                     ? ("Paste Value (" + formatParamReadout(spec, *pasteCandidate) + ")")
+                     : "Paste Value",
+                 pasteCandidate.has_value(), false,
+                 [safeApply, pasteCandidate] {
+                     if (pasteCandidate.has_value()) safeApply(*pasteCandidate);
+                 });
+
+    if (isLocked && setLocked) {
+        menu.addSeparator();
+        const bool locked = isLocked();
+        menu.addItem("Lock Parameter (Keep Across Presets)", true, locked,
+                     [safe, setLocked, next = !locked] {
+                         if (safe != nullptr) setLocked(next);
+                     });
+        if (unlockAll) {
+            menu.addItem("Unlock All Parameters", true, false,
+                         [safe, unlockAll] {
+                             if (safe != nullptr) unlockAll();
+                         });
+        }
+    }
+
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&target));
+}
+
+// =============================================================================
 // AnalogVuMeterComponent — ANSI C16.5 / IEC 60268-17 ballistic spring-mass VU
 // zeta = 0.813, omega_n = 13.52 rad/s -> 99% @ 300ms, +1.24% overshoot
 // =============================================================================
@@ -115,6 +281,11 @@ public:
 
     void setStyle(Style s) noexcept { style_ = s; repaint(); }
     void setLabel(const juce::String& l) { label_ = l; repaint(); }
+
+    void mouseDown(const juce::MouseEvent&) override {
+        peakLedHold_ = 0.0f;
+        repaint();
+    }
 
     // Feeds RMS linear (needle ballistics) and optional fast peak linear (clip LED)
     void setLevel(float rmsLinear, float peakLinear = -1.0f) noexcept {
@@ -150,13 +321,34 @@ public:
         const auto outer = getLocalBounds().toFloat().reduced(0.5f);
         if (outer.getWidth() < 24.0f || outer.getHeight() < 20.0f) return;
 
-        // Recessed Bakelite enclosure
-        g.setColour(juce::Colour(0xFF101114));
-        g.fillRoundedRectangle(outer, 5.0f);
-        g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.10f));
-        g.drawRoundedRectangle(outer, 5.0f, 0.8f);
+        // Double-bezel Bakelite housing
+        juce::ColourGradient house(juce::Colour(0xFF202226), outer.getX(), outer.getY(),
+                                   juce::Colour(0xFF0A0B0D), outer.getX(), outer.getBottom(), false);
+        g.setGradientFill(house);
+        g.fillRoundedRectangle(outer, 5.5f);
+        g.setColour(juce::Colours::black.withAlpha(0.92f));
+        g.drawRoundedRectangle(outer, 5.5f, 1.1f);
+        g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.12f));
+        g.drawRoundedRectangle(outer.reduced(1.0f), 4.5f, 0.8f);
 
-        const auto face = outer.reduced(3.5f);
+        // 4 tiny corner brass mounting screws on Bakelite bezel
+        auto drawBrassPin = [&](float sx, float sy) {
+            const float sr = 1.6f;
+            g.setColour(juce::Colour(0xFF0A0B0D));
+            g.fillEllipse(sx - sr - 0.5f, sy - sr - 0.5f, (sr + 0.5f) * 2.0f, (sr + 0.5f) * 2.0f);
+            g.setColour(juce::Colour(0xFFC8A252));
+            g.fillEllipse(sx - sr, sy - sr, sr * 2.0f, sr * 2.0f);
+            g.setColour(juce::Colour(0xFF1A140A));
+            g.drawLine(sx - sr * 0.65f, sy - sr * 0.25f, sx + sr * 0.65f, sy + sr * 0.25f, 0.6f);
+        };
+        if (outer.getWidth() >= 60.0f && outer.getHeight() >= 42.0f) {
+            drawBrassPin(outer.getX() + 4.2f, outer.getY() + 4.2f);
+            drawBrassPin(outer.getRight() - 4.2f, outer.getY() + 4.2f);
+            drawBrassPin(outer.getX() + 4.2f, outer.getBottom() - 4.2f);
+            drawBrassPin(outer.getRight() - 4.2f, outer.getBottom() - 4.2f);
+        }
+
+        const auto face = outer.reduced(4.5f);
         {
             juce::Graphics::ScopedSaveState ss(g);
             juce::Path clip;
@@ -164,26 +356,27 @@ public:
             g.reduceClipRegion(clip);
 
             const bool isBbc = (style_ == Style::BbcBlack);
-            const juce::Colour bg = isBbc ? juce::Colour(0xFF181A1C)
+            const juce::Colour bg = isBbc ? juce::Colour(0xFF15171A)
                                           : (style_ == Style::WestonBuff ? juce::Colour(0xFFF5E6C4)
-                                                                         : juce::Colour(0xFFE8D5A8));
+                                                                         : juce::Colour(0xFFE7D3A3));
             g.setColour(bg);
             g.fillRect(face);
 
-            // Incandescent #47 dual tungsten bulb glow for vintage dials
+            // Signal-reactive incandescent #47 dual tungsten bulb glow for vintage dials
             if (!isBbc) {
-                const float glowAlpha = style_ == Style::VintageAged ? 0.50f : 0.30f;
-                juce::ColourGradient bL(juce::Colour(0xFFFFC680).withAlpha(glowAlpha),
-                                        face.getX() + face.getWidth() * 0.24f, face.getBottom() - 2.0f,
-                                        juce::Colour(0xFFFFC680).withAlpha(0.0f),
-                                        face.getX() + face.getWidth() * 0.24f, face.getY() - face.getHeight() * 0.1f, true);
+                const float sigGlow = juce::jlimit(0.0f, 0.16f, needlePos_ * 0.16f);
+                const float glowAlpha = (style_ == Style::VintageAged ? 0.46f : 0.28f) + sigGlow;
+                juce::ColourGradient bL(juce::Colour(0xFFFFCA82).withAlpha(glowAlpha),
+                                        face.getX() + face.getWidth() * 0.22f, face.getBottom() - 1.0f,
+                                        juce::Colour(0xFFFFCA82).withAlpha(0.0f),
+                                        face.getX() + face.getWidth() * 0.22f, face.getY() - face.getHeight() * 0.15f, true);
                 g.setGradientFill(bL);
                 g.fillRect(face);
 
-                juce::ColourGradient bR(juce::Colour(0xFFFFC680).withAlpha(glowAlpha),
-                                        face.getRight() - face.getWidth() * 0.24f, face.getBottom() - 2.0f,
-                                        juce::Colour(0xFFFFC680).withAlpha(0.0f),
-                                        face.getRight() - face.getWidth() * 0.24f, face.getY() - face.getHeight() * 0.1f, true);
+                juce::ColourGradient bR(juce::Colour(0xFFFFCA82).withAlpha(glowAlpha),
+                                        face.getRight() - face.getWidth() * 0.22f, face.getBottom() - 1.0f,
+                                        juce::Colour(0xFFFFCA82).withAlpha(0.0f),
+                                        face.getRight() - face.getWidth() * 0.22f, face.getY() - face.getHeight() * 0.15f, true);
                 g.setGradientFill(bR);
                 g.fillRect(face);
             }
@@ -199,16 +392,39 @@ public:
             const juce::Colour ink = isBbc ? juce::Colour(0xFFEBE8E0) : juce::Colour(0xFF1F1B16);
             const juce::Colour redZone = juce::Colour(0xFFCC3333);
 
-            // Scale arcs
+            // Secondary % modulation arc (0..100% mapped beneath dB scale)
+            if (face.getHeight() >= 42.0f) {
+                const float pctR = arcR - 6.8f;
+                juce::Path pctArc;
+                pctArc.addCentredArc(cx, cy, pctR, pctR, 0.0f, aMin, aZero, true);
+                g.setColour(ink.withAlpha(0.38f));
+                g.strokePath(pctArc, juce::PathStrokeType(0.75f));
+                g.setFont(juce::FontOptions(juce::jlimit(5.5f, 7.2f, face.getHeight() * 0.11f)));
+                for (int p : {0, 50, 100}) {
+                    const float pn = (p == 0) ? 0.02f : (p == 50 ? 0.38f : vuDbToNeedle01(0.0f));
+                    const float pa = aMin + pn * (aMax - aMin);
+                    const float psa = std::sin(pa), pca = -std::cos(pa);
+                    g.drawLine(cx + psa * (pctR - 2.2f), cy + pca * (pctR - 2.2f),
+                               cx + psa * (pctR + 1.0f), cy + pca * (pctR + 1.0f), 0.7f);
+                    if (face.getHeight() >= 54.0f) {
+                        g.drawText(juce::String(p),
+                                   static_cast<int>(cx + psa * (pctR - 7.5f) - 10.0f),
+                                   static_cast<int>(cy + pca * (pctR - 7.5f) - 4.0f),
+                                   20, 8, juce::Justification::centred);
+                    }
+                }
+            }
+
+            // Primary dB scale arcs
             juce::Path mainArc;
             mainArc.addCentredArc(cx, cy, arcR, arcR, 0.0f, aMin, aZero, true);
-            g.setColour(ink.withAlpha(0.85f));
-            g.strokePath(mainArc, juce::PathStrokeType(1.1f));
+            g.setColour(ink.withAlpha(0.88f));
+            g.strokePath(mainArc, juce::PathStrokeType(1.15f));
 
             juce::Path redArc;
             redArc.addCentredArc(cx, cy, arcR, arcR, 0.0f, aZero, aMax, true);
             g.setColour(redZone);
-            g.strokePath(redArc, juce::PathStrokeType(2.4f));
+            g.strokePath(redArc, juce::PathStrokeType(2.5f));
 
             // Ticks & numerals
             static constexpr float kTicks[] = {-20.0f, -10.0f, -7.0f, -5.0f, -3.0f, 0.0f, 1.0f, 2.0f, 3.0f};
@@ -233,33 +449,53 @@ public:
             }
 
             // Center printed "VU" badge
-            g.setColour(ink.withAlpha(0.76f));
+            g.setColour(ink.withAlpha(0.80f));
             g.setFont(juce::FontOptions(juce::jlimit(8.0f, 11.0f, face.getHeight() * 0.19f), juce::Font::bold));
             g.drawText(label_, static_cast<int>(face.getX()), static_cast<int>(face.getY() + face.getHeight() * 0.56f),
                        static_cast<int>(face.getWidth()), 14, juce::Justification::centred);
 
-            // Moving-coil needle + soft shadow on dial paper
+            // Tapered spade/lance moving-coil needle + parallax shadow
             const float na = aMin + needlePos_ * (aMax - aMin);
-            const float tipR = arcR + 1.8f;
-            const float nx = cx + std::sin(na) * tipR;
-            const float ny = cy - std::cos(na) * tipR;
-            if (!isBbc) {
-                g.setColour(juce::Colour(0xFF1A1208).withAlpha(0.28f));
-                g.drawLine(cx + 1.8f, cy + 1.8f, nx + 1.8f, ny + 1.8f, 1.8f);
-            }
-            g.setColour(isBbc ? juce::Colour(0xFFF5F2EC) : juce::Colour(0xFF1A1A1A));
-            g.drawLine(cx, cy, nx, ny, isBbc ? 1.2f : 1.7f);
+            const float tipR = arcR + 2.2f;
+            juce::Path lance;
+            lance.startNewSubPath(0.0f, -tipR);
+            lance.lineTo(1.25f, -tipR * 0.28f);
+            lance.lineTo(1.85f, -tipR * 0.18f);
+            lance.lineTo(1.1f, 0.0f);
+            lance.lineTo(-1.1f, 0.0f);
+            lance.lineTo(-1.85f, -tipR * 0.18f);
+            lance.lineTo(-1.25f, -tipR * 0.28f);
+            lance.closeSubPath();
 
-            // Lower pivot cap
-            const float capR = juce::jmin(12.0f, face.getHeight() * 0.22f);
-            g.setColour(juce::Colour(0xFF18191C));
+            if (!isBbc) {
+                juce::Path shadow(lance);
+                shadow.applyTransform(juce::AffineTransform::rotation(na).translated(cx + 2.1f, cy + 2.2f));
+                g.setColour(juce::Colour(0xFF1A1208).withAlpha(0.28f));
+                g.fillPath(shadow);
+            }
+            lance.applyTransform(juce::AffineTransform::rotation(na).translated(cx, cy));
+            g.setColour(isBbc ? juce::Colour(0xFFF5F2EC) : juce::Colour(0xFF181614));
+            g.fillPath(lance);
+
+            // Lower pivot cap + brass zero-adjust slotted screw
+            const float capR = juce::jmin(12.5f, face.getHeight() * 0.22f);
+            g.setColour(juce::Colour(0xFF141518));
             g.fillEllipse(cx - capR, face.getBottom() - capR * 0.55f, capR * 2.0f, capR * 2.0f);
+            g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.12f));
+            g.drawEllipse(cx - capR, face.getBottom() - capR * 0.55f, capR * 2.0f, capR * 2.0f, 0.8f);
+
+            const float zR = juce::jmin(3.5f, capR * 0.34f);
+            const float zY = face.getBottom() - zR * 0.25f;
+            g.setColour(juce::Colour(0xFFC8A252));
+            g.fillEllipse(cx - zR, zY - zR, zR * 2.0f, zR * 2.0f);
+            g.setColour(juce::Colour(0xFF1F160A));
+            g.drawLine(cx - zR * 0.72f, zY, cx + zR * 0.72f, zY, 0.8f);
 
             // Recessed inner shadow & diagonal curved glass reflection
-            juce::ColourGradient topSh(juce::Colours::black.withAlpha(0.45f), face.getX(), face.getY(),
-                                       juce::Colours::transparentBlack, face.getX(), face.getY() + 10.0f, false);
+            juce::ColourGradient topSh(juce::Colours::black.withAlpha(0.48f), face.getX(), face.getY(),
+                                       juce::Colours::transparentBlack, face.getX(), face.getY() + 11.0f, false);
             g.setGradientFill(topSh);
-            g.fillRect(face.getX(), face.getY(), face.getWidth(), 10.0f);
+            g.fillRect(face.getX(), face.getY(), face.getWidth(), 11.0f);
 
             juce::ColourGradient glass(juce::Colours::white.withAlpha(0.14f), face.getX(), face.getY(),
                                        juce::Colours::transparentWhite, face.getCentreX(), face.getCentreY(), false);
@@ -269,17 +505,25 @@ public:
                               face.getX(), face.getBottom() * 0.7f);
             g.fillPath(sheen);
 
-            // Peak / Clip LED corner indicator
+            // Domed ruby PK LED with chrome collar bezel
+            const float px = face.getRight() - 9.5f;
+            const float py = face.getY() + 7.0f;
             const float pr = 3.2f;
             const bool clipOn = peakLedHold_ > 0.0f;
-            g.setColour(clipOn ? juce::Colour(0xFFFF4A38) : juce::Colour(0xFF3A1816));
-            g.fillEllipse(face.getRight() - 9.0f - pr, face.getY() + 6.0f - pr, pr * 2.0f, pr * 2.0f);
             if (clipOn) {
-                g.setColour(juce::Colour(0xFFFFD0B0).withAlpha(0.6f));
-                g.fillEllipse(face.getRight() - 9.0f - 1.4f, face.getY() + 6.0f - 1.4f, 2.8f, 2.8f);
+                juce::ColourGradient bloom(juce::Colour(0xFFFF3A28).withAlpha(0.45f), px, py,
+                                           juce::Colour(0xFFFF3A28).withAlpha(0.0f), px + pr * 2.6f, py + pr * 2.6f, true);
+                g.setGradientFill(bloom);
+                g.fillEllipse(px - pr * 2.6f, py - pr * 2.6f, pr * 5.2f, pr * 5.2f);
             }
+            g.setColour(juce::Colour(0xFF9EA4AC));
+            g.fillEllipse(px - pr - 1.0f, py - pr - 1.0f, (pr + 1.0f) * 2.0f, (pr + 1.0f) * 2.0f);
+            g.setColour(clipOn ? juce::Colour(0xFFFF3E2E) : juce::Colour(0xFF3E1310));
+            g.fillEllipse(px - pr, py - pr, pr * 2.0f, pr * 2.0f);
+            g.setColour(juce::Colours::white.withAlpha(clipOn ? 0.78f : 0.28f));
+            g.fillEllipse(px - pr * 0.55f, py - pr * 0.6f, 2.2f, 1.6f);
         }
-        g.setColour(juce::Colours::black.withAlpha(0.8f));
+        g.setColour(juce::Colours::black.withAlpha(0.88f));
         g.drawRoundedRectangle(face, 3.0f, 1.0f);
     }
 
@@ -312,6 +556,12 @@ public:
                        const juce::String& label = "")
         : mode_(m), orient_(o), numSegs_(juce::jlimit(5, 20, segs)), label_(label) {
         setOpaque(false);
+    }
+
+    void mouseDown(const juce::MouseEvent&) override {
+        peakHold_ = 0.0f;
+        holdTimer_ = 0.0f;
+        repaint();
     }
 
     void setLevel(float linear) noexcept {
@@ -360,14 +610,16 @@ public:
             g.drawText(label_, lblArea.toNearestInt(), juce::Justification::centred);
         }
 
-        // Smoked acrylic recessed bezel
-        g.setColour(juce::Colour(0xFF0C0D0E));
-        g.fillRoundedRectangle(well, 2.5f);
-        g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.09f));
-        g.drawRoundedRectangle(well, 2.5f, 0.75f);
+        // Recessed optical trough
+        g.setColour(juce::Colour(0xFF07080A));
+        g.fillRoundedRectangle(well, 2.8f);
+        g.setColour(juce::Colours::black.withAlpha(0.85f));
+        g.drawRoundedRectangle(well, 2.8f, 0.9f);
+        g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.10f));
+        g.drawRoundedRectangle(well.expanded(0.4f), 3.0f, 0.65f);
 
-        const auto inner = well.reduced(2.0f);
-        const float gap = 1.6f;
+        const auto inner = well.reduced(2.2f);
+        const float gap = 2.0f;
         const bool isVert = (orient_ == Orientation::Vertical);
         const float segLen = ((isVert ? inner.getHeight() : inner.getWidth()) - gap * static_cast<float>(numSegs_ - 1))
                            / static_cast<float>(numSegs_);
@@ -390,27 +642,43 @@ public:
                 onCol = t < 0.65f ? juce::Colour(0xFF68B25E)
                                   : (t < 0.86f ? juce::Colour(0xFFE5A93B) : juce::Colour(0xFFD94236));
             }
-            const juce::Colour offCol = onCol.darker(2.4f).withAlpha(0.55f);
+            const juce::Colour offCol = onCol.interpolatedWith(juce::Colour(0xFF282018), 0.55f).darker(2.2f).withAlpha(0.55f);
 
-            const bool isLit = (i < activeCount) || (i == peakIdx && peakHold_ > 0.03f) || (i == instantIdx);
+            const bool isPeak = (i == peakIdx && peakHold_ > 0.03f);
+            const bool isLit = (i < activeCount) || isPeak || (i == instantIdx);
             juce::Rectangle<float> sr;
             if (isVert) {
                 const float y = (mode_ == Mode::GainReduction)
                                     ? (inner.getY() + static_cast<float>(i) * (segLen + gap))
                                     : (inner.getBottom() - static_cast<float>(i + 1) * segLen - static_cast<float>(i) * gap);
                 sr = {inner.getX(), y, inner.getWidth(), segLen};
+                // Dark optical divider rib beneath segment
+                if (i + 1 < numSegs_) {
+                    g.setColour(juce::Colour(0xFF030405));
+                    g.fillRect(inner.getX() - 0.5f, sr.getBottom() + 0.4f, inner.getWidth() + 1.0f, 1.2f);
+                }
             } else {
                 const float x = (mode_ == Mode::GainReduction)
                                     ? (inner.getRight() - static_cast<float>(i + 1) * segLen - static_cast<float>(i) * gap)
                                     : (inner.getX() + static_cast<float>(i) * (segLen + gap));
                 sr = {x, inner.getY(), segLen, inner.getHeight()};
+                if (i + 1 < numSegs_) {
+                    g.setColour(juce::Colour(0xFF030405));
+                    g.fillRect(sr.getRight() + 0.4f, inner.getY() - 0.5f, 1.2f, inner.getHeight() + 1.0f);
+                }
             }
 
-            g.setColour(isLit ? onCol : offCol);
-            g.fillRoundedRectangle(sr, 1.0f);
             if (isLit) {
-                g.setColour(juce::Colours::white.withAlpha(0.22f));
-                g.fillRect(sr.getX() + 0.5f, sr.getY() + 0.5f, sr.getWidth() - 1.0f, juce::jmin(1.1f, sr.getHeight() * 0.35f));
+                g.setColour(onCol.withAlpha(0.28f));
+                g.fillRoundedRectangle(sr.expanded(1.0f), 1.6f);
+                g.setColour(isPeak ? onCol.interpolatedWith(juce::Colour(0xFFFFF4D8), 0.35f) : onCol);
+                g.fillRoundedRectangle(sr, 1.0f);
+                // Top specular glint inside light pipe
+                g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(isPeak ? 0.65f : 0.30f));
+                g.fillRect(sr.getX() + 0.5f, sr.getY() + 0.4f, juce::jmax(1.0f, sr.getWidth() - 1.0f), juce::jmin(1.2f, sr.getHeight() * 0.35f));
+            } else {
+                g.setColour(offCol);
+                g.fillRoundedRectangle(sr, 1.0f);
             }
         }
     }
@@ -427,7 +695,7 @@ private:
 };
 
 // =============================================================================
-// HardwareKnob — JUCE Slider w/ 200px drag, Alt/DblClick reset, skew, tooltips
+// HardwareKnob — Jump-free delta-anchored drag, wheel, context menu & lock
 // =============================================================================
 class HardwareKnob final : public juce::Slider {
 public:
@@ -470,7 +738,8 @@ public:
             getProperties().set("warnHigh", true);
         }
 
-        const juce::String tip = juce::String(spec.name) + " (Shift+drag: fine | Dbl-click/Alt+click: reset)";
+        const juce::String tip = juce::String(spec.name) +
+                                 " (Wheel=adjust | Shift=5x fine | Mid/Alt/Dbl=reset | Right-click=menu)";
         setTooltip(tip);
         setTitle(spec.name);
         setDescription(tip);
@@ -478,6 +747,17 @@ public:
     }
 
     std::function<void(const juce::String&)> onHoverHint;
+    std::function<double()> getBpmFn;
+    std::function<bool()> isLockedFn;
+    std::function<void(bool)> setLockedFn;
+    std::function<void()> unlockAllFn;
+    std::function<void()> beginGestureFn;
+    std::function<void()> endGestureFn;
+
+    void setLockedState(bool locked) {
+        getProperties().set("locked", locked);
+        repaint();
+    }
 
     void setModDelta(float delta) noexcept {
         const float prev = getProperties().contains("modDelta") ? static_cast<float>(getProperties()["modDelta"]) : 0.0f;
@@ -488,20 +768,127 @@ public:
     }
 
     void mouseDown(const juce::MouseEvent& e) override {
-        if (e.mods.isAltDown()) {
-            setValue(spec_.defaultVal, juce::sendNotificationSync);
+        if (e.mods.isPopupMenu()) {
+            const double bpm = getBpmFn ? getBpmFn() : 120.0;
+            showParameterContextMenu(
+                *this, spec_, static_cast<float>(getValue()), bpm,
+                [this](float v) {
+                    if (beginGestureFn) beginGestureFn();
+                    setValue(v, juce::sendNotificationSync);
+                    if (endGestureFn) endGestureFn();
+                },
+                [this] { showTextBox(); },
+                isLockedFn, setLockedFn, unlockAllFn);
             return;
         }
-        juce::Slider::mouseDown(e);
+
+        lastDragY_ = e.position.y;
+        dragNorm_ = valueToProportionOfLength(getValue());
+        dragMoved_ = false;
+        dragging_ = true;
+        dragGestureStarted_ = false;
+        middleDown_ = e.mods.isMiddleButtonDown();
+        modResetCandidate_ = e.mods.isAltDown() || e.mods.isCommandDown() || e.mods.isCtrlDown() || middleDown_;
+
+        if (!modResetCandidate_) {
+            startedDragging();
+            dragGestureStarted_ = true;
+            if (beginGestureFn) beginGestureFn();
+        }
+        repaint();
+    }
+
+    void mouseDrag(const juce::MouseEvent& e) override {
+        if (!dragging_) return;
+
+        const float dy = lastDragY_ - e.position.y;
+        lastDragY_ = e.position.y;
+
+        if (!dragMoved_ && e.getDistanceFromDragStart() > 3) {
+            dragMoved_ = true;
+        }
+        if (modResetCandidate_ && !dragMoved_) return;
+
+        if (!dragGestureStarted_) {
+            startedDragging();
+            dragGestureStarted_ = true;
+            if (beginGestureFn) beginGestureFn();
+        }
+
+        const bool fine = e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown() || middleDown_;
+        dragNorm_ = juce::jlimit(0.0, 1.0, dragNorm_ + dy * (fine ? 0.001 : 0.005));
+        setValue(proportionOfLengthToValue(dragNorm_), juce::sendNotificationSync);
+    }
+
+    void mouseUp(const juce::MouseEvent&) override {
+        if (!dragging_) return;
+        const bool doReset = (!dragMoved_ && modResetCandidate_);
+        dragging_ = false;
+
+        if (doReset) {
+            if (!dragGestureStarted_ && beginGestureFn) beginGestureFn();
+            setValue(spec_.defaultVal, juce::sendNotificationSync);
+            if (!dragGestureStarted_ && endGestureFn) endGestureFn();
+        }
+        if (dragGestureStarted_) {
+            dragGestureStarted_ = false;
+            if (endGestureFn) endGestureFn();
+            stoppedDragging();
+        }
+        modResetCandidate_ = false;
+        middleDown_ = false;
+        dragMoved_ = false;
+        repaint();
+    }
+
+    void mouseDoubleClick(const juce::MouseEvent& e) override {
+        if (e.mods.isShiftDown()) {
+            showTextBox();
+        } else {
+            const bool ownGesture = !dragGestureStarted_;
+            if (ownGesture && beginGestureFn) beginGestureFn();
+            setValue(spec_.defaultVal, juce::sendNotificationSync);
+            if (ownGesture && endGestureFn) endGestureFn();
+        }
+    }
+
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override {
+        const float raw = std::fabs(wheel.deltaY) >= std::fabs(wheel.deltaX) ? wheel.deltaY : wheel.deltaX;
+        if (std::fabs(raw) < 1e-5f) return;
+
+        if (spec_.isStepped || spec_.kind != ParamKind::Float) {
+            wheelAcc_ += raw;
+            const float stepVal = (spec_.step > 0.0f) ? spec_.step : 1.0f;
+            constexpr float kThresh = 0.18f;
+            if (std::fabs(wheelAcc_) >= kThresh) {
+                const int steps = static_cast<int>(wheelAcc_ / kThresh);
+                wheelAcc_ -= static_cast<float>(steps) * kThresh;
+                const double next = juce::jlimit(static_cast<double>(spec_.minVal),
+                                                 static_cast<double>(spec_.maxVal),
+                                                 getValue() + static_cast<double>(steps) * stepVal);
+                if (beginGestureFn) beginGestureFn();
+                setValue(next, juce::sendNotificationSync);
+                if (endGestureFn) endGestureFn();
+            }
+        } else {
+            const bool fine = e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown();
+            const double stepScale = fine ? 0.028 : 0.14;
+            const double nextNorm = juce::jlimit(0.0, 1.0, valueToProportionOfLength(getValue()) + raw * stepScale);
+            if (beginGestureFn) beginGestureFn();
+            setValue(proportionOfLengthToValue(nextNorm), juce::sendNotificationSync);
+            if (endGestureFn) endGestureFn();
+        }
     }
 
     void mouseEnter(const juce::MouseEvent& e) override {
         emitHint();
+        repaint();
         juce::Slider::mouseEnter(e);
     }
 
     void mouseExit(const juce::MouseEvent& e) override {
         if (onHoverHint) onHoverHint({});
+        repaint();
         juce::Slider::mouseExit(e);
     }
 
@@ -513,15 +900,221 @@ public:
 private:
     void emitHint() const {
         if (onHoverHint) {
-            onHoverHint(juce::String(spec_.name).toUpperCase() + "  ·  " +
+            onHoverHint(juce::String(spec_.name).toUpperCase() +
+                        juce::String::fromUTF8("  \xC2\xB7  ") +
                         formatParamReadout(spec_, static_cast<float>(getValue())) +
-                        "   —   Shift=5× fine · Dbl-click/Alt=reset · Default " +
-                        formatParamReadout(spec_, spec_.defaultVal));
+                        juce::String::fromUTF8("   \xE2\x80\x94   Wheel=adjust \xC2\xB7 Shift=5\xC3\x97 fine \xC2\xB7 Mid/Alt/Dbl=reset \xC2\xB7 Right-click=menu"));
         }
     }
 
     ParamSpec spec_;
-    const ParamSpec* specPtr_ = nullptr;
+    float lastDragY_ = 0.0f;
+    double dragNorm_ = 0.0;
+    bool dragMoved_ = false;
+    bool dragging_ = false;
+    bool dragGestureStarted_ = false;
+    bool middleDown_ = false;
+    bool modResetCandidate_ = false;
+    float wheelAcc_ = 0.0f;
+};
+
+// =============================================================================
+// HardwareComboBox — Wheel-stepping, middle/alt reset, right-click menu & lock
+// =============================================================================
+class HardwareComboBox final : public juce::ComboBox {
+public:
+    explicit HardwareComboBox(const juce::String& name = {}) : juce::ComboBox(name) {}
+
+    void attachParamSpec(const ParamSpec& spec) {
+        spec_ = spec;
+        hasParamSpec_ = true;
+        setTooltip(juce::String(spec.name) + " (Wheel=cycle | Mid/Alt=reset | Right-click=menu)");
+    }
+
+    void setLockedState(bool locked) {
+        getProperties().set("locked", locked);
+        repaint();
+    }
+
+    std::function<void(const juce::String&)> onHoverHint;
+    std::function<double()> getBpmFn;
+    std::function<bool()> isLockedFn;
+    std::function<void(bool)> setLockedFn;
+    std::function<void()> unlockAllFn;
+    std::function<void()> beginGestureFn;
+    std::function<void()> endGestureFn;
+
+    void mouseDown(const juce::MouseEvent& e) override {
+        if (hasParamSpec_) {
+            if (e.mods.isMiddleButtonDown() || e.mods.isAltDown()) {
+                const int defId = static_cast<int>(std::round(spec_.defaultVal)) + 1;
+                if (beginGestureFn) beginGestureFn();
+                setSelectedId(defId, juce::sendNotificationSync);
+                if (endGestureFn) endGestureFn();
+                return;
+            }
+            if (e.mods.isPopupMenu()) {
+                const double bpm = getBpmFn ? getBpmFn() : 120.0;
+                showParameterContextMenu(
+                    *this, spec_, static_cast<float>(juce::jmax(0, getSelectedId() - 1)), bpm,
+                    [this](float v) {
+                        const int nextId = static_cast<int>(std::round(v)) + 1;
+                        if (beginGestureFn) beginGestureFn();
+                        setSelectedId(nextId, juce::sendNotificationSync);
+                        if (endGestureFn) endGestureFn();
+                    },
+                    {}, isLockedFn, setLockedFn, unlockAllFn);
+                return;
+            }
+        }
+        juce::ComboBox::mouseDown(e);
+    }
+
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) override {
+        const float raw = std::fabs(wheel.deltaY) >= std::fabs(wheel.deltaX) ? wheel.deltaY : wheel.deltaX;
+        if (std::fabs(raw) < 1e-5f) return;
+
+        wheelAcc_ += raw;
+        constexpr float kThresh = 0.18f;
+        if (std::fabs(wheelAcc_) < kThresh) return;
+
+        const int dir = (wheelAcc_ > 0.0f) ? -1 : 1;
+        wheelAcc_ = 0.0f;
+
+        const int n = getNumItems();
+        if (n <= 0) return;
+        int idx = getSelectedItemIndex();
+        if (idx < 0) idx = (dir > 0) ? -1 : n;
+
+        for (int tries = 0; tries < n; ++tries) {
+            idx += dir;
+            if (idx < 0 || idx >= n) break;
+            const int id = getItemId(idx);
+            if (id != 0 && isItemEnabled(id)) {
+                if (beginGestureFn) beginGestureFn();
+                setSelectedId(id, juce::sendNotificationSync);
+                if (endGestureFn) endGestureFn();
+                emitHint();
+                return;
+            }
+        }
+    }
+
+    void mouseEnter(const juce::MouseEvent& e) override {
+        emitHint();
+        repaint();
+        juce::ComboBox::mouseEnter(e);
+    }
+
+    void mouseExit(const juce::MouseEvent& e) override {
+        if (hasParamSpec_ && onHoverHint) onHoverHint({});
+        repaint();
+        juce::ComboBox::mouseExit(e);
+    }
+
+private:
+    void emitHint() const {
+        if (hasParamSpec_ && onHoverHint) {
+            onHoverHint(juce::String(spec_.name).toUpperCase() +
+                        juce::String::fromUTF8("  \xC2\xB7  ") +
+                        getText() +
+                        juce::String::fromUTF8("   \xE2\x80\x94   Wheel=cycle \xC2\xB7 Mid/Alt=reset \xC2\xB7 Right-click=menu"));
+        }
+    }
+
+    ParamSpec spec_{};
+    bool hasParamSpec_ = false;
+    float wheelAcc_ = 0.0f;
+};
+
+// =============================================================================
+// HardwareToggleButton — Wheel on/off, middle/alt reset, right-click menu & lock
+// =============================================================================
+class HardwareToggleButton final : public juce::ToggleButton {
+public:
+    explicit HardwareToggleButton(const juce::String& name = {}) : juce::ToggleButton(name) {}
+
+    void attachParamSpec(const ParamSpec& spec) {
+        spec_ = spec;
+        hasParamSpec_ = true;
+        setTooltip(juce::String(spec.name) + " (Click/Wheel=toggle | Mid/Alt=reset | Right-click=menu)");
+    }
+
+    void setLockedState(bool locked) {
+        getProperties().set("locked", locked);
+        repaint();
+    }
+
+    std::function<void(const juce::String&)> onHoverHint;
+    std::function<double()> getBpmFn;
+    std::function<bool()> isLockedFn;
+    std::function<void(bool)> setLockedFn;
+    std::function<void()> unlockAllFn;
+    std::function<void()> beginGestureFn;
+    std::function<void()> endGestureFn;
+
+    void mouseDown(const juce::MouseEvent& e) override {
+        if (hasParamSpec_) {
+            if (e.mods.isMiddleButtonDown() || e.mods.isAltDown()) {
+                if (beginGestureFn) beginGestureFn();
+                setToggleState(spec_.defaultVal >= 0.5f, juce::sendNotificationSync);
+                if (endGestureFn) endGestureFn();
+                return;
+            }
+            if (e.mods.isPopupMenu()) {
+                const double bpm = getBpmFn ? getBpmFn() : 120.0;
+                showParameterContextMenu(
+                    *this, spec_, getToggleState() ? 1.0f : 0.0f, bpm,
+                    [this](float v) {
+                        if (beginGestureFn) beginGestureFn();
+                        setToggleState(v >= 0.5f, juce::sendNotificationSync);
+                        if (endGestureFn) endGestureFn();
+                    },
+                    {}, isLockedFn, setLockedFn, unlockAllFn);
+                return;
+            }
+        }
+        juce::ToggleButton::mouseDown(e);
+    }
+
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) override {
+        if (!hasParamSpec_) return;
+        const float raw = std::fabs(wheel.deltaY) >= std::fabs(wheel.deltaX) ? wheel.deltaY : wheel.deltaX;
+        if (raw > 0.08f && !getToggleState()) {
+            if (beginGestureFn) beginGestureFn();
+            setToggleState(true, juce::sendNotificationSync);
+            if (endGestureFn) endGestureFn();
+            emitHint();
+        } else if (raw < -0.08f && getToggleState()) {
+            if (beginGestureFn) beginGestureFn();
+            setToggleState(false, juce::sendNotificationSync);
+            if (endGestureFn) endGestureFn();
+            emitHint();
+        }
+    }
+
+    void mouseEnter(const juce::MouseEvent& e) override {
+        emitHint();
+        juce::ToggleButton::mouseEnter(e);
+    }
+
+    void mouseExit(const juce::MouseEvent& e) override {
+        if (hasParamSpec_ && onHoverHint) onHoverHint({});
+        juce::ToggleButton::mouseExit(e);
+    }
+
+private:
+    void emitHint() const {
+        if (hasParamSpec_ && onHoverHint) {
+            onHoverHint(juce::String(spec_.name).toUpperCase() +
+                        juce::String::fromUTF8("  \xC2\xB7  ") +
+                        (getToggleState() ? "ON" : "OFF") +
+                        juce::String::fromUTF8("   \xE2\x80\x94   Wheel=ON/OFF \xC2\xB7 Mid/Alt=reset \xC2\xB7 Right-click=menu"));
+        }
+    }
+
+    ParamSpec spec_{};
+    bool hasParamSpec_ = false;
 };
 
 // =============================================================================
@@ -561,9 +1154,34 @@ public:
     std::function<void(int paramIdx)> endGesture;
     std::function<void(int slotIdx)> onSelectSlot;
     std::function<void(const juce::String&)> onHoverHint;
+    std::function<double()> getBpmFn;
 
     void mouseDown(const juce::MouseEvent& e) override {
         const auto pos = e.position;
+        if (e.mods.isPopupMenu()) {
+            juce::Component::SafePointer<InteractiveVizComponent> safe(this);
+            juce::PopupMenu menu;
+            menu.addSectionHeader(juce::String(meta_.name).toUpperCase() + " DISPLAY");
+            menu.addItem("Reset Display Parameters to Default", true, false, [safe] {
+                if (safe == nullptr) return;
+                if (safe->toyId_ == ToyId::KlangQ) {
+                    for (int h = 0; h < 3; ++h) {
+                        safe->beginHandleGestures(h);
+                        safe->resetHandle(h);
+                        safe->endHandleGestures(h);
+                    }
+                } else {
+                    safe->beginHandleGestures(0);
+                    safe->resetHandle(0);
+                    safe->endHandleGestures(0);
+                }
+                safe->emitHoverHint();
+                safe->repaint();
+            });
+            menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this));
+            return;
+        }
+
         if (toyId_ == ToyId::ToyBoxRack && !slotStripArea().isEmpty() && slotStripArea().contains(pos)) {
             const auto sa = slotStripArea();
             const int sIdx = juce::jlimit(0, kMaxRackSlots - 1,
@@ -571,25 +1189,53 @@ public:
             if (onSelectSlot) onSelectSlot(sIdx);
             return;
         }
+
         activeHandle_ = pickHandle(pos);
         lastDragPos_ = pos;
-        if (activeHandle_ >= 0) {
+        dragMoved_ = false;
+        gestureActive_ = false;
+        middleDown_ = e.mods.isMiddleButtonDown();
+        modResetCandidate_ = e.mods.isAltDown() || middleDown_;
+
+        if (activeHandle_ >= 0 && !modResetCandidate_) {
             beginHandleGestures(activeHandle_);
-            applyDrag(pos, e.mods.isShiftDown(), true);
+            gestureActive_ = true;
+            const bool fine = e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown();
+            applyDrag(pos, fine, true);
         }
     }
 
     void mouseDrag(const juce::MouseEvent& e) override {
-        if (activeHandle_ >= 0) {
-            applyDrag(e.position, e.mods.isShiftDown(), false);
-            lastDragPos_ = e.position;
+        if (activeHandle_ < 0) return;
+        if (!dragMoved_ && e.getDistanceFromDragStart() > 3) {
+            dragMoved_ = true;
         }
+        if (modResetCandidate_ && !dragMoved_) return;
+
+        if (!gestureActive_) {
+            beginHandleGestures(activeHandle_);
+            gestureActive_ = true;
+        }
+        const bool fine = e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown() || middleDown_;
+        applyDrag(e.position, fine, false);
+        lastDragPos_ = e.position;
     }
 
     void mouseUp(const juce::MouseEvent&) override {
         if (activeHandle_ >= 0) {
-            endHandleGestures(activeHandle_);
+            if (!dragMoved_ && modResetCandidate_) {
+                beginHandleGestures(activeHandle_);
+                resetHandle(activeHandle_);
+                endHandleGestures(activeHandle_);
+            } else if (gestureActive_) {
+                endHandleGestures(activeHandle_);
+            }
             activeHandle_ = -1;
+            gestureActive_ = false;
+            modResetCandidate_ = false;
+            middleDown_ = false;
+            dragMoved_ = false;
+            emitHoverHint();
             repaint();
         }
     }
@@ -597,7 +1243,82 @@ public:
     void mouseDoubleClick(const juce::MouseEvent& e) override {
         const int h = pickHandle(e.position);
         if (h < 0) return;
+        const bool ownGesture = !gestureActive_;
+        if (ownGesture) beginHandleGestures(h);
         resetHandle(h);
+        if (ownGesture) endHandleGestures(h);
+        emitHoverHint();
+        repaint();
+    }
+
+    void mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel) override {
+        const float raw = std::fabs(wheel.deltaY) >= std::fabs(wheel.deltaX) ? wheel.deltaY : wheel.deltaX;
+        if (std::fabs(raw) < 1e-5f) return;
+
+        const bool fine = e.mods.isShiftDown() || e.mods.isCommandDown() || e.mods.isCtrlDown();
+        auto nudgeFloat = [this, raw, fine](int idx) {
+            if (idx < 0 || idx >= static_cast<int>(meta_.params.size())) return;
+            const auto& ps = meta_.params[static_cast<size_t>(idx)];
+            const float curNorm = paramToNorm(readP(idx), ps);
+            const float nextNorm = juce::jlimit(0.0f, 1.0f, curNorm + raw * (fine ? 0.028f : 0.14f));
+            callBegin(idx);
+            writeP(idx, normToParam(nextNorm, ps));
+            callEnd(idx);
+        };
+        auto stepChoice = [this, raw](int idx) {
+            if (idx < 0 || idx >= static_cast<int>(meta_.params.size())) return;
+            const auto& ps = meta_.params[static_cast<size_t>(idx)];
+            wheelAcc_ += raw;
+            constexpr float kThresh = 0.18f;
+            if (std::fabs(wheelAcc_) >= kThresh) {
+                const int steps = static_cast<int>(wheelAcc_ / kThresh);
+                wheelAcc_ -= static_cast<float>(steps) * kThresh;
+                const float next = juce::jlimit(ps.minVal, ps.maxVal, std::round(readP(idx)) + static_cast<float>(steps));
+                callBegin(idx);
+                writeP(idx, next);
+                callEnd(idx);
+            }
+        };
+
+        switch (toyId_) {
+            case ToyId::KlangQ:
+                if (hoverHandle_ == 1 || activeHandle_ == 1) stepChoice(2);
+                else nudgeFloat(7);
+                break;
+            case ToyId::UltraPlate:
+                if (meta_.params.size() > 15 && readP(14) >= 0.5f) stepChoice(15);
+                else nudgeFloat(3);
+                break;
+            case ToyId::PocketPlate:
+                if (meta_.params.size() > 7 && readP(6) >= 0.5f) stepChoice(7);
+                else nudgeFloat(5);
+                break;
+            case ToyId::NebulaBlender:
+                if (meta_.params.size() > 11 && readP(10) >= 0.5f) stepChoice(11);
+                else nudgeFloat(2);
+                break;
+            case ToyId::EchoKid:
+            case ToyId::EchoKidJr:
+            case ToyId::TimeWarp93:    nudgeFloat(4); break;
+            case ToyId::PocketTap:     nudgeFloat(1); break;
+            case ToyId::FreakFilter1:  nudgeFloat(3); break;
+            case ToyId::FreakFilter2:  nudgeFloat(1); break;
+            case ToyId::PhaseQueen:    nudgeFloat(2); break;
+            case ToyId::Guillotine:    nudgeFloat(5); break;
+            case ToyId::GlowTube:      nudgeFloat(8); break;
+            case ToyId::PocketGlow:    nudgeFloat(4); break;
+            case ToyId::GremlinDeluxe:
+            case ToyId::Gremlin:       nudgeFloat(1); break;
+            case ToyId::PrismGrain:    nudgeFloat(3); break;
+            case ToyId::AlterKid:      nudgeFloat(4); break;
+            case ToyId::WideShift:
+            case ToyId::PocketShift:   nudgeFloat(2); break;
+            case ToyId::PanBox:        nudgeFloat(1); break;
+            case ToyId::TremoloBox:    nudgeFloat(4); break;
+            case ToyId::ToyBoxRack:    nudgeFloat(5); break;
+            default: break;
+        }
+        emitHoverHint();
         repaint();
     }
 
@@ -621,10 +1342,10 @@ public:
         if (sr.getWidth() < 40.0f || sr.getHeight() < 36.0f) return;
 
         // Recessed phosphor CRT glass enclosure
-        const juce::Colour bg = (toyId_ == ToyId::NebulaBlender) ? juce::Colour(0xFF0C1516)
-                                : (toyId_ == ToyId::EchoKid || toyId_ == ToyId::EchoKidJr) ? juce::Colour(0xFF101511)
-                                : (toyId_ == ToyId::KlangQ) ? juce::Colour(0xFF14181C)
-                                : juce::Colour(0xFF0D0E10);
+        const juce::Colour bg = (toyId_ == ToyId::NebulaBlender) ? juce::Colour(0xFF0A1314)
+                                : (toyId_ == ToyId::EchoKid || toyId_ == ToyId::EchoKidJr) ? juce::Colour(0xFF0E1410)
+                                : (toyId_ == ToyId::KlangQ) ? juce::Colour(0xFF12161A)
+                                : juce::Colour(0xFF0B0C0E);
         g.setColour(bg);
         g.fillRoundedRectangle(sr, 6.0f);
 
@@ -634,40 +1355,81 @@ public:
             clip.addRoundedRectangle(sr.reduced(1.5f), 5.0f);
             g.reduceClipRegion(clip);
 
+            // Subtle Tektronix millimeter crosshair graticule ticks on center axes
+            const auto pa = plotArea();
+            g.setColour(juce::Colour(0xFFECE6D8).withAlpha(0.055f));
+            const float cx = pa.getCentreX();
+            const float cy = pa.getCentreY();
+            for (float tx = pa.getX(); tx <= pa.getRight(); tx += 12.0f) {
+                const bool major = (std::fmod(tx - pa.getX(), 48.0f) < 1.0f);
+                g.drawVerticalLine(static_cast<int>(tx), cy - (major ? 4.0f : 2.0f), cy + (major ? 4.0f : 2.0f));
+            }
+            for (float ty = pa.getY(); ty <= pa.getBottom(); ty += 12.0f) {
+                const bool major = (std::fmod(ty - pa.getY(), 36.0f) < 1.0f);
+                g.drawHorizontalLine(static_cast<int>(ty), cx - (major ? 4.0f : 2.0f), cx + (major ? 4.0f : 2.0f));
+            }
+
             switch (toyId_) {
-                case ToyId::KlangQ:           paintKlangQ(g, plotArea()); break;
-                case ToyId::NebulaBlender:    paintNebula(g, plotArea()); break;
+                case ToyId::KlangQ:           paintKlangQ(g, pa); break;
+                case ToyId::NebulaBlender:    paintNebula(g, pa); break;
                 case ToyId::Guillotine:
                 case ToyId::GlowTube:
                 case ToyId::PocketGlow:
                 case ToyId::GremlinDeluxe:
-                case ToyId::Gremlin:          paintSaturation(g, plotArea()); break;
+                case ToyId::Gremlin:          paintSaturation(g, pa); break;
                 case ToyId::EchoKid:
                 case ToyId::EchoKidJr:
                 case ToyId::TimeWarp93:
-                case ToyId::PocketTap:        paintEchoTimeline(g, plotArea()); break;
-                case ToyId::PrismGrain:       paintPrismGrain(g, plotArea()); break;
-                case ToyId::AlterKid:         paintAlterKid(g, plotArea()); break;
+                case ToyId::PocketTap:        paintEchoTimeline(g, pa); break;
+                case ToyId::PrismGrain:       paintPrismGrain(g, pa); break;
+                case ToyId::AlterKid:         paintAlterKid(g, pa); break;
                 case ToyId::WideShift:
-                case ToyId::PocketShift:      paintStereoWidth(g, plotArea()); break;
+                case ToyId::PocketShift:      paintStereoWidth(g, pa); break;
                 case ToyId::UltraPlate:
-                case ToyId::PocketPlate:      paintPlateDecay(g, plotArea()); break;
-                case ToyId::ToyBoxRack:       paintRackXY(g, plotArea(), slotStripArea()); break;
-                default:                      paintFilterMod(g, plotArea()); break;
+                case ToyId::PocketPlate:      paintPlateDecay(g, pa); break;
+                case ToyId::ToyBoxRack:       paintRackXY(g, pa, slotStripArea()); break;
+                default:                      paintFilterMod(g, pa); break;
             }
 
-            // Inner top shadow for recessed screen glass depth
-            juce::ColourGradient sh(juce::Colours::black.withAlpha(0.45f), sr.getX(), sr.getY(),
-                                    juce::Colours::transparentBlack, sr.getX(), sr.getY() + 12.0f, false);
+            // Subtle horizontal CRT scanlines
+            g.setColour(juce::Colours::black.withAlpha(0.11f));
+            for (float sy = sr.getY() + 2.0f; sy < sr.getBottom() - 2.0f; sy += 3.0f) {
+                g.drawHorizontalLine(static_cast<int>(sy), sr.getX() + 1.0f, sr.getRight() - 1.0f);
+            }
+
+            // Inner glass overhang shadow & upper diagonal reflection sheen
+            juce::ColourGradient sh(juce::Colours::black.withAlpha(0.50f), sr.getX(), sr.getY(),
+                                    juce::Colours::transparentBlack, sr.getX(), sr.getY() + 14.0f, false);
             g.setGradientFill(sh);
-            g.fillRect(sr.getX(), sr.getY(), sr.getWidth(), 12.0f);
+            g.fillRect(sr.getX(), sr.getY(), sr.getWidth(), 14.0f);
+
+            juce::ColourGradient sheen(juce::Colour(0xFFFFF8E8).withAlpha(0.05f), sr.getX(), sr.getY(),
+                                       juce::Colours::transparentWhite, sr.getCentreX(), sr.getCentreY(), false);
+            g.setGradientFill(sheen);
+            g.fillRect(sr.getX(), sr.getY(), sr.getWidth(), sr.getHeight() * 0.42f);
         }
 
-        // Outer screen bezel
-        g.setColour(juce::Colours::black.withAlpha(0.85f));
-        g.drawRoundedRectangle(sr, 6.0f, 1.3f);
-        g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.10f));
+        // Outer machined screen bezel
+        g.setColour(juce::Colours::black.withAlpha(0.90f));
+        g.drawRoundedRectangle(sr, 6.0f, 1.4f);
+        g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.11f));
         g.drawRoundedRectangle(sr.reduced(1.0f), 5.0f, 0.8f);
+
+        // 4 tiny corner bezel screws
+        if (!compact_ && sr.getWidth() >= 140.0f && sr.getHeight() >= 80.0f) {
+            auto drawBezelScrew = [&](float sx, float sy) {
+                g.setColour(juce::Colour(0xFF0A0B0D));
+                g.fillEllipse(sx - 2.6f, sy - 2.6f, 5.2f, 5.2f);
+                g.setColour(juce::Colour(0xFF6A6D73));
+                g.fillEllipse(sx - 1.9f, sy - 1.9f, 3.8f, 3.8f);
+                g.setColour(juce::Colour(0xFF1A1C1F));
+                g.drawLine(sx - 1.2f, sy - 0.5f, sx + 1.2f, sy + 0.5f, 0.65f);
+            };
+            drawBezelScrew(sr.getX() + 6.0f, sr.getY() + 6.0f);
+            drawBezelScrew(sr.getRight() - 6.0f, sr.getY() + 6.0f);
+            drawBezelScrew(sr.getX() + 6.0f, sr.getBottom() - 6.0f);
+            drawBezelScrew(sr.getRight() - 6.0f, sr.getBottom() - 6.0f);
+        }
     }
 
 private:
@@ -693,6 +1455,34 @@ private:
     void callBegin(int idx) const { if (beginGesture && idx >= 0) beginGesture(idx); }
     void callEnd(int idx) const { if (endGesture && idx >= 0) endGesture(idx); }
 
+    static void strokePhosphorPath(juce::Graphics& g, const juce::Path& path,
+                                   juce::Colour col, float width = 2.1f) {
+        // 3-pass CRT phosphor trace: wide translucent halo + vivid core + hot-ivory filament
+        g.setColour(col.withAlpha(0.20f));
+        g.strokePath(path, juce::PathStrokeType(width * 3.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour(col);
+        g.strokePath(path, juce::PathStrokeType(width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour(col.interpolatedWith(juce::Colour(0xFFFFF8E8), 0.72f).withAlpha(0.75f));
+        g.strokePath(path, juce::PathStrokeType(juce::jmax(0.75f, width * 0.36f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    static void drawBadgeChip(juce::Graphics& g, juce::Rectangle<float> pa,
+                              const juce::String& text, juce::Colour accentCol,
+                              bool topRight = true) {
+        const float w = juce::jlimit(58.0f, pa.getWidth() * 0.48f, static_cast<float>(text.length()) * 6.4f + 16.0f);
+        const float h = 16.0f;
+        const auto chip = topRight
+                              ? juce::Rectangle<float>(pa.getRight() - w - 2.0f, pa.getY() + 2.0f, w, h)
+                              : juce::Rectangle<float>(pa.getX() + 2.0f, pa.getY() + 2.0f, w, h);
+        g.setColour(juce::Colour(0xFF0E1415).withAlpha(0.90f));
+        g.fillRoundedRectangle(chip, 3.0f);
+        g.setColour(accentCol.withAlpha(0.78f));
+        g.drawRoundedRectangle(chip, 3.0f, 0.9f);
+        g.setColour(juce::Colour(0xFFECE6D8));
+        g.setFont(juce::FontOptions(8.5f, juce::Font::bold));
+        g.drawFittedText(text, chip.reduced(3.0f, 0.5f).toNearestInt(), juce::Justification::centred, 1, 0.8f);
+    }
+
     juce::Rectangle<float> plotArea() const noexcept {
         auto r = getLocalBounds().toFloat().reduced(compact_ ? 8.0f : 12.0f, compact_ ? 6.0f : 10.0f);
         if (toyId_ == ToyId::ToyBoxRack) {
@@ -710,17 +1500,28 @@ private:
     static void drawHandle(juce::Graphics& g, juce::Point<float> pt, juce::Colour col, bool active,
                            const juce::String& tag = "") {
         const float r = active ? 7.0f : 5.5f;
-        g.setColour(col.withAlpha(active ? 0.30f : 0.16f));
-        g.fillEllipse(pt.x - r * 1.8f, pt.y - r * 1.8f, r * 3.6f, r * 3.6f);
-        g.setColour(juce::Colour(0xFF101214));
+        if (active) {
+            // Glowing crosshair reticle arms on active/hovered handle
+            g.setColour(col.withAlpha(0.45f));
+            g.drawLine(pt.x - r * 2.6f, pt.y, pt.x - r - 2.0f, pt.y, 0.9f);
+            g.drawLine(pt.x + r + 2.0f, pt.y, pt.x + r * 2.6f, pt.y, 0.9f);
+            g.drawLine(pt.x, pt.y - r * 2.6f, pt.x, pt.y - r - 2.0f, 0.9f);
+            g.drawLine(pt.x, pt.y + r + 2.0f, pt.x, pt.y + r * 2.6f, 0.9f);
+        }
+        g.setColour(col.withAlpha(active ? 0.34f : 0.18f));
+        g.fillEllipse(pt.x - r * 1.9f, pt.y - r * 1.9f, r * 3.8f, r * 3.8f);
+        g.setColour(juce::Colour(0xFF0E1012));
         g.fillEllipse(pt.x - r, pt.y - r, r * 2.0f, r * 2.0f);
-        g.setColour(active ? juce::Colour(0xFFFFF2CF) : col);
+        g.setColour(active ? juce::Colour(0xFFFFF4D6) : col);
         g.drawEllipse(pt.x - r, pt.y - r, r * 2.0f, r * 2.0f, active ? 2.2f : 1.7f);
+        g.setColour(active ? juce::Colour(0xFFFFF8E8) : col.brighter(0.3f));
+        g.fillEllipse(pt.x - 1.7f, pt.y - 1.7f, 3.4f, 3.4f);
+
         if (tag.isNotEmpty()) {
-            g.setColour(juce::Colour(0xFFECE6D8).withAlpha(active ? 0.96f : 0.72f));
+            g.setColour(juce::Colour(0xFFECE6D8).withAlpha(active ? 0.98f : 0.78f));
             g.setFont(juce::FontOptions(9.0f, juce::Font::bold));
-            g.drawText(tag, static_cast<int>(pt.x - 36.0f), static_cast<int>(pt.y - r - 14.0f),
-                       72, 12, juce::Justification::centred);
+            g.drawText(tag, static_cast<int>(pt.x - 38.0f), static_cast<int>(pt.y - r - 14.0f),
+                       76, 12, juce::Justification::centred);
         }
     }
 
@@ -754,28 +1555,48 @@ private:
         return pa.contains(p) ? 0 : -1;
     }
 
+    std::pair<int, int> getHandlePair(int h) const noexcept {
+        switch (toyId_) {
+            case ToyId::KlangQ:
+                if (h == 0) return {0, -1};
+                if (h == 1) return {1, 2};
+                return {3, -1};
+            case ToyId::NebulaBlender: return {0, 1};
+            case ToyId::Guillotine:    return {11, 1};
+            case ToyId::GlowTube:      return {8, 0};
+            case ToyId::PocketGlow:    return {4, 0};
+            case ToyId::GremlinDeluxe:
+            case ToyId::Gremlin:       return {1, 0};
+            case ToyId::EchoKid:
+            case ToyId::EchoKidJr:     return {1, 4};
+            case ToyId::TimeWarp93:    return {0, 4};
+            case ToyId::PocketTap:     return {0, 1};
+            case ToyId::PrismGrain:    return {2, 0};
+            case ToyId::AlterKid:      return {1, 0};
+            case ToyId::WideShift:
+            case ToyId::PocketShift:   return {2, 1};
+            case ToyId::UltraPlate:    return {3, 2};
+            case ToyId::PocketPlate:   return {5, 0};
+            case ToyId::FreakFilter1:  return {2, 3};
+            case ToyId::FreakFilter2:  return {0, 1};
+            case ToyId::PhaseQueen:    return {1, 2};
+            case ToyId::PanBox:        return {0, 1};
+            case ToyId::TremoloBox:    return {1, 0};
+            case ToyId::ToyBoxRack:    return {9, 5};
+            default:                   return {0, 1};
+        }
+    }
+
     void beginHandleGestures(int h) const {
-        if (toyId_ == ToyId::KlangQ) {
-            if (h == 0) callBegin(0);
-            else if (h == 1) { callBegin(1); callBegin(2); }
-            else if (h == 2) callBegin(3);
-        } else if (toyId_ == ToyId::NebulaBlender) { callBegin(0); callBegin(1); }
-        else if (toyId_ == ToyId::ToyBoxRack) { callBegin(9); callBegin(5); }
-        else if (toyId_ == ToyId::AlterKid) { callBegin(0); callBegin(1); }
-        else if (toyId_ == ToyId::PrismGrain) { callBegin(0); callBegin(2); }
-        else { callBegin(0); callBegin(1); }
+        const auto [a, b] = getHandlePair(h);
+        if (a >= 0) callBegin(a);
+        if (b >= 0) callBegin(b);
     }
 
     void endHandleGestures(int h) const {
-        if (toyId_ == ToyId::KlangQ) {
-            if (h == 0) callEnd(0);
-            else if (h == 1) { callEnd(1); callEnd(2); }
-            else if (h == 2) callEnd(3);
-        } else if (toyId_ == ToyId::NebulaBlender) { callEnd(0); callEnd(1); }
-        else if (toyId_ == ToyId::ToyBoxRack) { callEnd(9); callEnd(5); }
-        else if (toyId_ == ToyId::AlterKid) { callEnd(0); callEnd(1); }
-        else if (toyId_ == ToyId::PrismGrain) { callEnd(0); callEnd(2); }
-        else { callEnd(0); callEnd(1); }
+        const auto [a, b] = getHandlePair(h);
+        if (a >= 0) callEnd(a);
+        if (b >= 0) callEnd(b);
     }
 
     void resetHandle(int h) const {
@@ -783,27 +1604,9 @@ private:
             if (idx >= 0 && idx < static_cast<int>(meta_.params.size()))
                 writeP(idx, meta_.params[static_cast<size_t>(idx)].defaultVal);
         };
-        if (toyId_ == ToyId::KlangQ) {
-            if (h == 0) rst(0);
-            else if (h == 1) { rst(1); rst(2); }
-            else if (h == 2) rst(3);
-        } else if (toyId_ == ToyId::NebulaBlender) { rst(0); rst(1); }
-        else if (toyId_ == ToyId::ToyBoxRack) { rst(9); writeP(5, 0.0f); }
-        else if (toyId_ == ToyId::AlterKid) { rst(0); rst(1); }
-        else if (toyId_ == ToyId::PrismGrain) { rst(0); rst(2); }
-        else if (toyId_ == ToyId::Guillotine) { rst(1); rst(11); }
-        else if (toyId_ == ToyId::GlowTube) { rst(0); rst(8); }
-        else if (toyId_ == ToyId::EchoKid || toyId_ == ToyId::EchoKidJr) { rst(1); rst(4); }
-        else if (toyId_ == ToyId::TimeWarp93) { rst(0); rst(4); }
-        else if (toyId_ == ToyId::UltraPlate) { rst(2); rst(3); }
-        else if (toyId_ == ToyId::PocketPlate) { rst(0); rst(5); }
-        else if (toyId_ == ToyId::FreakFilter1) { rst(2); rst(3); }
-        else if (toyId_ == ToyId::FreakFilter2) { rst(0); rst(1); }
-        else if (toyId_ == ToyId::PhaseQueen) { rst(1); rst(2); }
-        else if (toyId_ == ToyId::PanBox) { rst(0); rst(1); }
-        else if (toyId_ == ToyId::TremoloBox) { rst(1); rst(0); }
-        else if (toyId_ == ToyId::WideShift) { rst(2); rst(1); }
-        else if (toyId_ == ToyId::PocketShift) { rst(2); rst(1); }
+        const auto [a, b] = getHandlePair(h);
+        if (a >= 0) rst(a);
+        if (b >= 0) rst(b);
     }
 
     void dragPair(int xIdx, int yIdx, juce::Point<float> p, bool fine, bool absolute) {
@@ -828,58 +1631,32 @@ private:
 
     void applyDrag(juce::Point<float> p, bool fine, bool absolute) {
         const auto pa = plotArea();
-        switch (toyId_) {
-            case ToyId::KlangQ: {
-                if (activeHandle_ == 0) {
-                    const float db = juce::jlimit(-15.0f, 15.0f, ((pa.getCentreY() - p.y) / (pa.getHeight() * 0.45f)) * 16.0f);
-                    writeP(0, fine && !absolute ? readP(0) + (lastDragPos_.y - p.y) * 0.04f : db);
-                } else if (activeHandle_ == 1) {
-                    const float db = juce::jlimit(-12.0f, 12.0f, ((pa.getCentreY() - p.y) / (pa.getHeight() * 0.45f)) * 16.0f);
-                    writeP(1, fine && !absolute ? readP(1) + (lastDragPos_.y - p.y) * 0.04f : db);
-                    static constexpr float kMidHz[6] = {700, 1000, 1500, 2300, 3500, 5600};
-                    const float fx = xToFreq(p.x, pa);
-                    int best = 0; float bd = 1e9f;
-                    for (int i = 0; i < 6; ++i) {
-                        const float d = std::fabs(std::log2(fx / kMidHz[i]));
-                        if (d < bd) { bd = d; best = i; }
-                    }
-                    writeP(2, static_cast<float>(best));
-                } else if (activeHandle_ == 2) {
-                    const float db = juce::jlimit(-15.0f, 15.0f, ((pa.getCentreY() - p.y) / (pa.getHeight() * 0.45f)) * 16.0f);
-                    writeP(3, fine && !absolute ? readP(3) + (lastDragPos_.y - p.y) * 0.04f : db);
+        if (toyId_ == ToyId::KlangQ) {
+            if (activeHandle_ == 0) {
+                const float db = juce::jlimit(-15.0f, 15.0f, ((pa.getCentreY() - p.y) / (pa.getHeight() * 0.45f)) * 16.0f);
+                writeP(0, fine && !absolute ? readP(0) + (lastDragPos_.y - p.y) * 0.04f : db);
+            } else if (activeHandle_ == 1) {
+                const float db = juce::jlimit(-12.0f, 12.0f, ((pa.getCentreY() - p.y) / (pa.getHeight() * 0.45f)) * 16.0f);
+                writeP(1, fine && !absolute ? readP(1) + (lastDragPos_.y - p.y) * 0.04f : db);
+                static constexpr float kMidHz[6] = {700, 1000, 1500, 2300, 3500, 5600};
+                const float fx = xToFreq(p.x, pa);
+                int best = 0; float bd = 1e9f;
+                for (int i = 0; i < 6; ++i) {
+                    const float d = std::fabs(std::log2(fx / kMidHz[i]));
+                    if (d < bd) { bd = d; best = i; }
                 }
-                break;
+                writeP(2, static_cast<float>(best));
+            } else if (activeHandle_ == 2) {
+                const float db = juce::jlimit(-15.0f, 15.0f, ((pa.getCentreY() - p.y) / (pa.getHeight() * 0.45f)) * 16.0f);
+                writeP(3, fine && !absolute ? readP(3) + (lastDragPos_.y - p.y) * 0.04f : db);
             }
-            case ToyId::NebulaBlender: dragPair(0, 1, p, fine, absolute); break;
-            case ToyId::Guillotine:    dragPair(11, 1, p, fine, absolute); break;
-            case ToyId::GlowTube:      dragPair(8, 0, p, fine, absolute); break;
-            case ToyId::PocketGlow:    dragPair(4, 0, p, fine, absolute); break;
-            case ToyId::GremlinDeluxe:
-            case ToyId::Gremlin:       dragPair(1, 0, p, fine, absolute); break;
-            case ToyId::EchoKid:
-            case ToyId::EchoKidJr:     dragPair(1, 4, p, fine, absolute); break;
-            case ToyId::TimeWarp93:    dragPair(0, 4, p, fine, absolute); break;
-            case ToyId::PocketTap:     dragPair(0, 1, p, fine, absolute); break;
-            case ToyId::PrismGrain:    dragPair(2, 0, p, fine, absolute); break;
-            case ToyId::AlterKid:      dragPair(1, 0, p, fine, absolute); break;
-            case ToyId::WideShift:
-            case ToyId::PocketShift:   dragPair(2, 1, p, fine, absolute); break;
-            case ToyId::UltraPlate:    dragPair(3, 2, p, fine, absolute); break;
-            case ToyId::PocketPlate:   dragPair(5, 0, p, fine, absolute); break;
-            case ToyId::FreakFilter1:  dragPair(2, 3, p, fine, absolute); break;
-            case ToyId::FreakFilter2:  dragPair(0, 1, p, fine, absolute); break;
-            case ToyId::PhaseQueen:    dragPair(1, 2, p, fine, absolute); break;
-            case ToyId::PanBox:        dragPair(0, 1, p, fine, absolute); break;
-            case ToyId::TremoloBox:    dragPair(1, 0, p, fine, absolute); break;
-            case ToyId::ToyBoxRack: {
-                dragPair(9, 5, p, fine, absolute);
-                if (!fine) {
-                    if (std::fabs(readP(9) - 0.5f) < 0.03f) writeP(9, 0.5f);
-                    if (readP(5) < 0.03f) writeP(5, 0.0f);
-                }
-                break;
+        } else {
+            const auto [xIdx, yIdx] = getHandlePair(activeHandle_);
+            dragPair(xIdx, yIdx, p, fine, absolute);
+            if (toyId_ == ToyId::ToyBoxRack && !fine) {
+                if (std::fabs(readP(9) - 0.5f) < 0.03f) writeP(9, 0.5f);
+                if (readP(5) < 0.03f) writeP(5, 0.0f);
             }
-            default: break;
         }
         emitHoverHint();
         repaint();
@@ -889,13 +1666,15 @@ private:
         if (!onHoverHint) return;
         juce::String msg;
         switch (toyId_) {
-            case ToyId::KlangQ:        msg = "INTERACTIVE EQ  ·  Drag Low/Mid/High nodes (Mid X snaps stepped frequencies) · Dbl-click resets"; break;
-            case ToyId::NebulaBlender: msg = "ENVELOPE MORPH PAD  ·  Drag X: Shape (Gate→Rev→Decay→Bloom) · Y: Time · Dbl-click resets"; break;
-            case ToyId::Guillotine:    msg = "TRANSFER CURVE  ·  Drag Y: Drive · X: Model Morph · Shift=fine · Dbl-click resets"; break;
-            case ToyId::ToyBoxRack:    msg = "DUB MATRIX XY PAD  ·  X: Macro Morph · Y: Recycle Loop · Click bottom strip to focus slot"; break;
-            case ToyId::AlterKid:      msg = "PITCH × FORMANT HUD  ·  Drag X: Formant · Y: Pitch · Live detected note from audio input"; break;
-            case ToyId::PrismGrain:    msg = "STEREO GRAIN CLOUD  ·  Drag X: Delay · Y: Pitch · Live dual-voice Hann particles"; break;
-            default:                   msg = juce::String(meta_.name).toUpperCase() + " DISPLAY  ·  Drag to shape primary X/Y params · Shift=fine · Dbl-click resets"; break;
+            case ToyId::KlangQ:        msg = "INTERACTIVE EQ  ·  Drag Low/Mid/High · Wheel=Silk (Mid Freq on Mid node) · Shift/Ctrl/Mid=fine · Alt/Mid/Dbl=reset · Right-click=menu"; break;
+            case ToyId::NebulaBlender: msg = "ENVELOPE MORPH PAD  ·  Drag X: Shape · Y: Time · Wheel=Texture/PD Div · Shift/Ctrl=fine · Alt/Mid/Dbl=reset · Right-click=menu"; break;
+            case ToyId::UltraPlate:
+            case ToyId::PocketPlate:   msg = "PLATE DECAY DISPLAY  ·  Drag X: Pre-Delay/Duck · Y: Decay · Wheel=Pre-Dly/PD Div · Shift/Ctrl=fine · Alt/Mid/Dbl=reset · Right-click=menu"; break;
+            case ToyId::Guillotine:    msg = "TRANSFER CURVE  ·  Drag Y: Drive · X: Model Morph · Wheel=Tone · Shift/Ctrl=fine · Alt/Mid/Dbl=reset · Right-click=menu"; break;
+            case ToyId::ToyBoxRack:    msg = "DUB MATRIX XY PAD  ·  X: Macro · Y: Recycle · Wheel=Recycle · Click bottom strip to focus slot · Right-click=reset"; break;
+            case ToyId::AlterKid:      msg = "PITCH × FORMANT HUD  ·  Drag X: Formant · Y: Pitch · Wheel=Drive · Shift/Ctrl=fine · Alt/Mid/Dbl=reset · Right-click=menu"; break;
+            case ToyId::PrismGrain:    msg = "STEREO GRAIN CLOUD  ·  Drag X: Delay · Y: Pitch · Wheel=Recycle · Shift/Ctrl=fine · Alt/Mid/Dbl=reset · Right-click=menu"; break;
+            default:                   msg = juce::String(meta_.name).toUpperCase() + " DISPLAY  ·  Drag X/Y · Wheel=secondary param · Shift/Ctrl=fine · Alt/Mid/Dbl=reset · Right-click=menu"; break;
         }
         onHoverHint(msg);
     }
@@ -971,10 +1750,9 @@ private:
         fill.lineTo(pa.getRight(), pa.getCentreY());
         fill.lineTo(pa.getX(), pa.getCentreY());
         fill.closeSubPath();
-        g.setColour(strokeCol.withAlpha(0.18f));
+        g.setColour(strokeCol.withAlpha(0.16f));
         g.fillPath(fill);
-        g.setColour(strokeCol);
-        g.strokePath(curve, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        strokePhosphorPath(g, curve, strokeCol, 2.1f);
 
         drawHandle(g, {freqToX(60.0f, pa), pa.getCentreY() - (lowDb / 16.0f) * (pa.getHeight() * 0.45f)},
                    juce::Colour(0xFFB5BAC0), hoverHandle_ == 0 || activeHandle_ == 0,
@@ -1004,6 +1782,11 @@ private:
         const float timeSec = readP(1, 2.2f);
         const float texture = readP(2, 0.25f);
         const bool freeze = readP(5) >= 0.5f;
+        const bool hasPd = meta_.params.size() > 11;
+        const float predelayMs = hasPd ? readP(9, 0.0f) : 0.0f;
+        const bool pdSync = hasPd && readP(10) >= 0.5f;
+        const int pdDiv = hasPd ? juce::jlimit(0, dsp::kNumPreDelayDivisions - 1, static_cast<int>(std::round(readP(11)))) : 0;
+
         const auto teal = juce::Colour(0xFF5CC2B3);
         const auto amber = juce::Colour(0xFFE8A348);
 
@@ -1038,11 +1821,23 @@ private:
         fill.lineTo(pa.getX(), baseY);
         fill.closeSubPath();
         juce::ColourGradient fg(teal.withAlpha(0.32f), pa.getX(), pa.getY(),
-                                teal.withAlpha(0.04f), pa.getX(), baseY, false);
+                                teal.withAlpha(0.03f), pa.getX(), baseY, false);
         g.setGradientFill(fg);
         g.fillPath(fill);
-        g.setColour(freeze ? amber : teal);
-        g.strokePath(env, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        strokePhosphorPath(g, env, freeze ? amber : teal, 2.2f);
+
+        // Pre-delay / Tempo Sync badge
+        if (pdSync) {
+            const double bpm = getBpmFn ? getBpmFn() : 120.0;
+            const float ms = dsp::preDelayDivisionToMs(pdDiv, bpm);
+            drawBadgeChip(g, pa,
+                          compact_ ? ("SYNC " + juce::String(dsp::preDelayDivisionLabel(pdDiv)))
+                                   : ("SYNC " + juce::String(dsp::preDelayDivisionLabel(pdDiv)) + " · " + juce::String(static_cast<int>(std::round(ms))) + " ms"),
+                          juce::Colour(0xFF3E9B8F), true);
+        } else if (predelayMs > 0.5f && !compact_) {
+            drawBadgeChip(g, pa, "PRE-DLY " + juce::String(static_cast<int>(std::round(predelayMs))) + " ms",
+                          amber, true);
+        }
 
         // Binaural orbit dot in corner
         if (!compact_) {
@@ -1115,18 +1910,17 @@ private:
             if (i == 0) curve.startNewSubPath(px, py); else curve.lineTo(px, py);
         }
 
-        const float glow = juce::jlimit(0.08f, 0.38f, meters_.gainReductionDb / 24.0f + 0.08f);
-        g.setColour(accent_.withAlpha(glow));
-        g.strokePath(curve, juce::PathStrokeType(6.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setColour(accent_.brighter(0.28f));
-        g.strokePath(curve, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        strokePhosphorPath(g, curve, accent_, 2.2f);
 
         // Live harmonic excursion dot
         const float ex = juce::jlimit(-1.0f, 1.0f, juce::jmax(meters_.inPeakL, meters_.inPeakR));
         const float ey = std::tanh(ex * gain);
-        g.setColour(juce::Colour(0xFFFFE0A8));
-        g.fillEllipse(graph.getCentreX() + ex * graph.getWidth() * 0.5f - 4.0f,
-                      graph.getCentreY() - ey * graph.getHeight() * 0.45f - 4.0f, 8.0f, 8.0f);
+        g.setColour(accent_.withAlpha(0.35f));
+        g.fillEllipse(graph.getCentreX() + ex * graph.getWidth() * 0.5f - 7.0f,
+                      graph.getCentreY() - ey * graph.getHeight() * 0.45f - 7.0f, 14.0f, 14.0f);
+        g.setColour(juce::Colour(0xFFFFE6B0));
+        g.fillEllipse(graph.getCentreX() + ex * graph.getWidth() * 0.5f - 3.6f,
+                      graph.getCentreY() - ey * graph.getHeight() * 0.45f - 3.6f, 7.2f, 7.2f);
 
         // Right panel: Harmonic / GR bar
         if (!compact_) {
@@ -1138,7 +1932,7 @@ private:
                            static_cast<int>(side.getWidth()), 14, juce::Justification::centredLeft);
                 const float barW = side.getWidth() - 8.0f;
                 const float grNorm = juce::jlimit(0.0f, 1.0f, meters_.gainReductionDb / 24.0f);
-                g.setColour(juce::Colour(0xFF1A1C20));
+                g.setColour(juce::Colour(0xFF141619));
                 g.fillRoundedRectangle(side.getX(), side.getY() + 18.0f, barW, 12.0f, 2.5f);
                 g.setColour(accent_);
                 g.fillRoundedRectangle(side.getX(), side.getY() + 18.0f, barW * grNorm, 12.0f, 2.5f);
@@ -1188,9 +1982,7 @@ private:
         g.drawVerticalLine(static_cast<int>(modX), pa.getY(), pa.getBottom());
 
         if (freeze) {
-            g.setColour(juce::Colour(0xFFE5A93B));
-            g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
-            g.drawText("FREEZE HOLD", pa.reduced(4.0f, 2.0f).toNearestInt(), juce::Justification::topRight);
+            drawBadgeChip(g, pa, "FREEZE HOLD", juce::Colour(0xFFE5A93B), true);
         }
 
         const float hx = pa.getX() + paramToNorm(timeMs, meta_.params[static_cast<size_t>(timeIdx)]) * pa.getWidth();
@@ -1251,10 +2043,7 @@ private:
             const int nIdx = ((mRound % 12) + 12) % 12;
             const int oct = (mRound / 12) - 1;
             const int ct = static_cast<int>(std::round((midi - static_cast<float>(mRound)) * 100.0f));
-            g.setColour(juce::Colour(0xFFE6DEC8));
-            g.setFont(juce::FontOptions(10.0f, juce::Font::bold));
-            g.drawText("IN: " + juce::String(kNotes[nIdx]) + juce::String(oct) + " " + (ct >= 0 ? "+" : "") + juce::String(ct) + " ct",
-                       pa.reduced(4.0f, 2.0f).toNearestInt(), juce::Justification::topRight);
+            drawBadgeChip(g, pa, "IN: " + juce::String(kNotes[nIdx]) + juce::String(oct) + " " + (ct >= 0 ? "+" : "") + juce::String(ct) + " ct", accent_, true);
         }
 
         const float px = pa.getX() + paramToNorm(formant, meta_.params[1]) * pa.getWidth();
@@ -1286,9 +2075,7 @@ private:
         g.drawLine(cx, cy, cx + std::sin(na) * r, cy - std::cos(na) * r, 2.0f);
 
         if (!compact_) {
-            g.setColour(cCol);
-            g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
-            g.drawText("CORR " + juce::String(corr, 2), pa.reduced(4.0f, 2.0f).toNearestInt(), juce::Justification::topRight);
+            drawBadgeChip(g, pa, "CORR " + juce::String(corr, 2), cCol, true);
         }
     }
 
@@ -1297,6 +2084,12 @@ private:
         const bool gold = (isUltra && static_cast<int>(std::round(readP(0))) == 1)
                        || (!isUltra && readP(4) >= 0.5f);
         const auto tint = gold ? juce::Colour(0xFFD1B36A) : accent_;
+
+        const int syncIdx = isUltra ? 14 : 6;
+        const int divParamIdx = isUltra ? 15 : 7;
+        const bool hasSync = static_cast<int>(meta_.params.size()) > divParamIdx;
+        const bool pdSync = hasSync && readP(syncIdx) >= 0.5f;
+        const int pdDiv = hasSync ? juce::jlimit(0, dsp::kNumPreDelayDivisions - 1, static_cast<int>(std::round(readP(divParamIdx)))) : 0;
 
         juce::Path p;
         const float baseY = pa.getBottom() - 8.0f;
@@ -1307,14 +2100,24 @@ private:
             if (i == 0) p.startNewSubPath(x, y); else p.lineTo(x, y);
         }
         juce::Path f(p); f.lineTo(pa.getRight(), baseY); f.lineTo(pa.getX(), baseY); f.closeSubPath();
-        g.setColour(tint.withAlpha(0.22f));
+        g.setColour(tint.withAlpha(0.20f));
         g.fillPath(f);
-        g.setColour(tint);
-        g.strokePath(p, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        strokePhosphorPath(g, p, tint, 2.2f);
 
         const int decIdx = isUltra ? 2 : 0;
         const int pdIdx = isUltra ? 3 : 5;
-        drawHandle(g, {pa.getX() + paramToNorm(readP(pdIdx), meta_.params[static_cast<size_t>(pdIdx)]) * pa.getWidth(),
+        float handleXVal = readP(pdIdx);
+        if (pdSync) {
+            const double bpm = getBpmFn ? getBpmFn() : 120.0;
+            const float syncMs = dsp::preDelayDivisionToMs(pdDiv, bpm);
+            if (isUltra) handleXVal = syncMs;
+            drawBadgeChip(g, pa,
+                          compact_ ? ("SYNC " + juce::String(dsp::preDelayDivisionLabel(pdDiv)))
+                                   : ("SYNC " + juce::String(dsp::preDelayDivisionLabel(pdDiv)) + " · " + juce::String(static_cast<int>(std::round(syncMs))) + " ms"),
+                          juce::Colour(0xFF3E9B8F), true);
+        }
+
+        drawHandle(g, {pa.getX() + paramToNorm(handleXVal, meta_.params[static_cast<size_t>(pdIdx)]) * pa.getWidth(),
                        pa.getBottom() - paramToNorm(readP(decIdx), meta_.params[static_cast<size_t>(decIdx)]) * pa.getHeight()},
                    tint, activeHandle_ >= 0 || hoverHandle_ >= 0,
                    compact_ ? "" : (juce::String(readP(decIdx), 1) + " s"));
@@ -1332,8 +2135,7 @@ private:
         juce::Path f(p); f.lineTo(pa.getRight(), pa.getBottom()); f.lineTo(pa.getX(), pa.getBottom()); f.closeSubPath();
         g.setColour(accent_.withAlpha(0.18f));
         g.fillPath(f);
-        g.setColour(accent_);
-        g.strokePath(p, juce::PathStrokeType(2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        strokePhosphorPath(g, p, accent_, 2.2f);
 
         // Live mod cursor
         const float mx = pa.getX() + juce::jlimit(0.0f, 1.0f, meters_.modValue) * pa.getWidth();
@@ -1396,6 +2198,11 @@ private:
     bool compact_ = false;
     int activeHandle_ = -1;
     int hoverHandle_ = -1;
+    bool dragMoved_ = false;
+    bool gestureActive_ = false;
+    bool modResetCandidate_ = false;
+    bool middleDown_ = false;
+    float wheelAcc_ = 0.0f;
     juce::Point<float> lastDragPos_;
 };
 

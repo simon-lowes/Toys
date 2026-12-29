@@ -339,6 +339,346 @@ export function parseSmartParamInput(text, spec, ctx = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// 1b. Tempo-Synced Pre-Delay Divisions, Wheel Normalization & Context Menu
+// ---------------------------------------------------------------------------
+
+/** Exact 15 musical divisions mirrored from dsp/include/toys/DspPrimitives.h. */
+export const PRE_DELAY_DIVISIONS = Object.freeze([
+  '1/64T', '1/64', '1/32T', '1/64D', '1/32',
+  '1/16T', '1/32D', '1/16', '1/8T', '1/16D',
+  '1/8', '1/4T', '1/8D', '1/4', '1/2',
+]);
+
+export const PRE_DELAY_DIV_BEATS = Object.freeze([
+  1 / 24, 0.0625, 1 / 12, 0.09375, 0.125,
+  1 / 6, 0.1875, 0.25, 1 / 3, 0.375,
+  0.5, 2 / 3, 0.75, 1.0, 2.0,
+]);
+
+/** Converts pre-delay division index [0..14] and BPM to milliseconds clamped [0..2000]. */
+export function preDelayDivisionToMs(idx, bpm = 120) {
+  const safeIdx = clamp(Math.round(Number(idx) || 0), 0, PRE_DELAY_DIV_BEATS.length - 1);
+  const rawBpm = Number(bpm);
+  const safeBpm = Number.isFinite(rawBpm) && rawBpm > 1 ? clamp(rawBpm, 30, 300) : 120;
+  return clamp((60000 / safeBpm) * PRE_DELAY_DIV_BEATS[safeIdx], 0, 2000);
+}
+
+/** Normalizes wheel delta across vertical/OS Shift+Wheel deltaX swaps and delta modes. */
+function normalizeWheelDelta(e) {
+  let d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+  if (e.deltaMode === 1) d *= 16;
+  else if (e.deltaMode === 2) d *= 100;
+  return d;
+}
+
+function createLockBadge() {
+  const badge = document.createElement('span');
+  badge.className = 'hw-knob-lock-badge';
+  badge.setAttribute('aria-hidden', 'true');
+  badge.textContent = '\uD83D\uDD12';
+  return badge;
+}
+
+let paramClipboard = null; // { rawValue, formatted, unit }
+let activeCtxMenuEl = null;
+let activeCtxCleanup = null;
+
+function closeParamContextMenu(restoreFocus = false) {
+  const menu = activeCtxMenuEl;
+  const cleanup = activeCtxCleanup;
+  activeCtxCleanup = null;
+  if (cleanup) cleanup(restoreFocus);
+  if (menu) {
+    try {
+      if (typeof menu.hidePopover === 'function' && menu.matches(':popover-open')) {
+        menu.hidePopover();
+      }
+    } catch (_) { /* noop */ }
+    menu.classList.remove('is-open-fallback');
+  }
+}
+
+/**
+ * Opens a singleton top-layer pro-audio context menu for a hardware parameter.
+ * Supports Reset, Exact Value entry, Choice/Bool radios, Tempo Divisions, Landmarks,
+ * Copy/Paste, and Lock Parameter Across Preset Changes.
+ */
+export function openParamContextMenu(triggerEl, clientX, clientY, spec, currentVal, opts = {}) {
+  if (typeof document === 'undefined') return;
+  ensureStyles();
+  closeParamContextMenu(false);
+
+  let menu = document.getElementById('hw-param-ctx-menu');
+  if (!menu) {
+    menu = document.createElement('div');
+    menu.id = 'hw-param-ctx-menu';
+    menu.className = 'hw-ctx-menu';
+    menu.setAttribute('popover', 'manual');
+    menu.setAttribute('role', 'menu');
+    menu.tabIndex = -1;
+    document.body.appendChild(menu);
+  }
+  activeCtxMenuEl = menu;
+  menu.replaceChildren();
+
+  const { min, max, def } = getNumericRange(spec);
+  const bpm = Number.isFinite(opts.bpm) ? opts.bpm : 120;
+  const skew = Number.isFinite(opts.skew) && opts.skew > 0 ? opts.skew : 1;
+  const formattedCurrent = formatParamValue(spec, currentVal);
+  const locked = Boolean(typeof opts.isLocked === 'function' ? opts.isLocked() : opts.isLocked);
+
+  const addHeader = (text) => {
+    const h = document.createElement('div');
+    h.className = 'hw-ctx-header';
+    h.setAttribute('role', 'presentation');
+    h.textContent = text;
+    menu.appendChild(h);
+  };
+  const addSubhead = (text) => {
+    const s = document.createElement('div');
+    s.className = 'hw-ctx-subhead';
+    s.setAttribute('role', 'presentation');
+    s.textContent = text;
+    menu.appendChild(s);
+  };
+  const addSep = () => {
+    const sep = document.createElement('div');
+    sep.className = 'hw-ctx-sep';
+    sep.setAttribute('role', 'separator');
+    menu.appendChild(sep);
+  };
+  const addItem = ({ label, hint = '', role = 'menuitem', checked = null, disabled = false, onPick }) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'hw-ctx-item';
+    btn.setAttribute('role', role);
+    if (role === 'menuitemcheckbox' || role === 'menuitemradio') {
+      btn.setAttribute('aria-checked', checked ? 'true' : 'false');
+    }
+    if (disabled) btn.disabled = true;
+
+    const left = document.createElement('span');
+    left.style.cssText = 'display:inline-flex;align-items:center;gap:6px;min-width:0;';
+    if (role === 'menuitemcheckbox' || role === 'menuitemradio') {
+      const check = document.createElement('span');
+      check.className = 'hw-ctx-check';
+      check.setAttribute('aria-hidden', 'true');
+      check.textContent = checked ? (role === 'menuitemradio' ? '\u25CF' : '\u2713') : '';
+      left.appendChild(check);
+    }
+    const textSpan = document.createElement('span');
+    textSpan.textContent = label;
+    left.appendChild(textSpan);
+    btn.appendChild(left);
+
+    if (hint) {
+      const h = document.createElement('span');
+      h.className = 'hw-ctx-hint';
+      h.textContent = hint;
+      btn.appendChild(h);
+    }
+
+    if (!disabled) {
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeParamContextMenu(true);
+        if (typeof onPick === 'function') onPick();
+      });
+    }
+    menu.appendChild(btn);
+    return btn;
+  };
+
+  addHeader(`${spec?.name || 'Parameter'} \u00B7 ${formattedCurrent}`);
+  addItem({
+    label: `Reset to Default (${formatParamValue(spec, def)})`,
+    hint: 'Mid/Dbl',
+    onPick: () => opts.onSelect?.(def),
+  });
+
+  if (typeof opts.onEnterValue === 'function') {
+    addItem({
+      label: 'Enter Exact Value\u2026',
+      hint: 'Enter',
+      onPick: () => opts.onEnterValue(),
+    });
+  }
+
+  addSep();
+
+  if (isChoiceSpec(spec) && Array.isArray(spec.choices) && spec.choices.length <= 16) {
+    addSubhead('Select Option');
+    const curIdx = Math.round(Number(currentVal) || 0);
+    spec.choices.forEach((choiceText, idx) => {
+      addItem({
+        label: choiceText,
+        role: 'menuitemradio',
+        checked: idx === curIdx,
+        onPick: () => opts.onSelect?.(idx),
+      });
+    });
+  } else if (isBoolSpec(spec)) {
+    addSubhead('State');
+    const isOn = Number(currentVal) >= 0.5;
+    addItem({ label: 'ON', role: 'menuitemradio', checked: isOn, onPick: () => opts.onSelect?.(1) });
+    addItem({ label: 'OFF', role: 'menuitemradio', checked: !isOn, onPick: () => opts.onSelect?.(0) });
+  } else if (spec?.unit === 'ms' || spec?.unit === 's') {
+    const safeBpm = Math.round(clamp(bpm > 1 ? bpm : 120, 30, 300));
+    addSubhead(`Tempo Divisions @ ${safeBpm} BPM`);
+    if (min === 0) {
+      addItem({ label: formatParamValue(spec, 0), hint: 'Zero', onPick: () => opts.onSelect?.(0) });
+    }
+    const quickDivs = ['1/64', '1/32', '1/16T', '1/16', '1/8T', '1/16D', '1/8', '1/4T', '1/8D', '1/4', '1/2'];
+    for (const dLabel of quickDivs) {
+      const dIdx = PRE_DELAY_DIVISIONS.indexOf(dLabel);
+      if (dIdx < 0) continue;
+      const ms = preDelayDivisionToMs(dIdx, safeBpm);
+      const val = spec.unit === 's' ? ms / 1000 : ms;
+      if (val >= min - 1e-6 && val <= max + 1e-6) {
+        addItem({
+          label: dLabel,
+          hint: formatParamValue(spec, quantizeValue(val, spec)),
+          onPick: () => opts.onSelect?.(quantizeValue(val, spec)),
+        });
+      }
+    }
+  } else if (isBipolarParam(spec)) {
+    addSubhead('Quick Set');
+    const midNeg = quantizeValue(min * 0.5, spec);
+    const midPos = quantizeValue(max * 0.5, spec);
+    addItem({ label: 'Minimum', hint: formatParamValue(spec, min), onPick: () => opts.onSelect?.(min) });
+    addItem({ label: '\u221250%', hint: formatParamValue(spec, midNeg), onPick: () => opts.onSelect?.(midNeg) });
+    addItem({ label: 'Center', hint: formatParamValue(spec, 0), onPick: () => opts.onSelect?.(0) });
+    addItem({ label: '+50%', hint: formatParamValue(spec, midPos), onPick: () => opts.onSelect?.(midPos) });
+    addItem({ label: 'Maximum', hint: formatParamValue(spec, max), onPick: () => opts.onSelect?.(max) });
+  } else {
+    addSubhead('Quick Set');
+    for (const frac of [0, 0.25, 0.5, 0.75, 1]) {
+      const qv = fromNorm(frac, spec, skew);
+      addItem({
+        label: `${Math.round(frac * 100)}%`,
+        hint: formatParamValue(spec, qv),
+        onPick: () => opts.onSelect?.(qv),
+      });
+    }
+  }
+
+  addSep();
+  addItem({
+    label: 'Copy Value',
+    hint: formattedCurrent,
+    onPick: () => {
+      paramClipboard = { rawValue: Number(currentVal), formatted: formattedCurrent, unit: spec?.unit || '' };
+      try { navigator.clipboard?.writeText?.(formattedCurrent)?.catch?.(() => {}); } catch (_) { /* noop */ }
+    },
+  });
+  addItem({
+    label: 'Paste Value',
+    hint: paramClipboard ? paramClipboard.formatted : 'Empty',
+    disabled: !paramClipboard,
+    onPick: () => {
+      if (!paramClipboard) return;
+      const parsed = parseSmartParamInput(paramClipboard.formatted, spec, { bpm, currentValue: currentVal });
+      if (parsed !== null) {
+        opts.onSelect?.(parsed);
+      } else if (Number.isFinite(paramClipboard.rawValue)) {
+        opts.onSelect?.(quantizeValue(paramClipboard.rawValue, spec));
+      }
+    },
+  });
+
+  if (typeof opts.onToggleLock === 'function') {
+    addSep();
+    addItem({
+      label: 'Lock Parameter (Preset Safe)',
+      role: 'menuitemcheckbox',
+      checked: locked,
+      onPick: () => opts.onToggleLock(),
+    });
+    if (typeof opts.onUnlockAll === 'function') {
+      addItem({
+        label: 'Unlock All Parameters',
+        onPick: () => opts.onUnlockAll(),
+      });
+    }
+  }
+
+  // Show top-layer popover (or CSS class fallback) and viewport-clamp position.
+  menu.style.left = '0px';
+  menu.style.top = '0px';
+  try {
+    if (typeof menu.showPopover === 'function') menu.showPopover();
+    else menu.classList.add('is-open-fallback');
+  } catch (_) {
+    menu.classList.add('is-open-fallback');
+  }
+
+  const vw = window.innerWidth || 1024;
+  const vh = window.innerHeight || 768;
+  const rect = menu.getBoundingClientRect();
+  let left = clientX;
+  let top = clientY;
+  if (left + rect.width > vw - 8) left = Math.max(8, clientX - rect.width);
+  if (top + rect.height > vh - 8) top = Math.max(8, clientY - rect.height);
+  left = clamp(left, 8, Math.max(8, vw - rect.width - 8));
+  top = clamp(top, 8, Math.max(8, vh - rect.height - 8));
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+
+  const enabledItems = () => Array.from(menu.querySelectorAll('button.hw-ctx-item:not(:disabled)'));
+  const onMenuKey = (e) => {
+    const items = enabledItems();
+    const cur = items.indexOf(document.activeElement);
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeParamContextMenu(true);
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      items[(cur + 1 + items.length) % Math.max(1, items.length)]?.focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(cur - 1 + items.length) % Math.max(1, items.length)]?.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      items[0]?.focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      items[items.length - 1]?.focus();
+    } else if (e.key === 'Tab') {
+      closeParamContextMenu(false);
+    } else if ((e.key === 'Enter' || e.key === ' ') && cur >= 0) {
+      e.preventDefault();
+      items[cur].click();
+    }
+  };
+  const onOutsidePointer = (e) => {
+    if (!menu.contains(e.target)) closeParamContextMenu(false);
+  };
+  const onViewportChange = () => closeParamContextMenu(false);
+
+  document.addEventListener('pointerdown', onOutsidePointer, true);
+  menu.addEventListener('keydown', onMenuKey);
+  window.addEventListener('scroll', onViewportChange, true);
+  window.addEventListener('resize', onViewportChange);
+
+  activeCtxCleanup = (restoreFocus) => {
+    document.removeEventListener('pointerdown', onOutsidePointer, true);
+    menu.removeEventListener('keydown', onMenuKey);
+    window.removeEventListener('scroll', onViewportChange, true);
+    window.removeEventListener('resize', onViewportChange);
+    if (restoreFocus && triggerEl && typeof triggerEl.focus === 'function') {
+      try { triggerEl.focus({ preventScroll: true }); } catch (_) { /* noop */ }
+    }
+  };
+
+  requestAnimationFrame(() => {
+    enabledItems()[0]?.focus({ preventScroll: true });
+  });
+}
+
+// ---------------------------------------------------------------------------
 // 2. Singleton Stylesheet Injection (.hw-* prefix, CSS var themed)
 // ---------------------------------------------------------------------------
 
@@ -927,11 +1267,168 @@ function ensureStyles() {
   }
 }
 
+/* Locked Parameter Brass Padlock Badge */
+.hw-knob,
+.hw-switch {
+  position: relative;
+}
+
+.hw-knob-lock-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgba(16, 14, 11, 0.92);
+  border: 1px solid rgba(212, 140, 56, 0.78);
+  color: #e5a93b;
+  font-size: 8px;
+  line-height: 1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 110ms ease;
+  z-index: 3;
+}
+
+.hw-knob.is-locked .hw-knob-lock-badge,
+.hw-switch.is-locked::after {
+  opacity: 1;
+}
+
+.hw-switch.is-locked {
+  outline: 1px solid rgba(212, 140, 56, 0.55);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.hw-switch.is-locked::after {
+  content: 'LOCK';
+  position: absolute;
+  top: -7px;
+  right: -2px;
+  padding: 1px 3px;
+  border-radius: 2px;
+  background: #14120e;
+  border: 1px solid rgba(212, 140, 56, 0.72);
+  color: #e5a93b;
+  font-family: var(--hw-font-mono);
+  font-size: 6.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* Singleton Top-Layer Hardware Parameter Context Menu */
+.hw-ctx-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 5px;
+  min-width: 228px;
+  max-width: min(300px, calc(100vw - 16px));
+  max-height: min(460px, calc(100vh - 16px));
+  overflow-y: auto;
+  background: linear-gradient(180deg, #1d2025 0%, #111316 100%);
+  color: #ece6d8;
+  border: 1px solid rgba(255, 248, 232, 0.16);
+  border-radius: 6px;
+  box-shadow:
+    0 20px 48px rgba(0, 0, 0, 0.82),
+    0 4px 12px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 248, 232, 0.14);
+  font-family: var(--hw-font-mono);
+  font-size: 11px;
+  z-index: 9999;
+}
+
+.hw-ctx-menu:not(:popover-open):not(.is-open-fallback) {
+  display: none;
+}
+
+.hw-ctx-header {
+  padding: 5px 8px 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #d48c38;
+  border-bottom: 1px solid rgba(255, 248, 232, 0.10);
+  margin-bottom: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hw-ctx-subhead {
+  padding: 4px 8px 2px;
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #8a8376;
+}
+
+.hw-ctx-sep {
+  height: 1px;
+  background: rgba(255, 248, 232, 0.09);
+  margin: 4px 3px;
+}
+
+.hw-ctx-item {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #ece6d8;
+  font-family: inherit;
+  font-size: 11px;
+  text-align: left;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.hw-ctx-item:hover,
+.hw-ctx-item:focus-visible {
+  background: rgba(212, 140, 56, 0.22);
+  color: #fff6e6;
+  outline: none;
+}
+
+.hw-ctx-item:disabled {
+  color: #6b655c;
+  cursor: default;
+  background: transparent;
+}
+
+.hw-ctx-check {
+  color: #d48c38;
+  font-weight: 700;
+  min-width: 12px;
+  display: inline-block;
+}
+
+.hw-ctx-hint {
+  font-size: 9.5px;
+  color: #9e978a;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (forced-colors: active) {
   .hw-knob-dial:focus-visible,
   .hw-sw-btn:focus-visible,
   .hw-sw-toggle:focus-visible,
-  .hw-bank-key:focus-visible {
+  .hw-bank-key:focus-visible,
+  .hw-ctx-item:focus-visible {
     outline: 2px solid Highlight;
   }
   .hw-bank-key[aria-checked="true"] {
@@ -1378,6 +1875,13 @@ export function createRotaryKnob(spec, value, opts = {}) {
     'stroke-width': compact ? 3.2 : 2.6,
     'stroke-linecap': 'round',
   });
+  const valueHaloArc = svgEl('path', {
+    fill: 'none',
+    stroke: accent,
+    'stroke-width': compact ? 6.8 : 6.0,
+    'stroke-linecap': 'round',
+    opacity: '0.22',
+  });
   const valueArc = svgEl('path', {
     fill: 'none',
     stroke: accent,
@@ -1409,13 +1913,72 @@ export function createRotaryKnob(spec, value, opts = {}) {
     opacity: 0,
   });
 
-  svg.append(trackArc, trackRim, defPip, valueArc, zeroDot, modArc);
+  // Recessed machined bushing ring sitting flush in faceplate beneath knob skirt
+  const bushingRing = svgEl('circle', {
+    cx: 50,
+    cy: 50,
+    r: 33.2,
+    fill: '#0a0b0d',
+    stroke: 'rgba(255,248,232,0.08)',
+    'stroke-width': 0.9,
+  });
+
+  svg.append(trackArc, trackRim, defPip, valueHaloArc, valueArc, zeroDot, modArc, bushingRing);
 
   // Layer 4 & 5: Physical knob shadow + rotating geometry
   const { shadowGroup, shadowRotor, rotor } = buildKnobBody(style, defs, uid, opts.capColor, accent);
   svg.append(shadowGroup, rotor);
+
+  // Layer 6: Stationary world-space 4-lobe conical anisotropic spun-aluminum sheen
+  if (style !== 'chickenhead') {
+    const capR = style === 'bakelite' ? 16 : (style === 'fluted' ? 21 : (style === 'mini' ? 21 : 26.8));
+    const clipId = `${uid}-aniso-clip`;
+    const clip = svgEl('clipPath', { id: clipId });
+    clip.appendChild(svgEl('circle', { cx: 50, cy: 50, r: capR }));
+    defs.appendChild(clip);
+
+    const lightLobeGrad = svgEl('linearGradient', { id: `${uid}-aniso-l`, x1: '0%', y1: '0%', x2: '100%', y2: '100%' });
+    lightLobeGrad.append(
+      svgEl('stop', { offset: '0%', 'stop-color': 'rgba(255,248,232,0.30)' }),
+      svgEl('stop', { offset: '50%', 'stop-color': 'rgba(255,248,232,0.0)' }),
+      svgEl('stop', { offset: '100%', 'stop-color': 'rgba(255,248,232,0.20)' }),
+    );
+    const darkLobeGrad = svgEl('linearGradient', { id: `${uid}-aniso-d`, x1: '100%', y1: '0%', x2: '0%', y2: '100%' });
+    darkLobeGrad.append(
+      svgEl('stop', { offset: '0%', 'stop-color': 'rgba(0,0,0,0.30)' }),
+      svgEl('stop', { offset: '50%', 'stop-color': 'rgba(0,0,0,0.0)' }),
+      svgEl('stop', { offset: '100%', 'stop-color': 'rgba(0,0,0,0.28)' }),
+    );
+    defs.append(lightLobeGrad, darkLobeGrad);
+
+    const aniso = svgEl('g', {
+      class: 'hw-knob-aniso',
+      'clip-path': `url(#${clipId})`,
+      'pointer-events': 'none',
+    });
+    // Crossed bowtie wedges aligned to 315°/135° bright lobes & 45°/225° dark lobes
+    aniso.append(
+      svgEl('path', {
+        d: `M 50 50 L ${(50 - capR * 1.15).toFixed(1)} ${(50 - capR * 0.25).toFixed(1)} L ${(50 - capR * 0.25).toFixed(1)} ${(50 - capR * 1.15).toFixed(1)} Z M 50 50 L ${(50 + capR * 1.15).toFixed(1)} ${(50 + capR * 0.25).toFixed(1)} L ${(50 + capR * 0.25).toFixed(1)} ${(50 + capR * 1.15).toFixed(1)} Z`,
+        fill: `url(#${uid}-aniso-l)`,
+      }),
+      svgEl('path', {
+        d: `M 50 50 L ${(50 + capR * 0.25).toFixed(1)} ${(50 - capR * 1.15).toFixed(1)} L ${(50 + capR * 1.15).toFixed(1)} ${(50 - capR * 0.25).toFixed(1)} Z M 50 50 L ${(50 - capR * 0.25).toFixed(1)} ${(50 + capR * 1.15).toFixed(1)} L ${(50 - capR * 1.15).toFixed(1)} ${(50 + capR * 0.25).toFixed(1)} Z`,
+        fill: `url(#${uid}-aniso-d)`,
+      }),
+    );
+    svg.appendChild(aniso);
+  }
+
   dial.appendChild(svg);
+  const lockBadge = createLockBadge();
+  dial.appendChild(lockBadge);
   el.appendChild(dial);
+
+  const setLocked = (flag) => {
+    el.classList.toggle('is-locked', Boolean(flag));
+  };
+  setLocked(Boolean(typeof opts.isLocked === 'function' ? opts.isLocked() : opts.isLocked));
 
   // Readout pill (clickable for smart inline text entry)
   const readoutBtn = document.createElement('button');
@@ -1431,24 +1994,27 @@ export function createRotaryKnob(spec, value, opts = {}) {
     rotor.setAttribute('transform', `rotate(${angle.toFixed(2)} 50 50)`);
     if (shadowRotor) shadowRotor.setAttribute('transform', `rotate(${angle.toFixed(2)} 50 50)`);
 
+    let arcD = '';
     if (bipolar) {
       const zeroNorm = toNorm(0, spec, skew);
       const zeroAngle = -135 + zeroNorm * 270;
       if (Math.abs(angle - zeroAngle) < 0.8) {
-        valueArc.setAttribute('d', '');
+        arcD = '';
         zeroDot.setAttribute('cx', polar(50, 50, 39.5, zeroAngle).x.toFixed(2));
         zeroDot.setAttribute('cy', polar(50, 50, 39.5, zeroAngle).y.toFixed(2));
         zeroDot.setAttribute('opacity', '0.9');
       } else {
         const a0 = Math.min(zeroAngle, angle);
         const a1 = Math.max(zeroAngle, angle);
-        valueArc.setAttribute('d', arcPath(50, 50, 39.5, a0, a1));
+        arcD = arcPath(50, 50, 39.5, a0, a1);
         zeroDot.setAttribute('opacity', '0');
       }
     } else {
       zeroDot.setAttribute('opacity', '0');
-      valueArc.setAttribute('d', norm > 0.004 ? arcPath(50, 50, 39.5, -135, angle) : '');
+      arcD = norm > 0.004 ? arcPath(50, 50, 39.5, -135, angle) : '';
     }
+    valueArc.setAttribute('d', arcD);
+    valueHaloArc.setAttribute('d', arcD);
 
     // Live modulation excursion ring originating at current angle
     if (Math.abs(modValue) > 0.006) {
@@ -1536,19 +2102,22 @@ export function createRotaryKnob(spec, value, opts = {}) {
     inp.addEventListener('blur', onBlur);
   }
 
-  // Pointer vertical drag physics (200px full sweep, delta-anchored Shift 5x fine tune)
+  // Pointer vertical drag physics (200px full sweep, delta-anchored Shift/Ctrl/Cmd/Middle 5x fine tune)
   let dragging = false;
+  let middleDrag = false;
   let lastY = 0;
   let dragNorm = 0;
   let moved = false;
   let activePointerId = null;
+  let wheelAcc = 0;
 
   const onPointerDown = (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 && e.button !== 1) return;
     e.preventDefault();
     dial.focus();
     activePointerId = e.pointerId;
     dragging = true;
+    middleDrag = e.button === 1;
     moved = false;
     lastY = e.clientY;
     dragNorm = toNorm(currentVal, spec, skew);
@@ -1562,7 +2131,8 @@ export function createRotaryKnob(spec, value, opts = {}) {
     if (Math.abs(dy) < 0.01) return;
     if (Math.abs(dy) > 0.5) moved = true;
     lastY = e.clientY;
-    const sensitivity = e.shiftKey ? 1 / 1000 : 1 / 200;
+    const fine = middleDrag || e.shiftKey || e.ctrlKey || e.metaKey;
+    const sensitivity = fine ? 1 / 1000 : 1 / 200;
     dragNorm = clamp(dragNorm + dy * sensitivity, 0, 1);
     const next = fromNorm(dragNorm, spec, skew);
     applyValue(next, true, false);
@@ -1570,7 +2140,9 @@ export function createRotaryKnob(spec, value, opts = {}) {
 
   const endDrag = (e) => {
     if (!dragging || (e && e.pointerId !== activePointerId)) return;
+    const wasMiddle = middleDrag;
     dragging = false;
+    middleDrag = false;
     dial.dataset.dragging = 'false';
     try {
       if (activePointerId !== null && dial.hasPointerCapture?.(activePointerId)) {
@@ -1578,11 +2150,19 @@ export function createRotaryKnob(spec, value, opts = {}) {
       }
     } catch (_) { /* noop */ }
     activePointerId = null;
-    if (!moved && e && (e.altKey || e.ctrlKey || e.metaKey)) {
+    if (!moved && (wasMiddle || (e && (e.altKey || e.ctrlKey || e.metaKey)))) {
       applyValue(def, true, true);
     } else if (moved && typeof opts.onCommit === 'function') {
       opts.onCommit(currentVal);
     }
+  };
+
+  const onMouseDownGuard = (e) => {
+    if (e.button === 1) e.preventDefault();
+  };
+
+  const onAuxClick = (e) => {
+    if (e.button === 1) e.preventDefault();
   };
 
   const onDblClick = (e) => {
@@ -1592,22 +2172,44 @@ export function createRotaryKnob(spec, value, opts = {}) {
   };
 
   const onWheel = (e) => {
+    const dy = normalizeWheelDelta(e);
+    if (Math.abs(dy) < 0.01) return;
     e.preventDefault();
     e.stopPropagation();
-    let dy = e.deltaY;
-    if (e.deltaMode === 1) dy *= 16;
-    else if (e.deltaMode === 2) dy *= 100;
-    if (Math.abs(dy) < 0.01) return;
 
     if (isChoiceSpec(spec) || isBoolSpec(spec)) {
-      const dir = dy < 0 ? 1 : -1;
-      applyValue(currentVal + dir, true, true);
+      wheelAcc += dy;
+      if (Math.abs(wheelAcc) >= 34) {
+        const dir = wheelAcc < 0 ? 1 : -1;
+        wheelAcc = Math.abs(wheelAcc) >= 68 ? 0 : wheelAcc - Math.sign(wheelAcc) * 34;
+        applyValue(currentVal + dir, true, true);
+      }
       return;
     }
+    const fine = e.shiftKey || e.ctrlKey || e.metaKey;
     const deltaNorm = clamp(-dy / 100, -1, 1);
-    const scale = e.shiftKey ? 1 / 300 : 1 / 60;
+    const scale = fine ? 1 / 300 : 1 / 60;
     const nextNorm = clamp(toNorm(currentVal, spec, skew) + deltaNorm * scale, 0, 1);
     applyValue(fromNorm(nextNorm, spec, skew), true, true);
+  };
+
+  const onContextMenu = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openParamContextMenu(dial, e.clientX, e.clientY, spec, currentVal, {
+      bpm: getBpm(),
+      skew,
+      onSelect: (v) => applyValue(v, true, true),
+      onEnterValue: showValue ? () => openEditor() : undefined,
+      isLocked: opts.isLocked,
+      onToggleLock: typeof opts.onToggleLock === 'function'
+        ? () => {
+          opts.onToggleLock();
+          if (typeof opts.isLocked === 'function') setLocked(Boolean(opts.isLocked()));
+        }
+        : undefined,
+      onUnlockAll: opts.onUnlockAll,
+    });
   };
 
   const onKeyDown = (e) => {
@@ -1689,9 +2291,12 @@ export function createRotaryKnob(spec, value, opts = {}) {
   dial.addEventListener('pointerup', endDrag);
   dial.addEventListener('pointercancel', endDrag);
   dial.addEventListener('dblclick', onDblClick);
-  dial.addEventListener('wheel', onWheel, { passive: false });
   dial.addEventListener('keydown', onKeyDown);
   dial.addEventListener('focus', onFocusIn);
+  el.addEventListener('mousedown', onMouseDownGuard);
+  el.addEventListener('auxclick', onAuxClick);
+  el.addEventListener('wheel', onWheel, { passive: false });
+  el.addEventListener('contextmenu', onContextMenu);
   el.addEventListener('pointerenter', onHoverEnter);
   readoutBtn.addEventListener('click', onReadoutClick);
 
@@ -1710,6 +2315,7 @@ export function createRotaryKnob(spec, value, opts = {}) {
       modValue = next;
       updateVisuals();
     },
+    setLocked,
     getValue() {
       return currentVal;
     },
@@ -1719,9 +2325,12 @@ export function createRotaryKnob(spec, value, opts = {}) {
       dial.removeEventListener('pointerup', endDrag);
       dial.removeEventListener('pointercancel', endDrag);
       dial.removeEventListener('dblclick', onDblClick);
-      dial.removeEventListener('wheel', onWheel);
       dial.removeEventListener('keydown', onKeyDown);
       dial.removeEventListener('focus', onFocusIn);
+      el.removeEventListener('mousedown', onMouseDownGuard);
+      el.removeEventListener('auxclick', onAuxClick);
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('contextmenu', onContextMenu);
       el.removeEventListener('pointerenter', onHoverEnter);
       readoutBtn.removeEventListener('click', onReadoutClick);
     },
@@ -1764,6 +2373,7 @@ export function createVuMeter(opts = {}) {
   el.setAttribute('aria-valuemin', '-20');
   el.setAttribute('aria-valuemax', '3');
   el.setAttribute('aria-valuenow', '-20');
+  el.title = 'Click to clear peak hold';
 
   const bezel = document.createElement('div');
   bezel.className = 'hw-vu-bezel';
@@ -1803,27 +2413,48 @@ export function createVuMeter(opts = {}) {
   // Dual #47 tungsten incandescent bottom-corner blooms
   const glowL = svgEl('radialGradient', { id: `${uid}-gl`, cx: '18%', cy: '96%', r: '62%' });
   glowL.append(
-    svgEl('stop', { offset: '0%', 'stop-color': variant === 'tungsten' ? '#ffb862' : '#ffc680', 'stop-opacity': isBbc ? '0.08' : '0.46' }),
+    svgEl('stop', { offset: '0%', 'stop-color': variant === 'tungsten' ? '#ffb862' : '#ffc680', 'stop-opacity': isBbc ? '0.10' : '0.48' }),
     svgEl('stop', { offset: '100%', 'stop-color': '#ffc680', 'stop-opacity': '0' }),
   );
   const glowR = svgEl('radialGradient', { id: `${uid}-gr`, cx: '82%', cy: '96%', r: '62%' });
   glowR.append(
-    svgEl('stop', { offset: '0%', 'stop-color': variant === 'tungsten' ? '#ffb862' : '#ffc680', 'stop-opacity': isBbc ? '0.08' : '0.46' }),
+    svgEl('stop', { offset: '0%', 'stop-color': variant === 'tungsten' ? '#ffb862' : '#ffc680', 'stop-opacity': isBbc ? '0.10' : '0.48' }),
     svgEl('stop', { offset: '100%', 'stop-color': '#ffc680', 'stop-opacity': '0' }),
   );
   const glassGrad = svgEl('linearGradient', { id: `${uid}-glass`, x1: '10%', y1: '0%', x2: '80%', y2: '90%' });
   glassGrad.append(
-    svgEl('stop', { offset: '0%', 'stop-color': '#ffffff', 'stop-opacity': isBbc ? '0.10' : '0.20' }),
+    svgEl('stop', { offset: '0%', 'stop-color': '#ffffff', 'stop-opacity': isBbc ? '0.11' : '0.21' }),
     svgEl('stop', { offset: '36%', 'stop-color': '#ffffff', 'stop-opacity': '0.03' }),
     svgEl('stop', { offset: '40%', 'stop-color': '#ffffff', 'stop-opacity': '0' }),
   );
-  defs.append(glowL, glowR, glassGrad);
+  // Brass rivet & zero-adjust screw gradient
+  const brassGrad = svgEl('radialGradient', { id: `${uid}-brass`, cx: '34%', cy: '30%', r: '72%' });
+  brassGrad.append(
+    svgEl('stop', { offset: '0%', 'stop-color': '#f0d48f' }),
+    svgEl('stop', { offset: '55%', 'stop-color': '#b08a3f' }),
+    svgEl('stop', { offset: '100%', 'stop-color': '#423011' }),
+  );
+  // Domed ruby PK lens gradients (lit & unlit)
+  const rubyOffGrad = svgEl('radialGradient', { id: `${uid}-pkoff`, cx: '36%', cy: '32%', r: '68%' });
+  rubyOffGrad.append(
+    svgEl('stop', { offset: '0%', 'stop-color': '#6b2722' }),
+    svgEl('stop', { offset: '58%', 'stop-color': '#36100e' }),
+    svgEl('stop', { offset: '100%', 'stop-color': '#180605' }),
+  );
+  const rubyOnGrad = svgEl('radialGradient', { id: `${uid}-pkon`, cx: '38%', cy: '34%', r: '68%' });
+  rubyOnGrad.append(
+    svgEl('stop', { offset: '0%', 'stop-color': '#ffd0bc' }),
+    svgEl('stop', { offset: '44%', 'stop-color': '#ff4833' }),
+    svgEl('stop', { offset: '100%', 'stop-color': '#7e120d' }),
+  );
+  defs.append(glowL, glowR, glassGrad, brassGrad, rubyOffGrad, rubyOnGrad);
   svg.appendChild(defs);
 
-  // Face background + warm bulb bloom
+  // Face background + signal-reactive #47 warm bulb bloom layers
   svg.appendChild(svgEl('rect', { x: 0, y: 0, width: 132, height: 84, fill: `url(#${uid}-paper)` }));
-  svg.appendChild(svgEl('rect', { x: 0, y: 0, width: 132, height: 84, fill: `url(#${uid}-gl)` }));
-  svg.appendChild(svgEl('rect', { x: 0, y: 0, width: 132, height: 84, fill: `url(#${uid}-gr)` }));
+  const glowRectL = svgEl('rect', { x: 0, y: 0, width: 132, height: 84, fill: `url(#${uid}-gl)`, opacity: '0.88' });
+  const glowRectR = svgEl('rect', { x: 0, y: 0, width: 132, height: 84, fill: `url(#${uid}-gr)`, opacity: '0.88' });
+  svg.append(glowRectL, glowRectR);
 
   // Pivot geometry
   const px = 66;
@@ -1965,25 +2596,51 @@ export function createVuMeter(opts = {}) {
   }
   svg.append(shadowNeedle, needle);
 
-  // Lower hinge cap covering needle pivot
+  // Lower hinge cap covering needle pivot + brass slotted zero-adjust screw
   svg.appendChild(svgEl('path', {
-    d: `M ${px - 22} 84 A 22 18 0 0 1 ${px + 22} 84 Z`,
+    d: `M ${px - 23} 84 A 23 19 0 0 1 ${px + 23} 84 Z`,
     fill: '#141517',
-    stroke: 'rgba(255,248,232,0.16)', 'stroke-width': 0.8,
+    stroke: 'rgba(255,248,232,0.18)', 'stroke-width': 0.9,
+  }));
+  svg.appendChild(svgEl('circle', {
+    cx: px, cy: 78.2, r: 5.0,
+    fill: '#0a0b0c', stroke: 'rgba(255,248,232,0.14)', 'stroke-width': 0.6,
+  }));
+  svg.appendChild(svgEl('circle', {
+    cx: px, cy: 78.2, r: 4.1,
+    fill: `url(#${uid}-brass)`, stroke: '#2c1f0a', 'stroke-width': 0.7,
+  }));
+  svg.appendChild(svgEl('line', {
+    x1: px - 2.9, y1: 76.7, x2: px + 2.9, y2: 79.7,
+    stroke: '#241a08', 'stroke-width': 1.15, 'stroke-linecap': 'round',
   }));
 
-  // Optional peak/clip LED in top-right bezel corner
+  // Domed ruby peak/clip LED in top-right bezel corner
   let peakDot = null;
+  let peakHalo = null;
   if (showPeakLed) {
-    peakDot = svgEl('circle', {
-      cx: 121, cy: 10, r: 3.1,
-      fill: '#3c1412',
-      stroke: 'rgba(0,0,0,0.65)', 'stroke-width': 0.8,
+    // Chrome bezel collar
+    svg.appendChild(svgEl('circle', {
+      cx: 120.5, cy: 10.5, r: 4.2,
+      fill: '#232528', stroke: 'rgba(255,248,232,0.28)', 'stroke-width': 0.7,
+    }));
+    peakHalo = svgEl('circle', {
+      cx: 120.5, cy: 10.5, r: 5.6,
+      fill: '#ff4b36', opacity: '0',
     });
-    svg.appendChild(peakDot);
+    peakDot = svgEl('circle', {
+      cx: 120.5, cy: 10.5, r: 3.1,
+      fill: `url(#${uid}-pkoff)`,
+      stroke: 'rgba(0,0,0,0.68)', 'stroke-width': 0.7,
+    });
+    const pkGlint = svgEl('path', {
+      d: 'M 118.6 9.5 A 2.2 2.2 0 0 1 120.4 8.3',
+      fill: 'none', stroke: 'rgba(255,255,255,0.68)', 'stroke-width': 0.85, 'stroke-linecap': 'round',
+    });
+    svg.append(peakHalo, peakDot, pkGlint);
     const pkTxt = svgEl('text', {
-      x: 114.5, y: 10.6,
-      fill: isBbc ? 'rgba(235,232,224,0.58)' : 'rgba(26,26,26,0.52)',
+      x: 113.5, y: 11.0,
+      fill: isBbc ? 'rgba(235,232,224,0.62)' : 'rgba(26,26,26,0.56)',
       'font-family': 'JetBrains Mono, ui-monospace, monospace',
       'font-size': '4.4', 'font-weight': '600',
       'text-anchor': 'end', 'dominant-baseline': 'middle',
@@ -1991,6 +2648,23 @@ export function createVuMeter(opts = {}) {
     pkTxt.textContent = 'PK';
     svg.appendChild(pkTxt);
   }
+
+  // Double-bezel Bakelite inner frame + 4 tiny corner brass rivets
+  svg.appendChild(svgEl('rect', {
+    x: 0.75, y: 0.75, width: 130.5, height: 82.5, rx: 2.2,
+    fill: 'none', stroke: 'rgba(18,16,14,0.88)', 'stroke-width': 1.5, 'pointer-events': 'none',
+  }));
+  svg.appendChild(svgEl('rect', {
+    x: 2.1, y: 2.1, width: 127.8, height: 79.8, rx: 1.4,
+    fill: 'none', stroke: 'rgba(255,248,232,0.14)', 'stroke-width': 0.6, 'pointer-events': 'none',
+  }));
+  [[4.8, 4.8], [127.2, 4.8], [4.8, 79.2], [127.2, 79.2]].forEach(([rx, ry]) => {
+    svg.appendChild(svgEl('circle', { cx: rx, cy: ry, r: 2.0, fill: '#0b0a09', 'pointer-events': 'none' }));
+    svg.appendChild(svgEl('circle', {
+      cx: rx, cy: ry, r: 1.45,
+      fill: `url(#${uid}-brass)`, stroke: '#2c1f0a', 'stroke-width': 0.4, 'pointer-events': 'none',
+    }));
+  });
 
   // Curved glass reflection sheen
   svg.appendChild(svgEl('rect', { x: 0, y: 0, width: 132, height: 84, fill: `url(#${uid}-glass)`, 'pointer-events': 'none' }));
@@ -2019,17 +2693,41 @@ export function createVuMeter(opts = {}) {
   let lastTickMs = typeof performance !== 'undefined' ? performance.now() : 0;
 
   function renderNeedle() {
-    const a = scaleToAngle(clamp(pos, -0.04, 1.06));
+    const clampedPos = clamp(pos, -0.04, 1.06);
+    const a = scaleToAngle(clampedPos);
     needle.setAttribute('transform', `rotate(${a.toFixed(2)} ${px} ${py})`);
     shadowNeedle.setAttribute('transform', `translate(1.8 2.2) rotate(${a.toFixed(2)} ${px} ${py})`);
     el.setAttribute('aria-valuenow', currentDb.toFixed(1));
 
+    // Signal-reactive #47 incandescent filament warmth
+    const level01 = clamp(clampedPos, 0, 1);
+    const glowOp = isBbc ? (0.65 + 0.55 * level01) : (0.80 + 0.36 * level01);
+    glowRectL.setAttribute('opacity', Math.min(1, glowOp - level01 * 0.08).toFixed(2));
+    glowRectR.setAttribute('opacity', Math.min(1, glowOp + level01 * 0.06).toFixed(2));
+
     if (peakDot) {
       const now = typeof performance !== 'undefined' ? performance.now() : 0;
       const lit = now < peakHoldUntil;
-      peakDot.setAttribute('fill', lit ? '#ff523e' : '#3c1412');
+      peakDot.setAttribute('fill', `url(#${uid}-${lit ? 'pkon' : 'pkoff'})`);
+      if (peakHalo) peakHalo.setAttribute('opacity', lit ? '0.28' : '0');
     }
   }
+
+  function clearPeakHold() {
+    peakHoldUntil = 0;
+    renderNeedle();
+  }
+
+  el.addEventListener('click', clearPeakHold);
+  el.addEventListener('mousedown', (e) => {
+    if (e.button === 1) {
+      e.preventDefault();
+      clearPeakHold();
+    }
+  });
+  el.addEventListener('auxclick', (e) => {
+    if (e.button === 1) e.preventDefault();
+  });
 
   function advance(dtSec) {
     const clampedDt = clamp(Number.isFinite(dtSec) ? dtSec : 0.016, 0, 0.25);
@@ -2178,8 +2876,12 @@ export function createLedLadder(opts = {}) {
   let peakFrac = 0;
   let peakAtMs = 0;
   let lastUpdateMs = 0;
+  let lastFrac = 0;
+  let lastAriaVal = mode === 'gr' ? 0 : minDb;
 
   function render(frac, ariaVal) {
+    lastFrac = frac;
+    lastAriaVal = ariaVal;
     const now = typeof performance !== 'undefined' ? performance.now() : 0;
     const dtSec = lastUpdateMs > 0 ? clamp((now - lastUpdateMs) / 1000, 0, 0.25) : 0.016;
     lastUpdateMs = now;
@@ -2204,6 +2906,24 @@ export function createLedLadder(opts = {}) {
     el.setAttribute('aria-valuenow', ariaVal.toFixed(1));
   }
 
+  function clearPeakHold() {
+    peakFrac = 0;
+    peakAtMs = 0;
+    render(lastFrac, lastAriaVal);
+  }
+
+  el.title = 'Click to clear peak hold';
+  el.addEventListener('click', clearPeakHold);
+  el.addEventListener('mousedown', (e) => {
+    if (e.button === 1) {
+      e.preventDefault();
+      clearPeakHold();
+    }
+  });
+  el.addEventListener('auxclick', (e) => {
+    if (e.button === 1) e.preventDefault();
+  });
+
   return {
     el,
     setLevel(lin) {
@@ -2221,10 +2941,12 @@ export function createLedLadder(opts = {}) {
       peakFrac = 0;
       peakAtMs = 0;
       lastUpdateMs = 0;
+      lastFrac = 0;
+      lastAriaVal = mode === 'gr' ? 0 : minDb;
       for (const led of leds) {
         led.classList.remove('is-lit', 'is-peak');
       }
-      el.setAttribute('aria-valuenow', String(mode === 'gr' ? 0 : minDb));
+      el.setAttribute('aria-valuenow', String(lastAriaVal));
     },
   };
 }
@@ -2332,9 +3054,18 @@ export function createHardwareSwitch(spec, value, opts = {}) {
     };
   }
 
+  const getBpm = () => {
+    if (typeof opts.bpm === 'function') return Number(opts.bpm()) || 120;
+    return Number.isFinite(opts.bpm) ? opts.bpm : 120;
+  };
+  const readLocked = () => Boolean(typeof opts.isLocked === 'function' ? opts.isLocked() : opts.isLocked);
+
   if (variant === 'selector') {
     const choices = Array.isArray(spec?.choices) && spec.choices.length > 0 ? spec.choices : ['OFF', 'ON'];
+    const defIdx = clamp(Math.round(Number(spec?.def) || 0), 0, choices.length - 1);
+    const fullSpec = spec?.choices?.length ? spec : { ...(spec || {}), kind: 1, min: 0, max: choices.length - 1, def: defIdx, choices };
     let activeIdx = clamp(Math.round(Number(value) || 0), 0, choices.length - 1);
+    let wheelAcc = 0;
 
     const el = document.createElement('div');
     el.className = `hw-switch hw-switch-selector${compact ? ' is-compact' : ''}`;
@@ -2369,6 +3100,14 @@ export function createHardwareSwitch(spec, value, opts = {}) {
     if (label && opts.showLabel !== false) group.setAttribute('aria-labelledby', `${uid}-lbl`);
     else group.setAttribute('aria-label', spec?.name || label || 'Selector');
 
+    const lockBadge = createLockBadge();
+    group.appendChild(lockBadge);
+
+    const setLocked = (flag) => {
+      el.classList.toggle('is-locked', Boolean(flag));
+    };
+    setLocked(readLocked());
+
     const keys = [];
     const syncKeys = () => {
       for (let i = 0; i < keys.length; i += 1) {
@@ -2385,6 +3124,7 @@ export function createHardwareSwitch(spec, value, opts = {}) {
       syncKeys();
       if (focusBtn) keys[next]?.focus();
       if (notify && changed && typeof opts.onChange === 'function') opts.onChange(activeIdx);
+      if (notify && changed && typeof opts.onCommit === 'function') opts.onCommit(activeIdx);
     };
 
     choices.forEach((choiceText, idx) => {
@@ -2393,7 +3133,14 @@ export function createHardwareSwitch(spec, value, opts = {}) {
       btn.className = `hw-bank-key${compact ? ' is-compact' : ''}`;
       btn.setAttribute('role', 'radio');
       btn.textContent = choiceText;
-      track(btn, 'click', () => selectIndex(idx, true, false));
+      track(btn, 'click', (e) => {
+        if (e.altKey || e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          selectIndex(defIdx, true, false);
+          return;
+        }
+        selectIndex(idx, true, false);
+      });
       track(btn, 'keydown', (e) => {
         if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
           e.preventDefault();
@@ -2410,10 +3157,48 @@ export function createHardwareSwitch(spec, value, opts = {}) {
         }
       });
       track(btn, 'pointerenter', () => {
-        if (typeof opts.onHover === 'function') opts.onHover(spec, idx);
+        if (typeof opts.onHover === 'function') opts.onHover(fullSpec, idx);
       });
       group.appendChild(btn);
       keys.push(btn);
+    });
+
+    track(el, 'wheel', (e) => {
+      const dy = normalizeWheelDelta(e);
+      if (Math.abs(dy) < 0.01) return;
+      e.preventDefault();
+      e.stopPropagation();
+      wheelAcc += dy;
+      if (Math.abs(wheelAcc) >= 34) {
+        const dir = wheelAcc < 0 ? 1 : -1;
+        wheelAcc = Math.abs(wheelAcc) >= 68 ? 0 : wheelAcc - Math.sign(wheelAcc) * 34;
+        selectIndex(activeIdx + dir, true, false);
+      }
+    }, { passive: false });
+    track(el, 'mousedown', (e) => {
+      if (e.button === 1) e.preventDefault();
+    });
+    track(el, 'auxclick', (e) => {
+      if (e.button === 1) {
+        e.preventDefault();
+        selectIndex(defIdx, true, false);
+      }
+    });
+    track(el, 'contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openParamContextMenu(keys[activeIdx] || group, e.clientX, e.clientY, fullSpec, activeIdx, {
+        bpm: getBpm(),
+        onSelect: (v) => selectIndex(Math.round(v), true, false),
+        isLocked: opts.isLocked,
+        onToggleLock: typeof opts.onToggleLock === 'function'
+          ? () => {
+            opts.onToggleLock();
+            if (typeof opts.isLocked === 'function') setLocked(Boolean(opts.isLocked()));
+          }
+          : undefined,
+        onUnlockAll: opts.onUnlockAll,
+      });
     });
 
     wrap.appendChild(group);
@@ -2429,6 +3214,7 @@ export function createHardwareSwitch(spec, value, opts = {}) {
         if (color) el.style.setProperty('--hw-bank-accent', color);
         el.style.opacity = on ? '1' : '0.72';
       },
+      setLocked,
       destroy() {
         listeners.forEach((fn) => fn());
       },
@@ -2436,6 +3222,8 @@ export function createHardwareSwitch(spec, value, opts = {}) {
   }
 
   if (variant === 'toggle') {
+    const defBool = Number(spec?.def) >= 0.5;
+    const fullSpec = { ...(spec || {}), kind: 2, min: 0, max: 1, def: defBool ? 1 : 0 };
     let checked = Number(value) >= 0.5 || value === true;
 
     const el = document.createElement('div');
@@ -2463,6 +3251,14 @@ export function createHardwareSwitch(spec, value, opts = {}) {
     btn.setAttribute('role', 'switch');
     if (label && opts.showLabel !== false) btn.setAttribute('aria-labelledby', `${uid}-lbl`);
     else btn.setAttribute('aria-label', spec?.name || label || 'Toggle');
+
+    const lockBadge = createLockBadge();
+    btn.appendChild(lockBadge);
+
+    const setLocked = (flag) => {
+      el.classList.toggle('is-locked', Boolean(flag));
+    };
+    setLocked(readLocked());
 
     const svg = svgEl('svg', {
       viewBox: '0 0 38 44',
@@ -2514,13 +3310,57 @@ export function createHardwareSwitch(spec, value, opts = {}) {
       }
     };
 
-    track(btn, 'click', () => {
-      checked = !checked;
+    const setBool = (nextVal, notify = true) => {
+      const next = Boolean(nextVal);
+      const changed = next !== checked;
+      checked = next;
       paint();
-      if (typeof opts.onChange === 'function') opts.onChange(checked ? 1 : 0);
+      if (notify && changed && typeof opts.onChange === 'function') opts.onChange(checked ? 1 : 0);
+      if (notify && changed && typeof opts.onCommit === 'function') opts.onCommit(checked ? 1 : 0);
+    };
+
+    track(btn, 'click', (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        setBool(defBool, true);
+        return;
+      }
+      setBool(!checked, true);
+    });
+    track(el, 'wheel', (e) => {
+      const dy = normalizeWheelDelta(e);
+      if (Math.abs(dy) < 0.01) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setBool(dy < 0, true);
+    }, { passive: false });
+    track(el, 'mousedown', (e) => {
+      if (e.button === 1) e.preventDefault();
+    });
+    track(el, 'auxclick', (e) => {
+      if (e.button === 1) {
+        e.preventDefault();
+        setBool(defBool, true);
+      }
+    });
+    track(el, 'contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openParamContextMenu(btn, e.clientX, e.clientY, fullSpec, checked ? 1 : 0, {
+        bpm: getBpm(),
+        onSelect: (v) => setBool(Number(v) >= 0.5, true),
+        isLocked: opts.isLocked,
+        onToggleLock: typeof opts.onToggleLock === 'function'
+          ? () => {
+            opts.onToggleLock();
+            if (typeof opts.isLocked === 'function') setLocked(Boolean(opts.isLocked()));
+          }
+          : undefined,
+        onUnlockAll: opts.onUnlockAll,
+      });
     });
     track(el, 'pointerenter', () => {
-      if (typeof opts.onHover === 'function') opts.onHover(spec, checked ? 1 : 0);
+      if (typeof opts.onHover === 'function') opts.onHover(fullSpec, checked ? 1 : 0);
     });
 
     row.append(onText, btn, offText);
@@ -2537,6 +3377,7 @@ export function createHardwareSwitch(spec, value, opts = {}) {
         const nextLamp = color ? resolveLampPreset(color, label) : lamp;
         led.setAttribute('fill', on ? nextLamp.jewelLit : nextLamp.jewelOff);
       },
+      setLocked,
       destroy() {
         listeners.forEach((fn) => fn());
       },
@@ -2544,6 +3385,8 @@ export function createHardwareSwitch(spec, value, opts = {}) {
   }
 
   // Default: Switchcraft illuminated mechanical pushbutton
+  const defBool = Number(spec?.def) >= 0.5;
+  const fullSpec = { ...(spec || {}), kind: 2, min: 0, max: 1, def: defBool ? 1 : 0 };
   let active = Number(value) >= 0.5 || value === true;
   let lamp = resolveLampPreset(opts.color, label);
   if (!opts.color && opts.accent && !/punish|chop|clip|hot|freeze|hold|solo|sync|orbit|link|mono/i.test(label)) {
@@ -2560,6 +3403,14 @@ export function createHardwareSwitch(spec, value, opts = {}) {
   btn.className = `hw-sw-btn${compact ? ' is-compact' : ''}`;
   btn.textContent = label || 'ON';
 
+  const lockBadge = createLockBadge();
+  bezel.appendChild(lockBadge);
+
+  const setLocked = (flag) => {
+    el.classList.toggle('is-locked', Boolean(flag));
+  };
+  setLocked(readLocked());
+
   const applyPalette = () => {
     btn.style.setProperty('--hw-cap-hi', lamp.offHi);
     btn.style.setProperty('--hw-cap-lo', lamp.offLo);
@@ -2569,17 +3420,61 @@ export function createHardwareSwitch(spec, value, opts = {}) {
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   };
 
-  track(btn, 'click', () => {
-    active = !active;
+  const setBool = (nextVal, notify = true) => {
+    const next = Boolean(nextVal);
+    const changed = next !== active;
+    active = next;
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    if (typeof opts.onChange === 'function') opts.onChange(active ? 1 : 0);
+    if (notify && changed && typeof opts.onChange === 'function') opts.onChange(active ? 1 : 0);
+    if (notify && changed && typeof opts.onCommit === 'function') opts.onCommit(active ? 1 : 0);
+  };
+
+  track(btn, 'click', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      setBool(defBool, true);
+      return;
+    }
+    setBool(!active, true);
   });
-  track(btn, 'pointerenter', () => {
-    if (typeof opts.onHover === 'function') opts.onHover(spec, active ? 1 : 0);
+  track(el, 'wheel', (e) => {
+    const dy = normalizeWheelDelta(e);
+    if (Math.abs(dy) < 0.01) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setBool(dy < 0, true);
+  }, { passive: false });
+  track(el, 'mousedown', (e) => {
+    if (e.button === 1) e.preventDefault();
   });
-  track(btn, 'focus', () => {
-    if (typeof opts.onFocus === 'function') opts.onFocus(spec, active ? 1 : 0);
-    else if (typeof opts.onHover === 'function') opts.onHover(spec, active ? 1 : 0);
+  track(el, 'auxclick', (e) => {
+    if (e.button === 1) {
+      e.preventDefault();
+      setBool(defBool, true);
+    }
+  });
+  track(el, 'contextmenu', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openParamContextMenu(btn, e.clientX, e.clientY, fullSpec, active ? 1 : 0, {
+      bpm: getBpm(),
+      onSelect: (v) => setBool(Number(v) >= 0.5, true),
+      isLocked: opts.isLocked,
+      onToggleLock: typeof opts.onToggleLock === 'function'
+        ? () => {
+          opts.onToggleLock();
+          if (typeof opts.isLocked === 'function') setLocked(Boolean(opts.isLocked()));
+        }
+        : undefined,
+      onUnlockAll: opts.onUnlockAll,
+    });
+  });
+  track(el, 'pointerenter', () => {
+    if (typeof opts.onHover === 'function') opts.onHover(fullSpec, active ? 1 : 0);
+  });
+  track(el, 'focus', () => {
+    if (typeof opts.onFocus === 'function') opts.onFocus(fullSpec, active ? 1 : 0);
+    else if (typeof opts.onHover === 'function') opts.onHover(fullSpec, active ? 1 : 0);
   });
 
   bezel.appendChild(btn);
@@ -2597,6 +3492,7 @@ export function createHardwareSwitch(spec, value, opts = {}) {
       active = Boolean(on);
       applyPalette();
     },
+    setLocked,
     destroy() {
       listeners.forEach((fn) => fn());
     },

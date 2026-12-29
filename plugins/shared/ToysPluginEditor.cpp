@@ -115,6 +115,7 @@ ToysPluginEditor::ToysPluginEditor(ToysPluginProcessor& proc)
         }
     };
     viz_->onHoverHint = [this](const juce::String& txt) { updateHint(txt); };
+    viz_->getBpmFn = [this] { return processor_.getCurrentBpm(); };
     addAndMakeVisible(*viz_);
 
     // Right meter bay per faceplate archetype
@@ -154,6 +155,7 @@ ToysPluginEditor::ToysPluginEditor(ToysPluginProcessor& proc)
 
     for (size_t i = 0; i < meta.params.size(); ++i) {
         const auto& p = meta.params[i];
+        const juce::String pid(p.id);
         auto ctrl = std::make_unique<ParamControl>();
         ctrl->paramIdx = static_cast<int>(i);
         ctrl->spec = &p;
@@ -169,21 +171,52 @@ ToysPluginEditor::ToysPluginEditor(ToysPluginProcessor& proc)
         addAndMakeVisible(*lbl);
         ctrl->label = std::move(lbl);
 
+        auto bpmFn = [this] { return processor_.getCurrentBpm(); };
+        auto isLockedFn = [this, pid] { return processor_.isParamLocked(pid); };
+        auto setLockedFn = [this, pid](bool lk) {
+            processor_.setParamLocked(pid, lk);
+            syncLockBadges();
+        };
+        auto unlockAllFn = [this] {
+            processor_.clearLockedParams();
+            syncLockBadges();
+        };
+        auto beginGestFn = [&apvts, pid] {
+            if (auto* param = apvts.getParameter(pid)) param->beginChangeGesture();
+        };
+        auto endGestFn = [&apvts, pid] {
+            if (auto* param = apvts.getParameter(pid)) param->endChangeGesture();
+        };
+
         if (p.kind == ParamKind::Bool) {
             ctrl->label->setVisible(false);
-            auto btn = std::make_unique<juce::ToggleButton>(getShortLabel(p));
+            auto btn = std::make_unique<HardwareToggleButton>(getShortLabel(p));
+            btn->attachParamSpec(p);
             btn->getProperties().set("switchStyle", getSwitchStyleForParam(p));
             btn->getProperties().set("switchColour", static_cast<juce::int64>(getSwitchTintForParam(p, accent).getARGB()));
-            btn->setTooltip(juce::String(p.name) + " (toggle)");
+            btn->onHoverHint = [this](const juce::String& txt) { updateHint(txt); };
+            btn->getBpmFn = bpmFn;
+            btn->isLockedFn = isLockedFn;
+            btn->setLockedFn = setLockedFn;
+            btn->unlockAllFn = unlockAllFn;
+            btn->beginGestureFn = beginGestFn;
+            btn->endGestureFn = endGestFn;
             ctrl->btnAtt = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(apvts, p.id, *btn);
             addAndMakeVisible(*btn);
             ctrl->toggle = std::move(btn);
         } else if (p.kind == ParamKind::Choice) {
-            auto box = std::make_unique<juce::ComboBox>();
+            auto box = std::make_unique<HardwareComboBox>();
             for (size_t ci = 0; ci < p.choices.size(); ++ci) {
                 box->addItem(p.choices[ci], static_cast<int>(ci) + 1);
             }
-            box->setTooltip(p.name);
+            box->attachParamSpec(p);
+            box->onHoverHint = [this](const juce::String& txt) { updateHint(txt); };
+            box->getBpmFn = bpmFn;
+            box->isLockedFn = isLockedFn;
+            box->setLockedFn = setLockedFn;
+            box->unlockAllFn = unlockAllFn;
+            box->beginGestureFn = beginGestFn;
+            box->endGestureFn = endGestFn;
             ctrl->comboAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(apvts, p.id, *box);
             addAndMakeVisible(*box);
             ctrl->combo = std::move(box);
@@ -193,6 +226,12 @@ ToysPluginEditor::ToysPluginEditor(ToysPluginProcessor& proc)
             const auto kAccent = p.isXMod ? accent.brighter(0.18f) : accent;
             auto knob = std::make_unique<HardwareKnob>(p, kStyle, kAccent, capCol, true);
             knob->onHoverHint = [this](const juce::String& txt) { updateHint(txt); };
+            knob->getBpmFn = bpmFn;
+            knob->isLockedFn = isLockedFn;
+            knob->setLockedFn = setLockedFn;
+            knob->unlockAllFn = unlockAllFn;
+            knob->beginGestureFn = beginGestFn;
+            knob->endGestureFn = endGestFn;
             ctrl->sliderAtt = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(apvts, p.id, *knob);
             addAndMakeVisible(*knob);
             ctrl->knob = std::move(knob);
@@ -202,6 +241,7 @@ ToysPluginEditor::ToysPluginEditor(ToysPluginProcessor& proc)
         else coreControls_.push_back(std::move(ctrl));
     }
 
+    syncLockBadges();
     xmodLatchBtn_.setVisible(!xmodControls_.empty());
     activeHint_ = meta.upgradeNote;
     lastTickSec_ = juce::Time::getMillisecondCounterHiRes() * 0.001;
@@ -326,6 +366,20 @@ void ToysPluginEditor::updateHint(const juce::String& text) {
     }
 }
 
+void ToysPluginEditor::syncLockBadges() {
+    auto applyList = [this](std::vector<std::unique_ptr<ParamControl>>& list) {
+        for (auto& c : list) {
+            if (!c || !c->spec) continue;
+            const bool locked = processor_.isParamLocked(c->spec->id);
+            if (c->knob) c->knob->setLockedState(locked);
+            if (c->toggle) c->toggle->setLockedState(locked);
+            if (c->combo) c->combo->setLockedState(locked);
+        }
+    };
+    applyList(coreControls_);
+    applyList(xmodControls_);
+}
+
 void ToysPluginEditor::timerCallback() {
     const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
     const float dt = static_cast<float>(juce::jlimit(0.001, 0.1, now - lastTickSec_));
@@ -375,12 +429,16 @@ void ToysPluginEditor::paint(juce::Graphics& g) {
     ToysLookAndFeel::drawRackScrew(g, {fb.getX() + 12.0f, fb.getBottom() - 12.0f}, 4.5f, 1.1f);
     ToysLookAndFeel::drawRackScrew(g, {fb.getRight() - 12.0f, fb.getBottom() - 12.0f}, 4.5f, -0.25f);
 
-    // Zone 1: Jewel Pilot Lamp + Title + Lineage
+    // Zone 1: Jewel Pilot Lamp + Title + Lineage + Engraved Model Plaque
     const float outGlow = juce::jlimit(0.65f, 1.25f, 0.65f + juce::jmax(latestMeters_.outRmsL, latestMeters_.outRmsR) * 1.4f);
     ToysLookAndFeel::drawJewelLamp(g, {28.0f, static_cast<float>(headerRect_.getCentreY() - 9), 18.0f, 18.0f},
                                    accent, true, outGlow);
 
-    const int titleMaxW = juce::jmax(100, (prevPresetBtn_.getX() - 8) - 54);
+    const int titleSpace = juce::jmax(100, (prevPresetBtn_.getX() - 8) - 54);
+    const bool showPlaque = titleSpace >= 205;
+    const int plaqueW = showPlaque ? 46 : 0;
+    const int titleMaxW = titleSpace - (showPlaque ? (plaqueW + 8) : 0);
+
     g.setColour(juce::Colour(0xFFF2EEE6));
     g.setFont(juce::FontOptions(22.0f, juce::Font::bold));
     g.drawFittedText(juce::String(meta.name).toUpperCase(), 54, headerRect_.getY() + 4, titleMaxW, 26,
@@ -388,49 +446,65 @@ void ToysPluginEditor::paint(juce::Graphics& g) {
 
     g.setColour(accent.brighter(0.28f));
     g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
-    g.drawFittedText(juce::String(meta.lineage).toUpperCase() + "  //  " + juce::String(meta.code),
+    g.drawFittedText(juce::String(meta.lineage).toUpperCase(),
                      55, headerRect_.getY() + 29, titleMaxW, 14,
                      juce::Justification::centredLeft, 1, 0.72f);
 
-    // Zone 2: Recessed meter bay frame
-    if (!vizBayRect_.isEmpty()) {
-        g.setColour(juce::Colours::black.withAlpha(0.32f));
-        g.fillRoundedRectangle(vizBayRect_.toFloat().expanded(2.0f), 7.0f);
+    if (showPlaque) {
+        const auto plaque = juce::Rectangle<float>(static_cast<float>(prevPresetBtn_.getX() - plaqueW - 10),
+                                                   static_cast<float>(headerRect_.getCentreY() - 10),
+                                                   static_cast<float>(plaqueW), 20.0f);
+        g.setColour(juce::Colour(0xFF121316));
+        g.fillRoundedRectangle(plaque, 3.0f);
+        g.setColour(accent.withAlpha(0.55f));
+        g.drawRoundedRectangle(plaque, 3.0f, 0.9f);
+        g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.10f));
+        g.drawHorizontalLine(static_cast<int>(plaque.getY() + 1.0f), plaque.getX() + 2.0f, plaque.getRight() - 2.0f);
+        g.setColour(juce::Colour(0xFFE6C882));
+        g.setFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 10.0f, juce::Font::bold));
+        g.drawText(juce::String(meta.code).toUpperCase(), plaque.toNearestInt(), juce::Justification::centred);
     }
 
-    // Zone 3: Core Circuit section
+    // Zone 2: Recessed meter bay frame
+    if (!vizBayRect_.isEmpty()) {
+        ToysLookAndFeel::drawRecessedWell(g, vizBayRect_.toFloat().expanded(2.0f), 7.0f);
+    }
+
+    // Zone 3: Core Circuit recessed sub-well
     if (!coreSectionRect_.isEmpty()) {
-        g.setColour(juce::Colours::black.withAlpha(0.22f));
-        g.fillRoundedRectangle(coreSectionRect_.toFloat(), 6.0f);
-        g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.08f));
-        g.drawRoundedRectangle(coreSectionRect_.toFloat(), 6.0f, 0.9f);
-        g.setColour(juce::Colour(0xFFCFC8BA).withAlpha(0.85f));
+        ToysLookAndFeel::drawRecessedWell(g, coreSectionRect_.toFloat(), 6.0f);
+        g.setColour(juce::Colour(0xFFCFC8BA).withAlpha(0.88f));
         g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
         g.drawText("CORE CIRCUIT", coreSectionRect_.getX() + 12, coreSectionRect_.getY() + 5, 130, 13, juce::Justification::centredLeft);
         g.setColour(juce::Colour(0xFFECE6D8).withAlpha(0.14f));
         g.drawHorizontalLine(coreSectionRect_.getY() + 12, coreSectionRect_.getX() + 110.0f, coreSectionRect_.getRight() - 12.0f);
     }
 
-    // Zone 4: Hinged X-MOD tray
+    // Zone 4: Hinged X-MOD recessed tray
     if (!xmodSectionRect_.isEmpty()) {
-        g.setColour(accent.withAlpha(0.07f));
-        g.fillRoundedRectangle(xmodSectionRect_.toFloat(), 6.0f);
-        g.setColour(accent.withAlpha(0.42f));
-        g.drawRoundedRectangle(xmodSectionRect_.toFloat(), 6.0f, 1.0f);
+        const auto xm = xmodSectionRect_.toFloat();
+        ToysLookAndFeel::drawRecessedWell(g, xm, 6.0f);
+        g.setColour(accent.withAlpha(0.08f));
+        g.fillRoundedRectangle(xm, 6.0f);
+        g.setColour(accent.withAlpha(0.45f));
+        g.drawRoundedRectangle(xm, 6.0f, 1.0f);
         g.setColour(accent.brighter(0.32f));
         g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
         g.drawText("X-MOD  //  REIMAGINED UPGRADES", xmodSectionRect_.getX() + 86, xmodSectionRect_.getY() + 5, 280, 13, juce::Justification::centredLeft);
     }
 
-    // Zone 5: Valhalla-style self-documenting bottom hint bar
+    // Zone 5: Self-documenting bottom hint bar
     if (!hintBarRect_.isEmpty()) {
-        g.setColour(juce::Colour(0xFF0E0F12).withAlpha(0.85f));
-        g.fillRoundedRectangle(hintBarRect_.toFloat(), 4.0f);
-        g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.07f));
-        g.drawRoundedRectangle(hintBarRect_.toFloat(), 4.0f, 0.8f);
+        const auto hb = hintBarRect_.toFloat();
+        g.setColour(juce::Colour(0xFF0C0D10).withAlpha(0.92f));
+        g.fillRoundedRectangle(hb, 4.0f);
+        g.setColour(juce::Colours::black.withAlpha(0.85f));
+        g.drawRoundedRectangle(hb, 4.0f, 0.9f);
+        g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.08f));
+        g.drawRoundedRectangle(hb.reduced(0.8f), 3.4f, 0.7f);
         const auto hintInner = hintBarRect_.reduced(10, 1);
         g.setColour(juce::Colour(0xFFD0C9BC));
-        g.setFont(juce::FontOptions(10.5f));
+        g.setFont(juce::FontOptions(10.0f));
         g.drawFittedText(activeHint_, hintInner.withTrimmedRight(180), juce::Justification::centredLeft, 1, 0.85f);
         g.setColour(juce::Colour(0xFF8A8376));
         g.setFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 9.5f, juce::Font::plain));
@@ -442,37 +516,38 @@ void ToysPluginEditor::paint(juce::Graphics& g) {
 void ToysPluginEditor::layoutSection(std::vector<ParamControl*>& ctrls, juce::Rectangle<int> rect, bool isCore) {
     if (ctrls.empty() || rect.isEmpty()) return;
     auto inner = rect.reduced(12, 22);
-    inner.setY(rect.getY() + 22);
+    inner.setY(rect.getY() + 21);
     inner.setBottom(rect.getBottom() - 6);
 
     const int count = static_cast<int>(ctrls.size());
-    const int cols = (isCore && inner.getHeight() > 148 && count > 7) ? ((count + 1) / 2) : count;
-    const int rows = (count + cols - 1) / cols;
+    const int cols = (isCore && count > 7 && (inner.getHeight() >= 116 || count > 9)) ? ((count + 1) / 2) : count;
+    const int rows = (count + cols - 1) / juce::jmax(1, cols);
     const int cellW = inner.getWidth() / juce::jmax(1, cols);
     const int cellH = inner.getHeight() / juce::jmax(1, rows);
 
     // Cap knob diameters so 1280x820 stays crisp and proportional
-    const int maxKnob = isCore ? 78 : 54;
-    const int maxHero = 96;
+    const int maxKnob = isCore ? (rows >= 2 ? 72 : 78) : 54;
+    const int maxHero = (rows >= 2) ? 80 : 96;
+    const int lblH = (cellH < 78) ? 12 : 14;
 
     for (int i = 0; i < count; ++i) {
         const int r = i / cols;
         const int c = i % cols;
-        auto cell = juce::Rectangle<int>(inner.getX() + c * cellW, inner.getY() + r * cellH, cellW, cellH).reduced(4, 2);
+        auto cell = juce::Rectangle<int>(inner.getX() + c * cellW, inner.getY() + r * cellH, cellW, cellH).reduced(4, 1);
         auto* ctrl = ctrls[static_cast<size_t>(i)];
 
         if (ctrl->toggle) {
             const bool isBig = std::strcmp(ctrl->spec->id, "punish") == 0 ||
                                std::strcmp(ctrl->spec->id, "freeze") == 0 ||
                                std::strcmp(ctrl->spec->id, "hold") == 0;
-            const int bw = juce::jmin(cell.getWidth(), isBig ? 104 : 112);
-            const int bh = isBig ? 34 : 28;
+            const int bw = juce::jmin(cell.getWidth(), isBig ? 102 : 108);
+            const int bh = juce::jmin(cell.getHeight(), isBig ? 34 : 28);
             ctrl->toggle->setBounds(cell.withSizeKeepingCentre(bw, bh));
         } else if (ctrl->combo) {
-            ctrl->label->setBounds(cell.removeFromTop(14));
-            ctrl->combo->setBounds(cell.withSizeKeepingCentre(juce::jmin(cell.getWidth(), 120), 24));
+            ctrl->label->setBounds(cell.removeFromTop(lblH));
+            ctrl->combo->setBounds(cell.withSizeKeepingCentre(juce::jmin(cell.getWidth(), 116), juce::jmin(cell.getHeight(), 24)));
         } else if (ctrl->knob) {
-            ctrl->label->setBounds(cell.removeFromTop(14));
+            ctrl->label->setBounds(cell.removeFromTop(lblH));
             const int cap = ctrl->isHero ? maxHero : maxKnob;
             const int sideW = juce::jmin(cell.getWidth(), cap);
             const int sideH = juce::jmin(cell.getHeight(), cap + 12);
@@ -511,8 +586,8 @@ void ToysPluginEditor::resized() {
 
     b.removeFromTop(6);
 
-    // Zone 2: Hero Interactive Visualizer + VU / LED Meter bay (164px)
-    const int vizH = juce::jlimit(156, 192, getHeight() * 27 / 100);
+    // Zone 2: Hero Interactive Visualizer + VU / LED Meter bay
+    const int vizH = juce::jlimit(128, 192, getHeight() * 26 / 100);
     vizBayRect_ = b.removeFromTop(vizH);
     {
         auto vr = vizBayRect_.reduced(4, 4);
@@ -528,7 +603,7 @@ void ToysPluginEditor::resized() {
 
         if (vuMeter_) {
             const int vuW = juce::jmin(156, juce::jmax(112, vr.getWidth() / 5));
-            vuMeter_->setBounds(vr.removeFromRight(vuW).reduced(0, 12));
+            vuMeter_->setBounds(vr.removeFromRight(vuW).reduced(0, 10));
             vr.removeFromRight(10);
         } else if (auxLadder_) {
             auxLadder_->setBounds(vr.removeFromRight(22));
@@ -546,7 +621,7 @@ void ToysPluginEditor::resized() {
     // Zone 4: Hinged X-MOD Strip
     const bool hasXmod = !xmodControls_.empty();
     if (hasXmod) {
-        const int xmodH = xmodOpen_ ? juce::jlimit(104, 124, b.getHeight() * 34 / 100) : 26;
+        const int xmodH = xmodOpen_ ? juce::jlimit(88, 122, b.getHeight() * 32 / 100) : 26;
         xmodSectionRect_ = b.removeFromBottom(xmodH);
         xmodLatchBtn_.setBounds(xmodSectionRect_.getX() + 8, xmodSectionRect_.getY() + 3, 70, 18);
         b.removeFromBottom(8);

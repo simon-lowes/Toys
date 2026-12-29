@@ -72,4 +72,33 @@
   --drop-marker-color: #e5a93b;
   --drop-line-size: 3px;
   --drop-ring-size: 10px;
+
+  /* Modern Web Guidance: Perceptual gradient interpolation space tokens */
+  --in-oklab: ;
+  --in-oklch: ;
+
+  /* Layered studio elevation shadows (315° overhead key light) */
+  --shadow-hardware-deep:
+    0 26px 60px rgba(0, 0, 0, 0.72),
+    0 8px 20px rgba(0, 0, 0, 0.52),
+    0 1px 0 rgba(255, 248, 232, 0.08),
+    inset 0 1px 0 rgba(255, 248, 232, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.75);
+  --shadow-well-deep:
+    inset 0 3px 9px rgba(0, 0, 0, 0.88),
+    inset 0 1px 2px rgba(0, 0, 0, 0.92),
+    inset 0 -1px 0 rgba(255, 248, 232, 0.09);
+  --bevel-frame:
+    0 0 0 1px rgba(0, 0, 0, 0.88),
+    inset 0 1px 0 rgba(255, 248, 232, 0.14),
+    inset 1px 0 0 rgba(255, 248, 232, 0.06),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.76),
+    inset -1px 0 0 rgba(0, 0, 0, 0.58);
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+    --in-oklch: in oklch;
+  }
 }

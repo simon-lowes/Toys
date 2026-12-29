@@ -231,6 +231,83 @@ void testAcousticCharacteristics() {
             up->process(ptrs, 2, bs, tr);
         }
         check(rms(l, static_cast<int>(sr * 0.4), static_cast<int>(sr * 0.9)) > 0.005f, "UltraPlate must sustain diffuse reverb tail");
+
+        // Tempo-synced Pre-Delay helpers & acoustic timing (1/8 = 250 ms @ 120 BPM, 500 ms @ 60 BPM)
+        check(std::string(preDelayDivisionLabel(4)) == "1/32", "preDelayDivisionLabel(4) must be 1/32");
+        check(std::string(preDelayDivisionLabel(10)) == "1/8", "preDelayDivisionLabel(10) must be 1/8");
+        check(std::fabs(preDelayDivisionToMs(4, 120.0) - 62.5f) < 0.01f, "1/32 @ 120 BPM must be 62.5 ms");
+        check(std::fabs(preDelayDivisionToMs(10, 120.0) - 250.0f) < 0.01f, "1/8 @ 120 BPM must be 250 ms");
+        check(std::fabs(preDelayDivisionToMs(10, 60.0) - 500.0f) < 0.01f, "1/8 @ 60 BPM must be 500 ms");
+        check(std::fabs(preDelayDivisionToMs(14, 30.0) - 2000.0f) < 0.01f, "1/2 @ 30 BPM must clamp to 2000 ms");
+
+        auto testSyncedPreDelay = [&](ToyId id, int mixIdx, int syncIdx, int divIdx, const char* label) {
+            auto runAtBpm = [&](double bpm, int winStartMs, int winEndMs) {
+                auto p = createToyProcessor(id);
+                p->prepare(sr, 512);
+                if (id == ToyId::NebulaBlender) {
+                    p->setParam(0, 0.66f); // Decay shape for crisp onset after pre-delay
+                    p->setParam(1, 0.5f);  // Short swarm span so energy arrives within test window
+                }
+                p->setParam(mixIdx, 1.0f);
+                p->setParam(syncIdx, 1.0f);
+                p->setParam(divIdx, 10.0f); // 1/8
+                p->reset();
+                TransportInfo bTr;
+                bTr.bpm = bpm;
+                bTr.isPlaying = true;
+                const int n = static_cast<int>(sr * 0.9);
+                std::vector<float> pl(static_cast<size_t>(n), 0.0f), pr(static_cast<size_t>(n), 0.0f);
+                for (int i = 0; i < 512; ++i) {
+                    pl[static_cast<size_t>(i)] = pr[static_cast<size_t>(i)] =
+                        0.7f * static_cast<float>(std::sin(kTwoPi * 350.0 * static_cast<double>(i) / sr));
+                }
+                for (int off = 0; off < n; off += 512) {
+                    const int bs = std::min(512, n - off);
+                    float* ptrs[2] = {pl.data() + off, pr.data() + off};
+                    p->process(ptrs, 2, bs, bTr);
+                }
+                return rms(pl, static_cast<int>(sr * winStartMs * 0.001), static_cast<int>(sr * winEndMs * 0.001));
+            };
+
+            const float e120Pre = runAtBpm(120.0, 0, 220);
+            const float e120Wet = runAtBpm(120.0, 260, 420);
+            check(e120Pre < 1.0e-4f, std::string(label) + " 1/8 @ 120 BPM must stay silent before 220 ms (rms=" + std::to_string(e120Pre) + ")");
+            check(e120Wet > 0.005f, std::string(label) + " 1/8 @ 120 BPM must arrive in [260, 420] ms (rms=" + std::to_string(e120Wet) + ")");
+
+            const float e60Pre = runAtBpm(60.0, 0, 450);
+            const float e60Wet = runAtBpm(60.0, 510, 700);
+            check(e60Pre < 1.0e-4f, std::string(label) + " 1/8 @ 60 BPM must stay silent before 450 ms (rms=" + std::to_string(e60Pre) + ")");
+            check(e60Wet > 0.005f, std::string(label) + " 1/8 @ 60 BPM must arrive after 500 ms (rms=" + std::to_string(e60Wet) + ")");
+        };
+
+        testSyncedPreDelay(ToyId::UltraPlate, 10, 14, 15, "UltraPlate");
+        testSyncedPreDelay(ToyId::PocketPlate, 3, 6, 7, "PocketPlate");
+        testSyncedPreDelay(ToyId::NebulaBlender, 6, 10, 11, "NebulaBlender");
+
+        // NebulaBlender zero pre-delay default must remain immediate when sync is off
+        {
+            auto nbZero = createToyProcessor(ToyId::NebulaBlender);
+            nbZero->prepare(sr, 512);
+            nbZero->setParam(0, 0.66f);
+            nbZero->setParam(1, 0.5f);
+            nbZero->setParam(6, 1.0f);
+            nbZero->setParam(9, 0.0f);
+            nbZero->setParam(10, 0.0f);
+            nbZero->reset();
+            const int n = static_cast<int>(sr * 0.3);
+            std::vector<float> nl(static_cast<size_t>(n), 0.0f), nr(static_cast<size_t>(n), 0.0f);
+            for (int i = 0; i < 512; ++i) {
+                nl[static_cast<size_t>(i)] = nr[static_cast<size_t>(i)] =
+                    0.7f * static_cast<float>(std::sin(kTwoPi * 350.0 * static_cast<double>(i) / sr));
+            }
+            for (int off = 0; off < n; off += 512) {
+                const int bs = std::min(512, n - off);
+                float* ptrs[2] = {nl.data() + off, nr.data() + off};
+                nbZero->process(ptrs, 2, bs, tr);
+            }
+            const float earlyRms = rms(nl, static_cast<int>(sr * 0.015), static_cast<int>(sr * 0.17));
+            check(earlyRms > 0.005f, "NebulaBlender default 0 ms pre-delay must respond immediately (rms=" + std::to_string(earlyRms) + ")");
+        }
     }
 
     // 4. Pitch & Width: AlterKid +12 st shift (220 Hz -> ~440 Hz) and WideShift decorrelation + MonoSafe

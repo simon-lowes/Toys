@@ -247,7 +247,12 @@ void ToysPluginProcessor::processInternal(juce::AudioBuffer<float>& buffer, juce
     baseTr.midiVelocity = activeMidiVel_;
     if (auto* ph = getPlayHead()) {
         if (const auto pos = ph->getPosition()) {
-            if (const auto bpm = pos->getBpm()) baseTr.bpm = *bpm;
+            if (const auto bpm = pos->getBpm()) {
+                baseTr.bpm = *bpm;
+                if (*bpm > 1.0) {
+                    lastBpm_.store(*bpm, std::memory_order_relaxed);
+                }
+            }
             if (const auto ppq = pos->getPpqPosition()) baseTr.ppqPosition = *ppq;
             baseTr.isPlaying = pos->getIsPlaying();
             if (const auto ts = pos->getTimeSignature()) {
@@ -366,13 +371,52 @@ void ToysPluginProcessor::setCurrentProgram(int index) {
     loadPresetByIndex(index);
 }
 
+bool ToysPluginProcessor::isParamLocked(const juce::String& paramId) const {
+    const juce::SpinLock::ScopedLockType lock(lockMutex_);
+    return lockedParamIds_.find(paramId) != lockedParamIds_.end();
+}
+
+void ToysPluginProcessor::setParamLocked(const juce::String& paramId, bool locked) {
+    const juce::SpinLock::ScopedLockType lock(lockMutex_);
+    if (locked) lockedParamIds_.insert(paramId);
+    else lockedParamIds_.erase(paramId);
+}
+
+void ToysPluginProcessor::clearLockedParams() {
+    const juce::SpinLock::ScopedLockType lock(lockMutex_);
+    lockedParamIds_.clear();
+}
+
+bool ToysPluginProcessor::hasLockedParams() const {
+    const juce::SpinLock::ScopedLockType lock(lockMutex_);
+    return !lockedParamIds_.empty();
+}
+
 void ToysPluginProcessor::loadPresetByIndex(int index) {
     currentProgram_.store(index, std::memory_order_relaxed);
     if (toyId_ == ToyId::ToyBoxRack) {
         if (auto* rack = getRackDsp()) {
-            rack->loadRackPreset(index);
+            std::vector<std::pair<int, float>> savedLocked;
             for (int i = 0; i < ToyBoxRackProcessor::kNumGlobalParams && i < static_cast<int>(meta_.params.size()); ++i) {
-                if (auto* param = apvts_.getParameter(meta_.params[static_cast<size_t>(i)].id)) {
+                const juce::String pid(meta_.params[static_cast<size_t>(i)].id);
+                if (isParamLocked(pid)) {
+                    const float cur = (static_cast<size_t>(i) < paramPtrs_.size() && paramPtrs_[static_cast<size_t>(i)] != nullptr)
+                                          ? paramPtrs_[static_cast<size_t>(i)]->load(std::memory_order_relaxed)
+                                          : rack->getParam(i);
+                    savedLocked.emplace_back(i, cur);
+                }
+            }
+
+            rack->loadRackPreset(index);
+
+            for (const auto& [idx, val] : savedLocked) {
+                rack->setParam(idx, val);
+            }
+
+            for (int i = 0; i < ToyBoxRackProcessor::kNumGlobalParams && i < static_cast<int>(meta_.params.size()); ++i) {
+                const juce::String pid(meta_.params[static_cast<size_t>(i)].id);
+                if (isParamLocked(pid)) continue;
+                if (auto* param = apvts_.getParameter(pid)) {
                     const float val = rack->getParam(i);
                     param->setValueNotifyingHost(param->convertTo0to1(val));
                 }
@@ -385,7 +429,9 @@ void ToysPluginProcessor::loadPresetByIndex(int index) {
     if (index < 0 || index >= static_cast<int>(meta_.presets.size())) return;
     const auto& preset = meta_.presets[static_cast<size_t>(index)];
     for (size_t i = 0; i < preset.values.size() && i < meta_.params.size(); ++i) {
-        if (auto* param = apvts_.getParameter(meta_.params[i].id)) {
+        const juce::String pid(meta_.params[i].id);
+        if (isParamLocked(pid)) continue;
+        if (auto* param = apvts_.getParameter(pid)) {
             param->setValueNotifyingHost(param->convertTo0to1(preset.values[i]));
         }
     }
@@ -595,11 +641,41 @@ bool ToysPluginProcessor::loadUserPreset(const juce::File& file) {
     if (root->hasAttribute("slug") && root->getStringAttribute("slug") != juce::String(meta_.slug)) {
         return false;
     }
+
+    struct SavedParam {
+        int idx = 0;
+        juce::String id;
+        float value = 0.0f;
+    };
+    std::vector<SavedParam> savedLocked;
+    for (size_t i = 0; i < meta_.params.size(); ++i) {
+        const juce::String pid(meta_.params[i].id);
+        if (isParamLocked(pid)) {
+            const float cur = (i < paramPtrs_.size() && paramPtrs_[i] != nullptr)
+                                  ? paramPtrs_[i]->load(std::memory_order_relaxed)
+                                  : meta_.params[i].defaultVal;
+            savedLocked.push_back({static_cast<int>(i), pid, cur});
+        }
+    }
+
     if (toyId_ == ToyId::ToyBoxRack && dsp_ && root->hasAttribute("rackJson")) {
         dsp_->setStateJson(root->getStringAttribute("rackJson").toStdString());
+        for (const auto& sp : savedLocked) {
+            if (sp.idx < ToyBoxRackProcessor::kNumGlobalParams) {
+                dsp_->setParam(sp.idx, sp.value);
+            }
+        }
     }
     if (auto* paramsXml = root->getChildByName(apvts_.state.getType())) {
         apvts_.replaceState(juce::ValueTree::fromXml(*paramsXml));
+        for (const auto& sp : savedLocked) {
+            if (auto* param = apvts_.getParameter(sp.id)) {
+                param->setValueNotifyingHost(param->convertTo0to1(sp.value));
+            }
+            if (toyId_ == ToyId::ToyBoxRack && dsp_ && sp.idx < ToyBoxRackProcessor::kNumGlobalParams) {
+                dsp_->setParam(sp.idx, sp.value);
+            }
+        }
         recordStep("Loaded user preset " + file.getFileName());
         updateCrashSnapshot();
         return true;

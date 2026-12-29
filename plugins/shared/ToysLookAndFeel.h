@@ -39,6 +39,16 @@ public:
 
     void drawTooltip(juce::Graphics&, const juce::String& text, int width, int height) override;
 
+    void drawPopupMenuBackground(juce::Graphics&, int width, int height) override;
+    void drawPopupMenuItem(juce::Graphics&, const juce::Rectangle<int>& area,
+                           bool isSeparator, bool isActive, bool isHighlighted,
+                           bool isTicked, bool hasSubMenu,
+                           const juce::String& text, const juce::String& shortcutKeyText,
+                           const juce::Drawable* icon, const juce::Colour* textColour) override;
+    void drawPopupMenuSectionHeader(juce::Graphics&, const juce::Rectangle<int>& area,
+                                    const juce::String& sectionName) override;
+    juce::Font getPopupMenuFont() override;
+
     // -------------------------------------------------------------------------
     // Authentic studio surface & hardware renderers (315 deg overhead key light)
     // -------------------------------------------------------------------------
@@ -78,12 +88,16 @@ public:
     static void drawJewelLamp(juce::Graphics& g, juce::Rectangle<float> bounds,
                               juce::Colour tint, bool lit, float intensity = 1.0f);
 
+    static void drawRecessedWell(juce::Graphics& g, juce::Rectangle<float> bounds,
+                                 float radius = 6.0f);
+
+    static void drawLockBadge(juce::Graphics& g, juce::Point<float> centre, float size = 9.0f);
+
 private:
     static juce::Image getWrinkleNoiseTile();
     static juce::Image getHammerDimpleTile();
     static juce::Image getStippleTile();
 
-    void drawRecessedWell(juce::Graphics& g, juce::Rectangle<float> bounds, float radius) const;
     void drawIlluminatedCap(juce::Graphics& g, juce::Rectangle<float> bounds,
                             const juce::String& text, juce::Colour baseTint,
                             bool on, bool highlighted, bool down, bool isPunish) const;
