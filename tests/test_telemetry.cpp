@@ -15,6 +15,10 @@
 #include <string>
 #include <vector>
 
+#if JUCE_MAC
+ #include <CoreFoundation/CoreFoundation.h>
+#endif
+
 namespace
 {
 
@@ -104,9 +108,16 @@ void testScrubHomePath()
     {
         CHECK_EQ(scrubHomePath(currentHome + "/Documents/Toys/preset.toyspreset"),
                  "~/Documents/Toys/preset.toyspreset");
-        // Ensure prefix boundary doesn't corrupt sibling username directories
+        // Generic /home/<name>, /Users/<name>, and <drive>:\Users\<name> are all scrubbed for privacy.
         const auto sibling = currentHome + "2/project.als";
-        if (! sibling.startsWith("/home/") && ! sibling.startsWith("/Users/"))
+        const bool isWinUsers = sibling.length() >= 10
+            && juce::CharacterFunctions::isLetter(sibling[0])
+            && sibling[1] == ':'
+            && (sibling.substring(2, 9).equalsIgnoreCase("\\Users\\")
+                || sibling.substring(2, 9).equalsIgnoreCase("/Users/"));
+        if (sibling.startsWith("/home/") || sibling.startsWith("/Users/") || isWinUsers)
+            CHECK_EQ(scrubHomePath(sibling), "~/project.als");
+        else
             CHECK_EQ(scrubHomePath(sibling), sibling);
     }
 
@@ -266,8 +277,10 @@ void testReportSenderStateTransitions()
     std::atomic<int> doneCount { 0 };
     std::atomic<bool> timedOut { false };
     auto maybeStop = [&] {
+       #if ! JUCE_MAC
         if (doneCount.load() == 3)
             juce::MessageManager::getInstance()->stopDispatchLoop();
+       #endif
     };
 
     // Case 1: 200 OK -> idle -> sending -> sent
@@ -338,6 +351,18 @@ void testReportSenderStateTransitions()
     });
     CHECK_EQ(sender0.state(), "sending");
 
+   #if JUCE_MAC
+    const auto deadline = juce::Time::currentTimeMillis() + 5000;
+    while (doneCount.load() < 3)
+    {
+        if (juce::Time::currentTimeMillis() >= deadline)
+        {
+            timedOut.store(true);
+            break;
+        }
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, true);
+    }
+   #else
     WatchdogTimer watchdog([&] {
         timedOut.store(true);
         juce::MessageManager::getInstance()->stopDispatchLoop();
@@ -345,6 +370,7 @@ void testReportSenderStateTransitions()
 
     juce::MessageManager::getInstance()->runDispatchLoop();
     watchdog.stopTimer();
+   #endif
 
     CHECK(! timedOut.load());
     CHECK(finished200 && status200 == 200);
