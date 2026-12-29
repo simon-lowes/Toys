@@ -107,6 +107,31 @@ function(toys_setup_precompiled_juce)
         juce::juce_audio_utils
     )
 
+    juce_add_binary_data(toys_ui_assets
+        NAMESPACE ToysUiAssets
+        HEADER_NAME ToysUiAssets.h
+        SOURCES
+            ${CMAKE_SOURCE_DIR}/plugins/shared/assets/knob_bakelite.png
+            ${CMAKE_SOURCE_DIR}/plugins/shared/assets/knob_collet.png
+            ${CMAKE_SOURCE_DIR}/plugins/shared/assets/knob_fluted.png
+            ${CMAKE_SOURCE_DIR}/plugins/shared/assets/knob_chickenhead.png
+            ${CMAKE_SOURCE_DIR}/plugins/shared/assets/switch_toggle.png
+            ${CMAKE_SOURCE_DIR}/plugins/shared/assets/vu_frame.png
+            ${CMAKE_SOURCE_DIR}/plugins/shared/assets/tex_walnut.jpg
+            ${CMAKE_SOURCE_DIR}/plugins/shared/assets/tex_wrinkle.jpg
+            ${CMAKE_SOURCE_DIR}/plugins/shared/assets/tex_brushed_dark.jpg
+            ${CMAKE_SOURCE_DIR}/plugins/shared/assets/tex_brushed_silver.jpg
+            ${CMAKE_SOURCE_DIR}/plugins/shared/assets/tex_hammered_olive.jpg
+            ${CMAKE_SOURCE_DIR}/plugins/shared/assets/tex_hammertone_slate.jpg
+            ${CMAKE_SOURCE_DIR}/plugins/shared/assets/tex_putty_bronze.jpg
+    )
+    set_target_properties(toys_ui_assets PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        C_VISIBILITY_PRESET hidden
+        CXX_VISIBILITY_PRESET hidden
+    )
+    target_link_libraries(toys_juce_shared PUBLIC toys_ui_assets)
+
     if(TARGET juce::pkgconfig_JUCE_CURL_LINUX_DEPS)
         target_link_libraries(toys_juce_shared PUBLIC juce::pkgconfig_JUCE_CURL_LINUX_DEPS)
     endif()

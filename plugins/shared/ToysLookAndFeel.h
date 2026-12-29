@@ -73,6 +73,20 @@ public:
                                    juce::Colour baseCol, juce::Colour accent,
                                    float radius = 8.0f);
 
+    static void drawBrushedSilverPanel(juce::Graphics& g, juce::Rectangle<float> bounds,
+                                       juce::Colour topCol, juce::Colour botCol,
+                                       juce::Colour accent, float radius = 8.0f);
+
+    static void drawHammertonePanel(juce::Graphics& g, juce::Rectangle<float> bounds,
+                                    juce::Colour baseCol, juce::Colour accent,
+                                    float radius = 8.0f);
+
+    static void drawPuttyPanel(juce::Graphics& g, juce::Rectangle<float> bounds,
+                               juce::Colour baseCol, juce::Colour accent,
+                               float radius = 8.0f);
+
+    static juce::Image getVuFrameImage();
+
     static void drawWalnutRail(juce::Graphics& g, juce::Rectangle<float> bounds,
                                bool leftSide);
 

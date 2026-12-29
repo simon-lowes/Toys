@@ -321,34 +321,41 @@ public:
         const auto outer = getLocalBounds().toFloat().reduced(0.5f);
         if (outer.getWidth() < 24.0f || outer.getHeight() < 20.0f) return;
 
-        // Double-bezel Bakelite housing
-        juce::ColourGradient house(juce::Colour(0xFF202226), outer.getX(), outer.getY(),
-                                   juce::Colour(0xFF0A0B0D), outer.getX(), outer.getBottom(), false);
-        g.setGradientFill(house);
-        g.fillRoundedRectangle(outer, 5.5f);
-        g.setColour(juce::Colours::black.withAlpha(0.92f));
-        g.drawRoundedRectangle(outer, 5.5f, 1.1f);
-        g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.12f));
-        g.drawRoundedRectangle(outer.reduced(1.0f), 4.5f, 0.8f);
+        const auto vuFrame = ToysLookAndFeel::getVuFrameImage();
+        const bool has3dFrame = vuFrame.isValid();
 
-        // 4 tiny corner brass mounting screws on Bakelite bezel
-        auto drawBrassPin = [&](float sx, float sy) {
-            const float sr = 1.6f;
-            g.setColour(juce::Colour(0xFF0A0B0D));
-            g.fillEllipse(sx - sr - 0.5f, sy - sr - 0.5f, (sr + 0.5f) * 2.0f, (sr + 0.5f) * 2.0f);
-            g.setColour(juce::Colour(0xFFC8A252));
-            g.fillEllipse(sx - sr, sy - sr, sr * 2.0f, sr * 2.0f);
-            g.setColour(juce::Colour(0xFF1A140A));
-            g.drawLine(sx - sr * 0.65f, sy - sr * 0.25f, sx + sr * 0.65f, sy + sr * 0.25f, 0.6f);
-        };
-        if (outer.getWidth() >= 60.0f && outer.getHeight() >= 42.0f) {
-            drawBrassPin(outer.getX() + 4.2f, outer.getY() + 4.2f);
-            drawBrassPin(outer.getRight() - 4.2f, outer.getY() + 4.2f);
-            drawBrassPin(outer.getX() + 4.2f, outer.getBottom() - 4.2f);
-            drawBrassPin(outer.getRight() - 4.2f, outer.getBottom() - 4.2f);
+        if (!has3dFrame) {
+            // Double-bezel Bakelite housing fallback
+            juce::ColourGradient house(juce::Colour(0xFF202226), outer.getX(), outer.getY(),
+                                       juce::Colour(0xFF0A0B0D), outer.getX(), outer.getBottom(), false);
+            g.setGradientFill(house);
+            g.fillRoundedRectangle(outer, 5.5f);
+            g.setColour(juce::Colours::black.withAlpha(0.92f));
+            g.drawRoundedRectangle(outer, 5.5f, 1.1f);
+            g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.12f));
+            g.drawRoundedRectangle(outer.reduced(1.0f), 4.5f, 0.8f);
+
+            // 4 tiny corner brass mounting screws on Bakelite bezel
+            auto drawBrassPin = [&](float sx, float sy) {
+                const float sr = 1.6f;
+                g.setColour(juce::Colour(0xFF0A0B0D));
+                g.fillEllipse(sx - sr - 0.5f, sy - sr - 0.5f, (sr + 0.5f) * 2.0f, (sr + 0.5f) * 2.0f);
+                g.setColour(juce::Colour(0xFFC8A252));
+                g.fillEllipse(sx - sr, sy - sr, sr * 2.0f, sr * 2.0f);
+                g.setColour(juce::Colour(0xFF1A140A));
+                g.drawLine(sx - sr * 0.65f, sy - sr * 0.25f, sx + sr * 0.65f, sy + sr * 0.25f, 0.6f);
+            };
+            if (outer.getWidth() >= 60.0f && outer.getHeight() >= 42.0f) {
+                drawBrassPin(outer.getX() + 4.2f, outer.getY() + 4.2f);
+                drawBrassPin(outer.getRight() - 4.2f, outer.getY() + 4.2f);
+                drawBrassPin(outer.getX() + 4.2f, outer.getBottom() - 4.2f);
+                drawBrassPin(outer.getRight() - 4.2f, outer.getBottom() - 4.2f);
+            }
         }
 
-        const auto face = outer.reduced(4.5f);
+        const auto face = has3dFrame
+                              ? outer.reduced(outer.getWidth() * 0.08f, outer.getHeight() * 0.12f)
+                              : outer.reduced(4.5f);
         {
             juce::Graphics::ScopedSaveState ss(g);
             juce::Path clip;
@@ -523,8 +530,13 @@ public:
             g.setColour(juce::Colours::white.withAlpha(clipOn ? 0.78f : 0.28f));
             g.fillEllipse(px - pr * 0.55f, py - pr * 0.6f, 2.2f, 1.6f);
         }
-        g.setColour(juce::Colours::black.withAlpha(0.88f));
-        g.drawRoundedRectangle(face, 3.0f, 1.0f);
+        if (has3dFrame) {
+            g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+            g.drawImage(vuFrame, getLocalBounds().toFloat(), juce::RectanglePlacement::stretchToFit);
+        } else {
+            g.setColour(juce::Colours::black.withAlpha(0.88f));
+            g.drawRoundedRectangle(face, 3.0f, 1.0f);
+        }
     }
 
 private:
@@ -1155,6 +1167,7 @@ public:
     std::function<void(int slotIdx)> onSelectSlot;
     std::function<void(const juce::String&)> onHoverHint;
     std::function<double()> getBpmFn;
+    std::function<bool(float* dst512)> getScopeSamplesFn;
 
     void mouseDown(const juce::MouseEvent& e) override {
         const auto pos = e.position;
@@ -1369,6 +1382,9 @@ public:
                 g.drawHorizontalLine(static_cast<int>(ty), cx - (major ? 4.0f : 2.0f), cx + (major ? 4.0f : 2.0f));
             }
 
+            // Live lock-free 512-sample FFT spectrum & phosphor oscilloscope behind curve
+            paintLiveAudioSpectrumAndWave(g, pa);
+
             switch (toyId_) {
                 case ToyId::KlangQ:           paintKlangQ(g, pa); break;
                 case ToyId::NebulaBlender:    paintNebula(g, pa); break;
@@ -1433,6 +1449,97 @@ public:
     }
 
 private:
+    void paintLiveAudioSpectrumAndWave(juce::Graphics& g, juce::Rectangle<float> pa) const {
+        if (!getScopeSamplesFn || pa.getWidth() < 60.0f || pa.getHeight() < 32.0f) return;
+        float samples[512]{};
+        if (!getScopeSamplesFn(samples)) return;
+
+        // In-place 512-point radix-2 Cooley-Tukey FFT with Hann window (zero heap allocs)
+        float re[512]{};
+        float im[512]{};
+        constexpr float kTwoPi = 6.28318530717958647692f;
+        for (int i = 0; i < 512; ++i) {
+            const float win = 0.5f - 0.5f * std::cos(kTwoPi * static_cast<float>(i) / 511.0f);
+            re[i] = samples[i] * win;
+            im[i] = 0.0f;
+        }
+        // Bit-reversal permutation
+        for (int i = 1, j = 0; i < 512; ++i) {
+            int bit = 256;
+            for (; j & bit; bit >>= 1) j ^= bit;
+            j ^= bit;
+            if (i < j) {
+                std::swap(re[i], re[j]);
+                std::swap(im[i], im[j]);
+            }
+        }
+        for (int len = 2; len <= 512; len <<= 1) {
+            const float ang = -kTwoPi / static_cast<float>(len);
+            const float wlenR = std::cos(ang);
+            const float wlenI = std::sin(ang);
+            for (int i = 0; i < 512; i += len) {
+                float wr = 1.0f;
+                float wi = 0.0f;
+                const int half = len >> 1;
+                for (int k = 0; k < half; ++k) {
+                    const float ur = re[i + k];
+                    const float ui = im[i + k];
+                    const float vr = re[i + k + half] * wr - im[i + k + half] * wi;
+                    const float vi = re[i + k + half] * wi + im[i + k + half] * wr;
+                    re[i + k] = ur + vr;
+                    im[i + k] = ui + vi;
+                    re[i + k + half] = ur - vr;
+                    im[i + k + half] = ui - vi;
+                    const float nwr = wr * wlenR - wi * wlenI;
+                    wi = wr * wlenI + wi * wlenR;
+                    wr = nwr;
+                }
+            }
+        }
+
+        // 48 log-spaced phosphor spectrum columns
+        constexpr int kBars = 48;
+        const float barSlot = pa.getWidth() / static_cast<float>(kBars);
+        const float barW = juce::jmax(1.5f, barSlot * 0.72f);
+        for (int b = 0; b < kBars; ++b) {
+            const float t0 = static_cast<float>(b) / static_cast<float>(kBars);
+            const float t1 = static_cast<float>(b + 1) / static_cast<float>(kBars);
+            const int k0 = juce::jlimit(1, 255, static_cast<int>(std::round(std::pow(255.0f, t0))));
+            const int k1 = juce::jlimit(k0 + 1, 256, static_cast<int>(std::round(std::pow(255.0f, t1))));
+            float peakMag = 0.0f;
+            for (int k = k0; k < k1; ++k) {
+                const float mag = std::sqrt(re[k] * re[k] + im[k] * im[k]) / 128.0f;
+                if (mag > peakMag) peakMag = mag;
+            }
+            const float db = 20.0f * std::log10(juce::jmax(1.0e-5f, peakMag));
+            const float norm = juce::jlimit(0.0f, 1.0f, (db + 64.0f) / 60.0f);
+            if (norm <= 0.01f) continue;
+
+            const float h = norm * pa.getHeight() * 0.78f;
+            const float bx = pa.getX() + static_cast<float>(b) * barSlot + (barSlot - barW) * 0.5f;
+            const float by = pa.getBottom() - h;
+            g.setColour(accent_.withAlpha(0.16f + norm * 0.24f));
+            g.fillRect(bx, by, barW, h);
+            g.setColour(accent_.interpolatedWith(juce::Colour(0xFFFFF6E2), 0.55f).withAlpha(0.45f + norm * 0.35f));
+            g.fillRect(bx, by, barW, 1.5f);
+        }
+
+        // Subtle live phosphor oscilloscope waveform across center axis
+        juce::Path wave;
+        const float midY = pa.getCentreY();
+        const float ampY = pa.getHeight() * 0.34f;
+        for (int i = 0; i < 128; ++i) {
+            const float x = pa.getX() + (static_cast<float>(i) / 127.0f) * pa.getWidth();
+            const float y = midY - juce::jlimit(-1.0f, 1.0f, samples[i * 4]) * ampY;
+            if (i == 0) wave.startNewSubPath(x, y);
+            else wave.lineTo(x, y);
+        }
+        g.setColour(accent_.withAlpha(0.16f));
+        g.strokePath(wave, juce::PathStrokeType(3.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour(juce::Colour(0xFFFFF2D6).withAlpha(0.32f));
+        g.strokePath(wave, juce::PathStrokeType(1.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
     float readP(int idx, float fallback = 0.0f) const noexcept {
         if (getParam && idx >= 0 && idx < static_cast<int>(meta_.params.size())) {
             return getParam(idx);

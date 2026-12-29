@@ -31,11 +31,10 @@ html, body {
   isolation: isolate;
   background-color: var(--bg-panel);
   background-image:
-    radial-gradient(120% 80% at 12% 0%, rgba(255, 248, 232, 0.085) 0%, transparent 55%),
-    url("../assets/textures/brushed.webp"),
-    linear-gradient(180deg var(--in-oklab), #2f3339 0%, var(--bg-panel) 100%);
-  background-size: 100% 100%, 320px 320px, 100% 100%;
-  background-blend-mode: normal, soft-light, normal;
+    radial-gradient(120% 80% at 12% 0%, rgba(255, 248, 232, 0.10) 0%, transparent 55%),
+    linear-gradient(180deg var(--in-oklab), rgba(40, 44, 52, 0.56) 0%, rgba(20, 22, 26, 0.78) 100%),
+    url("../assets/textures/brushed.webp?v=1.0.0-b19");
+  background-size: 100% 100%, 100% 100%, 512px 512px;
   border: 1px solid #090a0c;
   box-shadow: var(--shadow-panel), inset 0 -1px 0 rgba(0, 0, 0, 0.65);
   border-radius: var(--radius-lg);

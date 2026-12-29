@@ -116,6 +116,7 @@ ToysPluginEditor::ToysPluginEditor(ToysPluginProcessor& proc)
     };
     viz_->onHoverHint = [this](const juce::String& txt) { updateHint(txt); };
     viz_->getBpmFn = [this] { return processor_.getCurrentBpm(); };
+    viz_->getScopeSamplesFn = [this](float* dst512) { return processor_.copyRecentScopeSamples(dst512); };
     addAndMakeVisible(*viz_);
 
     // Right meter bay per faceplate archetype

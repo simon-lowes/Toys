@@ -1,4 +1,5 @@
 #include "ToysLookAndFeel.h"
+#include <ToysUiAssets.h>
 
 #include <cmath>
 #include <vector>
@@ -6,6 +7,19 @@
 namespace toys::plugin {
 
 namespace {
+
+inline juce::Image cachedAsset(const void* data, int size) {
+    if (data == nullptr || size <= 0) return {};
+    return juce::ImageCache::getFromMemory(data, size);
+}
+
+inline void drawTiledTexture(juce::Graphics& g, juce::Rectangle<float> bounds,
+                             const void* data, int size, float alpha = 1.0f) {
+    const auto img = cachedAsset(data, size);
+    if (!img.isValid()) return;
+    g.setTiledImageFill(img, static_cast<int>(bounds.getX()), static_cast<int>(bounds.getY()), alpha);
+    g.fillRect(bounds);
+}
 
 inline uint32_t hashU32(uint32_t x) noexcept {
     x ^= x >> 16;
@@ -274,6 +288,10 @@ void ToysLookAndFeel::drawBrushedPanel(juce::Graphics& g, juce::Rectangle<float>
     drawBrushedFaceplate(g, bounds, topCol, botCol, accent, radius, true);
 }
 
+juce::Image ToysLookAndFeel::getVuFrameImage() {
+    return cachedAsset(ToysUiAssets::vu_frame_png, ToysUiAssets::vu_frame_pngSize);
+}
+
 void ToysLookAndFeel::drawBrushedFaceplate(juce::Graphics& g, juce::Rectangle<float> bounds,
                                            juce::Colour topCol, juce::Colour botCol,
                                            juce::Colour accent, float radius, bool showPinstripe) {
@@ -282,36 +300,33 @@ void ToysLookAndFeel::drawBrushedFaceplate(juce::Graphics& g, juce::Rectangle<fl
     clip.addRoundedRectangle(bounds, radius);
     g.reduceClipRegion(clip);
 
-    juce::ColourGradient grad(topCol, bounds.getX(), bounds.getY(),
-                              botCol, bounds.getX(), bounds.getBottom(), false);
-    grad.addColour(0.35, topCol.interpolatedWith(botCol, 0.25f));
+    drawTiledTexture(g, bounds, ToysUiAssets::tex_brushed_dark_jpg, ToysUiAssets::tex_brushed_dark_jpgSize, 1.0f);
+
+    juce::ColourGradient grad(topCol.withAlpha(0.56f), bounds.getX(), bounds.getY(),
+                              botCol.withAlpha(0.76f), bounds.getX(), bounds.getBottom(), false);
+    grad.addColour(0.35, topCol.interpolatedWith(botCol, 0.25f).withAlpha(0.64f));
     g.setGradientFill(grad);
     g.fillRect(bounds);
 
-    // Subtle vertical metallic sheen bands (simulating overhead studio strip fixture)
-    juce::ColourGradient vSheen(juce::Colours::transparentBlack, bounds.getX(), bounds.getY(),
-                                juce::Colours::transparentBlack, bounds.getRight(), bounds.getY(), false);
-    vSheen.addColour(0.18, juce::Colour(0xFFFFF8E8).withAlpha(0.032f));
-    vSheen.addColour(0.36, juce::Colours::black.withAlpha(0.025f));
-    vSheen.addColour(0.62, juce::Colour(0xFFFFF8E8).withAlpha(0.026f));
-    vSheen.addColour(0.84, juce::Colours::black.withAlpha(0.035f));
-    g.setGradientFill(vSheen);
+    drawPanelBevelAndVignette(g, bounds, accent, radius, showPinstripe);
+}
+
+void ToysLookAndFeel::drawBrushedSilverPanel(juce::Graphics& g, juce::Rectangle<float> bounds,
+                                             juce::Colour topCol, juce::Colour botCol,
+                                             juce::Colour accent, float radius) {
+    juce::Graphics::ScopedSaveState ss(g);
+    juce::Path clip;
+    clip.addRoundedRectangle(bounds, radius);
+    g.reduceClipRegion(clip);
+
+    drawTiledTexture(g, bounds, ToysUiAssets::tex_brushed_silver_jpg, ToysUiAssets::tex_brushed_silver_jpgSize, 1.0f);
+
+    juce::ColourGradient grad(topCol.withAlpha(0.42f), bounds.getX(), bounds.getY(),
+                              botCol.withAlpha(0.58f), bounds.getX(), bounds.getBottom(), false);
+    g.setGradientFill(grad);
     g.fillRect(bounds);
 
-    // Fine horizontal brushed striations
-    const int y0 = static_cast<int>(bounds.getY());
-    const int y1 = static_cast<int>(bounds.getBottom());
-    for (int y = y0; y < y1; y += 2) {
-        const float j = deterministicJitter(y);
-        if (j > 0.48f) {
-            g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.012f + (j - 0.48f) * 0.048f));
-        } else {
-            g.setColour(juce::Colours::black.withAlpha(0.022f + (0.48f - j) * 0.046f));
-        }
-        g.drawHorizontalLine(y, bounds.getX(), bounds.getRight());
-    }
-
-    drawPanelBevelAndVignette(g, bounds, accent, radius, showPinstripe);
+    drawPanelBevelAndVignette(g, bounds, accent, radius, true);
 }
 
 void ToysLookAndFeel::drawWrinklePanel(juce::Graphics& g, juce::Rectangle<float> bounds,
@@ -321,21 +336,11 @@ void ToysLookAndFeel::drawWrinklePanel(juce::Graphics& g, juce::Rectangle<float>
     clip.addRoundedRectangle(bounds, radius);
     g.reduceClipRegion(clip);
 
-    juce::ColourGradient grad(baseCol.brighter(0.10f), bounds.getX(), bounds.getY(),
-                              baseCol.darker(0.28f), bounds.getX(), bounds.getBottom(), false);
+    drawTiledTexture(g, bounds, ToysUiAssets::tex_wrinkle_jpg, ToysUiAssets::tex_wrinkle_jpgSize, 1.0f);
+
+    juce::ColourGradient grad(baseCol.brighter(0.10f).withAlpha(0.42f), bounds.getX(), bounds.getY(),
+                              baseCol.darker(0.32f).withAlpha(0.68f), bounds.getX(), bounds.getBottom(), false);
     g.setGradientFill(grad);
-    g.fillRect(bounds);
-
-    // Subtle vertical anodized sheen underneath wrinkle micro-pebble normal map
-    juce::ColourGradient vSheen(juce::Colours::transparentBlack, bounds.getX(), bounds.getY(),
-                                juce::Colours::transparentBlack, bounds.getRight(), bounds.getY(), false);
-    vSheen.addColour(0.24, juce::Colour(0xFFFFF8E8).withAlpha(0.032f));
-    vSheen.addColour(0.76, juce::Colours::black.withAlpha(0.045f));
-    g.setGradientFill(vSheen);
-    g.fillRect(bounds);
-
-    const auto& tile = getWrinkleNoiseTile();
-    g.setTiledImageFill(tile, static_cast<int>(bounds.getX()), static_cast<int>(bounds.getY()), 0.95f);
     g.fillRect(bounds);
 
     drawPanelBevelAndVignette(g, bounds, accent, radius, true);
@@ -348,21 +353,45 @@ void ToysLookAndFeel::drawOlivePanel(juce::Graphics& g, juce::Rectangle<float> b
     clip.addRoundedRectangle(bounds, radius);
     g.reduceClipRegion(clip);
 
-    juce::ColourGradient grad(baseCol.brighter(0.12f), bounds.getX(), bounds.getY(),
-                              baseCol.darker(0.28f), bounds.getX(), bounds.getBottom(), false);
+    drawTiledTexture(g, bounds, ToysUiAssets::tex_hammered_olive_jpg, ToysUiAssets::tex_hammered_olive_jpgSize, 1.0f);
+
+    juce::ColourGradient grad(baseCol.brighter(0.08f).withAlpha(0.54f), bounds.getX(), bounds.getY(),
+                              baseCol.darker(0.30f).withAlpha(0.76f), bounds.getX(), bounds.getBottom(), false);
     g.setGradientFill(grad);
     g.fillRect(bounds);
 
-    const auto& tile = getHammerDimpleTile();
-    g.setTiledImageFill(tile, static_cast<int>(bounds.getX()), static_cast<int>(bounds.getY()), 0.95f);
+    drawPanelBevelAndVignette(g, bounds, accent, radius, true);
+}
+
+void ToysLookAndFeel::drawHammertonePanel(juce::Graphics& g, juce::Rectangle<float> bounds,
+                                          juce::Colour baseCol, juce::Colour accent, float radius) {
+    juce::Graphics::ScopedSaveState ss(g);
+    juce::Path clip;
+    clip.addRoundedRectangle(bounds, radius);
+    g.reduceClipRegion(clip);
+
+    drawTiledTexture(g, bounds, ToysUiAssets::tex_hammertone_slate_jpg, ToysUiAssets::tex_hammertone_slate_jpgSize, 1.0f);
+
+    juce::ColourGradient grad(baseCol.brighter(0.08f).withAlpha(0.48f), bounds.getX(), bounds.getY(),
+                              baseCol.darker(0.28f).withAlpha(0.72f), bounds.getX(), bounds.getBottom(), false);
+    g.setGradientFill(grad);
     g.fillRect(bounds);
 
-    // Subtle vertical hammered lacquer sheen
-    juce::ColourGradient vSheen(juce::Colours::transparentBlack, bounds.getX(), bounds.getY(),
-                                juce::Colours::transparentBlack, bounds.getRight(), bounds.getY(), false);
-    vSheen.addColour(0.22, juce::Colour(0xFFFFF6DC).withAlpha(0.038f));
-    vSheen.addColour(0.68, juce::Colour(0xFFC8A652).withAlpha(0.025f));
-    g.setGradientFill(vSheen);
+    drawPanelBevelAndVignette(g, bounds, accent, radius, true);
+}
+
+void ToysLookAndFeel::drawPuttyPanel(juce::Graphics& g, juce::Rectangle<float> bounds,
+                                     juce::Colour baseCol, juce::Colour accent, float radius) {
+    juce::Graphics::ScopedSaveState ss(g);
+    juce::Path clip;
+    clip.addRoundedRectangle(bounds, radius);
+    g.reduceClipRegion(clip);
+
+    drawTiledTexture(g, bounds, ToysUiAssets::tex_putty_bronze_jpg, ToysUiAssets::tex_putty_bronze_jpgSize, 1.0f);
+
+    juce::ColourGradient grad(baseCol.brighter(0.10f).withAlpha(0.46f), bounds.getX(), bounds.getY(),
+                              baseCol.darker(0.26f).withAlpha(0.68f), bounds.getX(), bounds.getBottom(), false);
+    g.setGradientFill(grad);
     g.fillRect(bounds);
 
     drawPanelBevelAndVignette(g, bounds, accent, radius, true);
@@ -375,13 +404,11 @@ void ToysLookAndFeel::drawBroadcastPanel(juce::Graphics& g, juce::Rectangle<floa
     clip.addRoundedRectangle(bounds, radius);
     g.reduceClipRegion(clip);
 
-    juce::ColourGradient grad(baseCol.brighter(0.13f), bounds.getX(), bounds.getY(),
-                              baseCol.darker(0.24f), bounds.getX(), bounds.getBottom(), false);
-    g.setGradientFill(grad);
-    g.fillRect(bounds);
+    drawTiledTexture(g, bounds, ToysUiAssets::tex_brushed_silver_jpg, ToysUiAssets::tex_brushed_silver_jpgSize, 1.0f);
 
-    const auto& tile = getStippleTile();
-    g.setTiledImageFill(tile, static_cast<int>(bounds.getX()), static_cast<int>(bounds.getY()), 0.85f);
+    juce::ColourGradient grad(baseCol.brighter(0.10f).withAlpha(0.64f), bounds.getX(), bounds.getY(),
+                              baseCol.darker(0.26f).withAlpha(0.78f), bounds.getX(), bounds.getBottom(), false);
+    g.setGradientFill(grad);
     g.fillRect(bounds);
 
     // Subtle DIN technical hairline double-trim rule
@@ -397,32 +424,19 @@ void ToysLookAndFeel::drawWalnutRail(juce::Graphics& g, juce::Rectangle<float> b
     juce::Graphics::ScopedSaveState ss(g);
     g.reduceClipRegion(bounds.toNearestInt());
 
+    drawTiledTexture(g, bounds, ToysUiAssets::tex_walnut_jpg, ToysUiAssets::tex_walnut_jpgSize, 1.0f);
+
     const float x0 = leftSide ? bounds.getX() : bounds.getRight();
     const float x1 = leftSide ? bounds.getRight() : bounds.getX();
-    juce::ColourGradient base(juce::Colour(0xFF4A3121), x0, bounds.getY(),
-                              juce::Colour(0xFF29190F), x1, bounds.getY(), false);
-    base.addColour(0.38, juce::Colour(0xFF3E281A));
-    base.addColour(0.75, juce::Colour(0xFF322014));
-    g.setGradientFill(base);
+    juce::ColourGradient shade(juce::Colour(0xFFFFE2BA).withAlpha(0.18f), x0, bounds.getY(),
+                               juce::Colour(0xFF140A04).withAlpha(0.64f), x1, bounds.getY(), false);
+    shade.addColour(0.35, juce::Colour(0xFF3A2213).withAlpha(0.18f));
+    g.setGradientFill(shade);
     g.fillRect(bounds);
-
-    // Vertical oiled walnut grain veins
-    const int w = static_cast<int>(bounds.getWidth());
-    for (int i = 0; i < w; i += 2) {
-        const float j = deterministicJitter(i * 11 + (leftSide ? 7 : 31));
-        const float gx = bounds.getX() + static_cast<float>(i);
-        if (j > 0.62f) {
-            g.setColour(juce::Colour(0xFF6B462D).withAlpha(0.16f * (j - 0.5f) * 2.0f));
-            g.fillRect(gx, bounds.getY(), 1.4f, bounds.getHeight());
-        } else if (j < 0.35f) {
-            g.setColour(juce::Colour(0xFF1A0E07).withAlpha(0.24f));
-            g.fillRect(gx, bounds.getY(), 1.2f, bounds.getHeight());
-        }
-    }
 
     // Oil sheen band along outer chamfer
     const float sheenX = leftSide ? bounds.getX() + 3.0f : bounds.getRight() - 6.0f;
-    g.setColour(juce::Colour(0xFFFFE7C8).withAlpha(0.08f));
+    g.setColour(juce::Colour(0xFFFFE7C8).withAlpha(0.10f));
     g.fillRect(sheenX, bounds.getY(), 3.0f, bounds.getHeight());
 
     // Inner contact shadow against steel rack rail
@@ -776,7 +790,7 @@ void ToysLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int widt
         g.strokePath(modArc, juce::PathStrokeType(1.7f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
-    // 5. Recessed metallic potentiometer bushing + multi-ring soft AO shadow
+    // 5. Recessed metallic potentiometer bushing + 3D raytraced knob strip (procedural fallback)
     const float bodyR = juce::jmax(6.5f, trackR - (isMini ? 3.2f : 4.2f));
     const float bushR = bodyR + (isMini ? 1.2f : 1.9f);
     g.setColour(juce::Colour(0xFF0A0B0D).withAlpha(0.92f));
@@ -784,16 +798,55 @@ void ToysLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int widt
     g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.11f));
     g.drawEllipse(centre.x - bushR, centre.y - bushR, bushR * 2.0f, bushR * 2.0f, 0.8f);
 
-    for (int i = 3; i >= 1; --i) {
-        const float f = static_cast<float>(i);
-        const float sr = bodyR + f * (isMini ? 0.5f : 0.9f);
-        const float dx = bodyR * (0.045f * f);
-        const float dy = bodyR * (0.075f * f);
-        g.setColour(juce::Colours::black.withAlpha(0.20f + (3 - i) * 0.12f));
-        g.fillEllipse(centre.x - sr + dx, centre.y - sr + dy, sr * 2.0f, sr * 2.0f);
+    const void* stripData = ToysUiAssets::knob_collet_png;
+    int stripSize = ToysUiAssets::knob_collet_pngSize;
+    if (style == "bakelite" && !isMini) {
+        stripData = ToysUiAssets::knob_bakelite_png;
+        stripSize = ToysUiAssets::knob_bakelite_pngSize;
+    } else if (style == "fluted" && !isMini) {
+        stripData = ToysUiAssets::knob_fluted_png;
+        stripSize = ToysUiAssets::knob_fluted_pngSize;
+    } else if (style == "chickenhead" && !isMini) {
+        stripData = ToysUiAssets::knob_chickenhead_png;
+        stripSize = ToysUiAssets::knob_chickenhead_pngSize;
     }
 
-    if (style == "bakelite" && !isMini) {
+    const auto knobStrip = cachedAsset(stripData, stripSize);
+    bool drew3dKnob = false;
+    if (knobStrip.isValid() && knobStrip.getWidth() >= 84 * 49 && knobStrip.getHeight() >= 84) {
+        const int frame = juce::jlimit(0, 48, static_cast<int>(std::round(sliderPos * 48.0f)));
+        const int cellW = knobStrip.getWidth() / 49;
+        const int cellH = knobStrip.getHeight();
+        const float spriteR = trackR * 1.06f;
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        g.drawImage(knobStrip,
+                    static_cast<int>(std::round(centre.x - spriteR)),
+                    static_cast<int>(std::round(centre.y - spriteR)),
+                    static_cast<int>(std::round(spriteR * 2.0f)),
+                    static_cast<int>(std::round(spriteR * 2.0f)),
+                    frame * cellW, 0, cellW, cellH);
+
+        // Preserve color-coded EQ / Gremlin cap differentiation
+        if (props.contains("knobCapColour") && style != "chickenhead") {
+            const float capTintR = bodyR * (style == "bakelite" ? 0.50f : 0.62f);
+            g.setColour(capColour.withAlpha(0.28f));
+            g.fillEllipse(centre.x - capTintR, centre.y - capTintR, capTintR * 2.0f, capTintR * 2.0f);
+        }
+        drew3dKnob = true;
+    }
+
+    if (!drew3dKnob) {
+        for (int i = 3; i >= 1; --i) {
+            const float f = static_cast<float>(i);
+            const float sr = bodyR + f * (isMini ? 0.5f : 0.9f);
+            const float dx = bodyR * (0.045f * f);
+            const float dy = bodyR * (0.075f * f);
+            g.setColour(juce::Colours::black.withAlpha(0.20f + (3 - i) * 0.12f));
+            g.fillEllipse(centre.x - sr + dx, centre.y - sr + dy, sr * 2.0f, sr * 2.0f);
+        }
+    }
+
+    if (!drew3dKnob && style == "bakelite" && !isMini) {
         // Daka-Ware skirted phenolic Bakelite
         juce::ColourGradient skirt(juce::Colour(0xFF2D3035), centre.x - bodyR * 0.5f, centre.y - bodyR * 0.5f,
                                    juce::Colour(0xFF0C0D0F), centre.x + bodyR * 0.65f, centre.y + bodyR * 0.65f, true);
@@ -842,7 +895,7 @@ void ToysLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int widt
         g.strokePath(ptr, juce::PathStrokeType(1.4f));
         g.setColour(juce::Colour(0xFFF3ECE0));
         g.fillPath(ptr);
-    } else if (style == "fluted" && !isMini) {
+    } else if (!drew3dKnob && style == "fluted" && !isMini) {
         // Fluted broadcast cylinder knob
         g.setColour(juce::Colour(0xFF141619));
         g.fillEllipse(centre.x - bodyR, centre.y - bodyR, bodyR * 2.0f, bodyR * 2.0f);
@@ -878,7 +931,7 @@ void ToysLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int widt
         g.strokePath(tri, juce::PathStrokeType(1.1f));
         g.setColour(juce::Colour(0xFFF3ECE0));
         g.fillPath(tri);
-    } else if (style == "chickenhead" && !isMini) {
+    } else if (!drew3dKnob && style == "chickenhead" && !isMini) {
         // Circular base flange
         const float flangeR = bodyR * 0.86f;
         g.setColour(juce::Colour(0xFF141619));
@@ -919,7 +972,7 @@ void ToysLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int widt
         g.fillEllipse(centre.x - 3.2f, centre.y - 3.2f, 6.4f, 6.4f);
         g.setColour(juce::Colour(0xFFCFA852));
         g.fillEllipse(centre.x - 2.4f, centre.y - 2.4f, 4.8f, 4.8f);
-    } else {
+    } else if (!drew3dKnob) {
         // Machined brushed-aluminum collet (and compact mini rack knob)
         juce::ColourGradient collet(juce::Colour(0xFF60666E), centre.x - bodyR * 0.45f, centre.y - bodyR * 0.50f,
                                     juce::Colour(0xFF1A1C21), centre.x + bodyR * 0.6f, centre.y + bodyR * 0.6f, true);
@@ -1034,64 +1087,82 @@ void ToysLookAndFeel::drawIlluminatedCap(juce::Graphics& g, juce::Rectangle<floa
 
 void ToysLookAndFeel::drawBatToggle(juce::Graphics& g, juce::Rectangle<float> bounds,
                                     const juce::String& text, bool on, bool highlighted) const {
-    const float swW = 24.0f;
-    const auto swRect = bounds.withWidth(swW).withSizeKeepingCentre(swW, juce::jmin(26.0f, bounds.getHeight()));
+    const float swW = 28.0f;
+    const auto swRect = bounds.withWidth(swW).withSizeKeepingCentre(swW, juce::jmin(32.0f, bounds.getHeight()));
     const auto c = swRect.getCentre();
 
-    // Knurled outer bushing collar ring
-    const float colR = 9.0f;
-    g.setColour(juce::Colour(0xFF0A0B0D));
-    g.fillEllipse(c.x - colR, c.y - colR, colR * 2.0f, colR * 2.0f);
-    for (int i = 0; i < 16; ++i) {
-        const float a = static_cast<float>(i) * (juce::MathConstants<float>::twoPi / 16.0f);
-        g.setColour(i % 2 == 0 ? juce::Colour(0xFF6B7078).withAlpha(0.55f) : juce::Colours::black.withAlpha(0.6f));
-        g.drawLine(c.x + std::cos(a) * 7.2f, c.y + std::sin(a) * 7.2f,
-                   c.x + std::cos(a) * colR, c.y + std::sin(a) * colR, 0.8f);
+    const auto swImg = cachedAsset(ToysUiAssets::switch_toggle_png, ToysUiAssets::switch_toggle_pngSize);
+    bool drew3dSw = false;
+    if (swImg.isValid() && swImg.getWidth() >= 144 && swImg.getHeight() >= 84) {
+        const int cellW = swImg.getWidth() / 2;
+        const int cellH = swImg.getHeight();
+        const int frame = on ? 1 : 0;
+        g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+        g.drawImage(swImg,
+                    static_cast<int>(std::round(swRect.getX())),
+                    static_cast<int>(std::round(swRect.getY())),
+                    static_cast<int>(std::round(swRect.getWidth())),
+                    static_cast<int>(std::round(swRect.getHeight())),
+                    frame * cellW, 0, cellW, cellH);
+        drew3dSw = true;
     }
 
-    // Hex mounting nut
-    juce::Path hex;
-    const float hr = 7.0f;
-    for (int i = 0; i < 6; ++i) {
-        const float a = static_cast<float>(i) * (juce::MathConstants<float>::pi / 3.0f);
-        const float px = c.x + std::cos(a) * hr;
-        const float py = c.y + std::sin(a) * hr;
-        if (i == 0) hex.startNewSubPath(px, py);
-        else hex.lineTo(px, py);
+    if (!drew3dSw) {
+        // Knurled outer bushing collar ring
+        const float colR = 9.0f;
+        g.setColour(juce::Colour(0xFF0A0B0D));
+        g.fillEllipse(c.x - colR, c.y - colR, colR * 2.0f, colR * 2.0f);
+        for (int i = 0; i < 16; ++i) {
+            const float a = static_cast<float>(i) * (juce::MathConstants<float>::twoPi / 16.0f);
+            g.setColour(i % 2 == 0 ? juce::Colour(0xFF6B7078).withAlpha(0.55f) : juce::Colours::black.withAlpha(0.6f));
+            g.drawLine(c.x + std::cos(a) * 7.2f, c.y + std::sin(a) * 7.2f,
+                       c.x + std::cos(a) * colR, c.y + std::sin(a) * colR, 0.8f);
+        }
+
+        // Hex mounting nut
+        juce::Path hex;
+        const float hr = 7.0f;
+        for (int i = 0; i < 6; ++i) {
+            const float a = static_cast<float>(i) * (juce::MathConstants<float>::pi / 3.0f);
+            const float px = c.x + std::cos(a) * hr;
+            const float py = c.y + std::sin(a) * hr;
+            if (i == 0) hex.startNewSubPath(px, py);
+            else hex.lineTo(px, py);
+        }
+        hex.closeSubPath();
+        juce::ColourGradient nutGrad(juce::Colour(0xFFDEE2E8), c.x - 4.0f, c.y - 4.0f,
+                                     juce::Colour(0xFF4A5058), c.x + 5.0f, c.y + 5.0f, true);
+        g.setGradientFill(nutGrad);
+        g.fillPath(hex);
+        g.setColour(juce::Colours::black.withAlpha(0.68f));
+        g.strokePath(hex, juce::PathStrokeType(0.8f));
+
+        // Threaded bushing recess
+        g.setColour(juce::Colour(0xFF0A0B0D));
+        g.fillEllipse(c.x - 3.6f, c.y - 3.6f, 7.2f, 7.2f);
+
+        // 3D Chrome bat-handle shaft pivoting up (ON) or down (OFF)
+        const float tipY = on ? c.y - 9.8f : c.y + 9.8f;
+        g.setColour(juce::Colours::black.withAlpha(0.62f));
+        g.drawLine(c.x + 1.4f, c.y + 1.2f, c.x + 2.8f, tipY + 1.8f, 4.2f);
+
+        juce::ColourGradient bat(juce::Colour(0xFF555B64), c.x - 2.6f, c.y,
+                                 juce::Colour(0xFF3E434B), c.x + 2.6f, c.y, false);
+        bat.addColour(0.32, juce::Colour(0xFFF6F8FA));
+        bat.addColour(0.55, juce::Colour(0xFFB5BCC4));
+        g.setGradientFill(bat);
+        juce::Path lever;
+        lever.startNewSubPath(c.x - 1.5f, c.y);
+        lever.lineTo(c.x - 2.8f, tipY);
+        lever.lineTo(c.x + 2.8f, tipY);
+        lever.lineTo(c.x + 1.5f, c.y);
+        lever.closeSubPath();
+        g.fillPath(lever);
+        g.fillEllipse(c.x - 2.9f, tipY - 2.4f, 5.8f, 4.8f);
+        // Specular tip glint
+        g.setColour(juce::Colours::white.withAlpha(0.75f));
+        g.fillEllipse(c.x - 1.6f, tipY - 1.5f, 2.0f, 1.4f);
     }
-    hex.closeSubPath();
-    juce::ColourGradient nutGrad(juce::Colour(0xFFDEE2E8), c.x - 4.0f, c.y - 4.0f,
-                                 juce::Colour(0xFF4A5058), c.x + 5.0f, c.y + 5.0f, true);
-    g.setGradientFill(nutGrad);
-    g.fillPath(hex);
-    g.setColour(juce::Colours::black.withAlpha(0.68f));
-    g.strokePath(hex, juce::PathStrokeType(0.8f));
-
-    // Threaded bushing recess
-    g.setColour(juce::Colour(0xFF0A0B0D));
-    g.fillEllipse(c.x - 3.6f, c.y - 3.6f, 7.2f, 7.2f);
-
-    // 3D Chrome bat-handle shaft pivoting up (ON) or down (OFF)
-    const float tipY = on ? c.y - 9.8f : c.y + 9.8f;
-    g.setColour(juce::Colours::black.withAlpha(0.62f));
-    g.drawLine(c.x + 1.4f, c.y + 1.2f, c.x + 2.8f, tipY + 1.8f, 4.2f);
-
-    juce::ColourGradient bat(juce::Colour(0xFF555B64), c.x - 2.6f, c.y,
-                             juce::Colour(0xFF3E434B), c.x + 2.6f, c.y, false);
-    bat.addColour(0.32, juce::Colour(0xFFF6F8FA));
-    bat.addColour(0.55, juce::Colour(0xFFB5BCC4));
-    g.setGradientFill(bat);
-    juce::Path lever;
-    lever.startNewSubPath(c.x - 1.5f, c.y);
-    lever.lineTo(c.x - 2.8f, tipY);
-    lever.lineTo(c.x + 2.8f, tipY);
-    lever.lineTo(c.x + 1.5f, c.y);
-    lever.closeSubPath();
-    g.fillPath(lever);
-    g.fillEllipse(c.x - 2.9f, tipY - 2.4f, 5.8f, 4.8f);
-    // Specular tip glint
-    g.setColour(juce::Colours::white.withAlpha(0.75f));
-    g.fillEllipse(c.x - 1.6f, tipY - 1.5f, 2.0f, 1.4f);
 
     // Recessed bezel pilot jewel lamp + label
     const float ledX = swRect.getRight() + 5.0f;

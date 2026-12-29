@@ -1,3 +1,27 @@
+@font-face {
+  font-family: 'Space Grotesk';
+  src: url('../assets/fonts/space-grotesk-normal.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../assets/fonts/jetbrains-mono-normal.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Hanken Grotesk';
+  src: url('../assets/fonts/hanken-grotesk-normal.woff2') format('woff2');
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
 
@@ -57,9 +81,9 @@
   --hw-font-label: var(--font-condensed);
   --hw-font-mono: var(--font-mono);
 
-  /* Authentic Silkscreen Typography */
+  /* Authentic Silkscreen Typography (self-hosted OFL .woff2) */
   --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
-  --font-condensed: 'Barlow Condensed', 'Space Grotesk', 'DIN Alternate', system-ui, sans-serif;
+  --font-condensed: 'Hanken Grotesk', 'Space Grotesk', 'DIN Alternate', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
   --radius-xs: 2px;

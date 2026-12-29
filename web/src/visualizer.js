@@ -2,7 +2,7 @@
 // Pure ES module, zero external dependencies, HiDPI ResizeObserver + idle RAF throttle.
 // Preserves 100% v1 StudioVisualizer API compatibility plus mount/setContext/setParams/destroy.
 
-import { createWebGlCrtOverlay } from './webgl-crt.js?v=1.0.0-b17';
+import { createWebGlCrtOverlay } from './webgl-crt.js?v=1.0.0-b19';
 
 const FONT_MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
 const FONT_DISP = '"Space Grotesk", system-ui, -apple-system, sans-serif';
@@ -299,6 +299,11 @@ export class StudioVisualizer {
     this._ro = null;
     this._crt = null;
     this._lastDt = 1 / 60;
+    this._audioSampler = null;
+    this._outBins64 = new Uint8Array(64);
+    this._inBins64 = new Uint8Array(64);
+    this._wave256 = new Uint8Array(256);
+    this._wave256.fill(128);
 
     // Ballistic & idle RAF state
     this.rafId = 0;
@@ -494,8 +499,19 @@ export class StudioVisualizer {
     this._unmountCanvas();
   }
 
+  setAudioSampler(fn) {
+    this._audioSampler = typeof fn === 'function' ? fn : null;
+  }
+
   isGpuAccelerated() {
     return Boolean(this._crt && this._crt.isActive());
+  }
+
+  getGpuStats() {
+    if (this._crt && typeof this._crt.getGpuStats === 'function') {
+      return this._crt.getGpuStats();
+    }
+    return { active: false, liveAudioFrames: 0, maxSpectrumEnergy: 0 };
   }
 
   setAccent(hex) {
@@ -603,6 +619,13 @@ export class StudioVisualizer {
     this._lastTs = ts;
     this._lastDt = dt;
 
+    let audioLive = false;
+    if (this._audioSampler && this._crt) {
+      const sample = this._audioSampler(this._outBins64, this._inBins64, this._wave256);
+      audioLive = Boolean(sample && sample.active);
+      this._crt.setAudioData(this._outBins64, this._inBins64, this._wave256, sample ? sample.energy : 0);
+    }
+
     // Update smoothed peaks & peak hold
     let maxSmoothed = 0;
     let maxRaw = 0;
@@ -653,7 +676,7 @@ export class StudioVisualizer {
       || (slug === 'ultraplate' && this._getP(13) >= 0.5)
       || (slug === 'nebulablender' && this._getP(5) >= 0.5);
 
-    const activeAudio = maxRaw > SILENCE_LIN || maxSmoothed > SILENCE_LIN || this._smoothGr > 0.05 || modMoving || isFrozen;
+    const activeAudio = audioLive || maxRaw > SILENCE_LIN || maxSmoothed > SILENCE_LIN || this._smoothGr > 0.05 || modMoving || isFrozen;
     if (activeAudio && !this._reducedMotion) {
       this._animPhase = (this._animPhase + dt) % 1000;
     }

@@ -1,5 +1,5 @@
-const ASSET_VER = 'v=1.0.0-b17';
-import initToysWasm from './wasm/toys_dsp.js?v=1.0.0-b17';
+const ASSET_VER = 'v=1.0.0-b19';
+import initToysWasm from './wasm/toys_dsp.js?v=1.0.0-b19';
 
 function formatSampleRate(sr) {
   const khz = Number(sr) / 1000;
@@ -17,6 +17,12 @@ export class ToysAudioEngine {
     this.wasmBytes = null;
     this.mainWasm = null;
     this.sourceNode = null;
+    this.inAnalyser = null;
+    this.outAnalyser = null;
+    this._fftScratchIn = new Uint8Array(1024);
+    this._fftScratchOut = new Uint8Array(1024);
+    this._waveScratch = new Uint8Array(2048);
+    this._binLogEdges = null;
     this.micStream = null;
     this.uploadedBuffer = null;
     this.playing = false;
@@ -39,6 +45,77 @@ export class ToysAudioEngine {
     this.onStatus = null;
     this.onError = null;
     this.onImportResult = null;
+  }
+
+  ensureAnalysers() {
+    if (!this.ctx) return;
+    if (!this.inAnalyser) {
+      const a = this.ctx.createAnalyser();
+      a.fftSize = 2048;
+      a.smoothingTimeConstant = 0.76;
+      a.minDecibels = -90;
+      a.maxDecibels = -8;
+      this.inAnalyser = a;
+    }
+    if (!this.outAnalyser) {
+      const a = this.ctx.createAnalyser();
+      a.fftSize = 2048;
+      a.smoothingTimeConstant = 0.76;
+      a.minDecibels = -90;
+      a.maxDecibels = -8;
+      this.outAnalyser = a;
+    }
+    if (!this._binLogEdges) {
+      const nyq = (this.ctx.sampleRate || 48000) * 0.5;
+      const nBins = this.outAnalyser.frequencyBinCount; // 1024
+      const edges = new Uint16Array(65);
+      for (let i = 0; i <= 64; i += 1) {
+        const f = 20 * Math.pow(Math.min(20000, nyq) / 20, i / 64);
+        edges[i] = Math.max(0, Math.min(nBins - 1, Math.round((f / nyq) * nBins)));
+      }
+      this._binLogEdges = edges;
+    }
+  }
+
+  /**
+   * Samples live pre/post-FX 64-bin log spectrum and 256-sample waveform into caller buffers.
+   * Zero allocations per call; returns { active, energy }.
+   */
+  sampleAudioVisuals(outBins64, inBins64, wave256) {
+    const active = Boolean(this.playing && this.ctx && this.ctx.state === 'running' && this.outAnalyser);
+    if (!active) {
+      outBins64.fill(0);
+      inBins64.fill(0);
+      wave256.fill(128);
+      return { active: false, energy: 0 };
+    }
+    this.ensureAnalysers();
+    this.outAnalyser.getByteFrequencyData(this._fftScratchOut);
+    this.inAnalyser.getByteFrequencyData(this._fftScratchIn);
+    this.outAnalyser.getByteTimeDomainData(this._waveScratch);
+
+    const edges = this._binLogEdges;
+    let sum = 0;
+    for (let i = 0; i < 64; i += 1) {
+      const b0 = edges[i];
+      const b1 = Math.max(b0 + 1, edges[i + 1]);
+      let maxOut = 0;
+      let maxIn = 0;
+      for (let k = b0; k < b1; k += 1) {
+        if (this._fftScratchOut[k] > maxOut) maxOut = this._fftScratchOut[k];
+        if (this._fftScratchIn[k] > maxIn) maxIn = this._fftScratchIn[k];
+      }
+      outBins64[i] = maxOut;
+      inBins64[i] = maxIn;
+      sum += maxOut;
+    }
+
+    const srcW = this._waveScratch;
+    const stride = srcW.length / 256;
+    for (let i = 0; i < 256; i += 1) {
+      wave256[i] = srcW[Math.floor(i * stride)];
+    }
+    return { active: true, energy: Math.min(1, sum / (64 * 165)) };
   }
 
   async loadMetadata() {
@@ -141,6 +218,8 @@ export class ToysAudioEngine {
         }
       };
 
+      this.ensureAnalysers();
+      if (this.outAnalyser) node.connect(this.outAnalyser);
       node.connect(this.ctx.destination);
     });
   }
@@ -191,6 +270,8 @@ export class ToysAudioEngine {
         if (this.onMeters) this.onMeters(heap.slice(mIdx, mIdx + 52));
       }
     };
+    this.ensureAnalysers();
+    if (this.outAnalyser) node.connect(this.outAnalyser);
     node.connect(this.ctx.destination);
     this.scriptNode = node;
     this.engineTier = 'ScriptProcessor fallback';
@@ -363,11 +444,13 @@ export class ToysAudioEngine {
     this.stopSourceOnly();
 
     const dest = this.getActiveNode();
+    this.ensureAnalysers();
     if (this.currentStem === 'mic') {
       try {
         this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         this.sourceNode = this.ctx.createMediaStreamSource(this.micStream);
         this.sourceNode.connect(dest);
+        if (this.inAnalyser) this.sourceNode.connect(this.inAnalyser);
         this.playing = true;
         if (!this.hasFatalError) {
           this.onStatus?.(`Live mic streaming (${this.engineTier})`);
@@ -387,6 +470,7 @@ export class ToysAudioEngine {
     src.buffer = buf;
     src.loop = true;
     src.connect(dest);
+    if (this.inAnalyser) src.connect(this.inAnalyser);
     src.start();
     this.sourceNode = src;
     this.playing = true;
