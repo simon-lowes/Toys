@@ -1,20 +1,20 @@
 {
   "version": "1.0.0-beta",
-  "build": 17,
-  "sha": "fe5f801",
+  "build": 19,
+  "sha": "43f1943",
   "date": "2026-12-29",
   "files": {
     "macos": {
-      "name": "Toys-1.0.0-beta-build-17-macOS.zip",
-      "sizeBytes": 533854312
+      "name": "Toys-1.0.0-beta-build-19-macOS.zip",
+      "sizeBytes": 581214729
     },
     "windows": {
-      "name": "Toys-1.0.0-beta-build-17-Windows.zip",
-      "sizeBytes": 8447506
+      "name": "Toys-1.0.0-beta-build-19-Windows.zip",
+      "sizeBytes": 9405115
     },
     "linux": {
-      "name": "Toys-1.0.0-beta-build-17-Linux.zip",
-      "sizeBytes": 234663441
+      "name": "Toys-1.0.0-beta-build-19-Linux.zip",
+      "sizeBytes": 250393177
     }
   }
 }
