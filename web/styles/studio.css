@@ -125,7 +125,9 @@ html, body {
 select:focus-visible,
 input[type="number"]:focus-visible,
 input[type="search"]:focus-visible,
-input[type="file"]:focus-visible {
+input[type="email"]:focus-visible,
+input[type="file"]:focus-visible,
+textarea:focus-visible {
   outline: 2px solid var(--accent-warm);
   outline-offset: 2px;
 }
@@ -213,6 +215,7 @@ input[type="file"]:focus-visible {
 select,
 input[type="number"],
 input[type="search"],
+input[type="email"],
 textarea {
   background: var(--bg-recess);
   color: var(--ink-primary);
@@ -531,6 +534,160 @@ dialog h1 {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Report / Feedback Dialog (Modern Web Guidance, hardware palette) */
+.report-intro,
+.report-req-note {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.report-req-note {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
+.report-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.form-field label {
+  font-family: var(--font-condensed);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-primary);
+}
+
+.field-hint {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-secondary);
+  line-height: 1.35;
+}
+
+.report-textarea,
+.report-input {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: max(1rem, 1em);
+  line-height: 1.45;
+  padding: 9px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-recess);
+  color: var(--ink-primary);
+  box-shadow: var(--recess-inner);
+}
+
+.report-textarea {
+  min-height: 104px;
+  resize: vertical;
+}
+
+.report-input {
+  min-height: 40px;
+}
+
+.report-textarea:is(:user-invalid, .user-invalid-fallback),
+.report-input:is(:user-invalid, .user-invalid-fallback) {
+  border-color: #d95346;
+  background-color: rgba(217, 66, 54, 0.12);
+}
+
+.report-textarea:required:is(:user-valid, .user-valid-fallback) {
+  border-color: rgba(104, 178, 94, 0.62);
+}
+
+.field-error {
+  display: none;
+  align-items: flex-start;
+  gap: 6px;
+  color: #e86c5e;
+  font-family: var(--font-display);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+:is(.report-textarea, .report-input):is(:user-invalid, .user-invalid-fallback) + .field-error {
+  display: flex;
+}
+
+.field-error-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1px solid #e86c5e;
+  color: #e86c5e;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.report-copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.copy-status {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--led-ok);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.copy-status:not(:empty) {
+  opacity: 1;
+}
+
+.copy-status.is-error {
+  color: #e86c5e;
+}
+
+.report-status {
+  min-height: 18px;
+  font-size: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .copy-status {
+    transition: none;
+  }
 }
 
 /* Fallback switch styles kept minimal for utility controls */

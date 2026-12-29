@@ -182,7 +182,9 @@ async function waitForPlayOrError(page, timeoutMs = 12000) {
 async function run() {
   const failures = [];
   const consoleErrors = [];
+  const filteredFontErrors = [];
   const pageErrors = [];
+  const capturedReports = [];
 
   const fail = (msg) => {
     failures.push(msg);
@@ -190,6 +192,12 @@ async function run() {
   };
   const pass = (msg) => {
     console.log(`PASS: ${msg}`);
+  };
+
+  const isExternalFontError = (text) => {
+    const mentionsGoogleFonts = /fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(text);
+    const isPnaOrNetNoise = /private network|ERR_NETWORK_ACCESS_DENIED|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|Failed to load resource/i.test(text);
+    return mentionsGoogleFonts && isPnaOrNetNoise;
   };
 
   let browser;
@@ -207,11 +215,38 @@ async function run() {
     const context = await browser.newContext();
     const page = await context.newPage();
 
+    await page.route('**/v1/report', async (route) => {
+      const req = route.request();
+      let json = null;
+      try {
+        json = req.postDataJSON();
+      } catch {
+        json = null;
+      }
+      capturedReports.push({
+        method: req.method(),
+        url: req.url(),
+        contentType: req.headers()['content-type'] || '',
+        raw: req.postData() || '',
+        json,
+      });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: true }),
+      });
+    });
+
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
         const text = msg.text();
-        consoleErrors.push(text);
-        console.error(`CONSOLE.ERROR: ${text}`);
+        if (isExternalFontError(text)) {
+          filteredFontErrors.push(text);
+          console.log(`INFO: [filtered external Google Fonts error] ${text}`);
+        } else {
+          consoleErrors.push(text);
+          console.error(`CONSOLE.ERROR: ${text}`);
+        }
       }
     });
     page.on('pageerror', (err) => {
@@ -377,6 +412,141 @@ async function run() {
       );
     }
 
+    // --- Phase D: Report / Feedback Dialog, Validation, Copy & Intercepted POST /v1/report ---
+    const reportBtn = page.locator('#btn-report-modal');
+    await reportBtn.waitFor({ state: 'visible', timeout: 5000 });
+    await reportBtn.click();
+
+    const dialogOpen = await page.evaluate(() => {
+      const dlg = document.getElementById('dialog-report');
+      return Boolean(dlg && dlg.open);
+    });
+    if (!dialogOpen) {
+      fail('#btn-report-modal did not open #dialog-report');
+    } else {
+      pass('#btn-report-modal opens #dialog-report');
+    }
+
+    const reportForm = page.locator('#dialog-report form');
+    const descField = reportForm.locator('textarea[name="description"]');
+    const replyField = reportForm.locator('input[name="replyTo"]');
+    const copyBtn = reportForm.locator('[data-report-copy]');
+    const copyStatus = reportForm.locator('[data-report-copy-status]');
+    const submitBtn = reportForm.locator('button[type="submit"]');
+    const reportStatus = reportForm.locator('[data-report-status]');
+
+    // Copy Diagnostics updates sibling role="status"
+    await copyBtn.click();
+    await page.waitForTimeout(150);
+    const copyStatusText = (await copyStatus.textContent())?.trim() || '';
+    if (copyStatusText.length > 0) {
+      pass(`Copy Diagnostics updated [data-report-copy-status]: "${copyStatusText}"`);
+    } else {
+      fail('Expected [data-report-copy-status] to announce copy result after clicking Copy Diagnostics');
+    }
+
+    // Invalid replyTo blur triggers validation feedback
+    await replyField.fill('not-an-email');
+    await replyField.blur();
+    await page.waitForTimeout(100);
+    const invalidReplyState = await page.evaluate(() => {
+      const input = document.querySelector('#dialog-report input[name="replyTo"]');
+      const errId = input?.dataset?.error;
+      const errEl = errId ? document.getElementById(errId) : null;
+      return {
+        ariaInvalid: input?.getAttribute('aria-invalid') || null,
+        matchesUserInvalid: Boolean(input?.matches(':user-invalid') || input?.classList.contains('user-invalid-fallback')),
+        errorVisible: errEl ? getComputedStyle(errEl).display !== 'none' : false,
+        errorText: errEl?.textContent?.trim() || '',
+      };
+    });
+    if (
+      invalidReplyState.ariaInvalid === 'true' &&
+      invalidReplyState.matchesUserInvalid &&
+      invalidReplyState.errorVisible
+    ) {
+      pass(`Invalid replyTo blur shows validation feedback ("${invalidReplyState.errorText}")`);
+    } else {
+      fail(`Invalid replyTo blur feedback failed: ${JSON.stringify(invalidReplyState)}`);
+    }
+
+    // Empty description submit blocks POST and focuses first invalid field (#report-desc)
+    await submitBtn.click();
+    await page.waitForTimeout(100);
+    const emptySubmitCheck = await page.evaluate(() => {
+      const active = document.activeElement;
+      const desc = document.querySelector('#dialog-report textarea[name="description"]');
+      return {
+        focusedIsDesc: active === desc,
+        descAriaInvalid: desc?.getAttribute('aria-invalid') || null,
+      };
+    });
+    if (emptySubmitCheck.focusedIsDesc && emptySubmitCheck.descAriaInvalid === 'true' && capturedReports.length === 0) {
+      pass('Empty description submit blocked POST and focused textarea[name="description"]');
+    } else {
+      fail(`Empty description submit guard failed: ${JSON.stringify(emptySubmitCheck)}, reports=${capturedReports.length}`);
+    }
+
+    // Valid description + valid replyTo submits intercepted POST /v1/report
+    const testDesc = 'Smoke test from verify-web-audio.mjs in Guillotine Single mode.';
+    const testReply = 'tester@example.com';
+    await descField.fill(testDesc);
+    await replyField.fill(testReply);
+    await submitBtn.click();
+
+    await page.waitForFunction(() => {
+      const el = document.querySelector('#dialog-report [data-report-status]');
+      return Boolean(el && /sent/i.test(el.textContent || ''));
+    }, { timeout: 5000 }).catch(() => {});
+
+    const statusAfterReport = (await reportStatus.textContent())?.trim() || '';
+    if (capturedReports.length !== 1) {
+      fail(`Expected exactly 1 intercepted POST /v1/report request, got ${capturedReports.length}`);
+    } else {
+      const cap = capturedReports[0];
+      const payload = cap.json || {};
+      const details = String(payload.details || '');
+      const hasStem = /Stem:\s*\w+/i.test(details) && /drums/i.test(details);
+      const hasBpm = /BPM:\s*138\b/i.test(details);
+      const hasSingleJson = details.includes('toys-single-preset') && details.includes('"guillotine"');
+      const hasSteps = typeof payload.steps === 'string' && payload.steps.trim().length > 0;
+      if (
+        cap.method === 'POST' &&
+        payload.kind === 'bug' &&
+        payload.source === 'web' &&
+        payload.description === testDesc &&
+        payload.replyTo === testReply &&
+        details.startsWith('TOYS Web Studio ') &&
+        hasStem &&
+        hasBpm &&
+        hasSingleJson &&
+        hasSteps &&
+        /sent/i.test(statusAfterReport)
+      ) {
+        pass(`POST /v1/report payload verified (kind=bug, source=web, stem=drums, bpm=138, Guillotine JSON, steps ok, status="${statusAfterReport}")`);
+      } else {
+        fail(
+          `POST /v1/report payload check failed: method=${cap.method}, kind=${payload.kind}, source=${payload.source}, ` +
+          `startsWithStudio=${details.startsWith('TOYS Web Studio ')}, hasStem=${hasStem}, hasBpm=${hasBpm}, ` +
+          `hasSingleJson=${hasSingleJson}, hasSteps=${hasSteps}, status="${statusAfterReport}"`
+        );
+      }
+    }
+
+    // Close dialog cleanly via Close button
+    const closeReportBtn = page.locator('#dialog-report [data-report-close]');
+    if (await closeReportBtn.count() > 0) {
+      await closeReportBtn.click();
+    } else {
+      await page.keyboard.press('Escape');
+    }
+    const stillOpen = await page.evaluate(() => Boolean(document.getElementById('dialog-report')?.open));
+    if (stillOpen) {
+      fail('#dialog-report stayed open after clicking Close');
+    } else {
+      pass('#dialog-report closed cleanly');
+    }
+
     // Final error check
     const finalStatus = await readStatus(page);
     if (finalStatus.isError && /Wasm error/i.test(finalStatus.text)) {
@@ -385,7 +555,7 @@ async function run() {
     if (consoleErrors.length > 0) {
       fail(`Detected ${consoleErrors.length} console.error message(s)`);
     } else {
-      pass('Zero console.error messages');
+      pass(`Zero app/Wasm/same-origin console.error messages${filteredFontErrors.length ? ` (filtered ${filteredFontErrors.length} external Google Fonts PNA/net error(s))` : ''}`);
     }
     if (pageErrors.length > 0) {
       fail(`Detected ${pageErrors.length} pageerror event(s)`);

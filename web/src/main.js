@@ -1,5 +1,6 @@
 import { ToysAudioEngine } from './audio-engine.js';
 import { StudioVisualizer } from './visualizer.js';
+import { createWebTelemetry } from './telemetry.js';
 import {
   getParamSkew,
   isBipolarParam,
@@ -144,6 +145,8 @@ const pedestalFaceplate = document.getElementById('pedestal-faceplate');
 
 const dialogPatch = document.getElementById('dialog-patch');
 const dialogInstall = document.getElementById('dialog-install');
+const dialogReport = document.getElementById('dialog-report');
+const btnReportModal = document.getElementById('btn-report-modal');
 const patchArea = document.getElementById('patch-json-area');
 const patchMsg = document.getElementById('patch-msg');
 
@@ -1130,6 +1133,7 @@ function selectSingleToy(toyId, presetIdx = -1) {
   visualizer.setAccent(meta.accent);
   renderCatalogSidebar();
   renderPedestalFaceplate(meta);
+  telemetry.step(`Selected toy: ${meta.name}`);
 }
 
 function buildPresetBrowser(meta) {
@@ -1662,9 +1666,40 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------------------------------------------------------------------------
+// Telemetry & Diagnostics (Report / Feedback dialog + auto-crash hooks)
+// ---------------------------------------------------------------------------
+const telemetry = createWebTelemetry({
+  surface: 'studio',
+  version: '1.0.0-beta',
+  getContext: () => {
+    const meta = modeSingle ? catalog.find((m) => m.id === selectedToyId) : null;
+    return {
+      sampleRate: engine.ctx?.sampleRate ?? null,
+      engineTier: engine.engineTier,
+      stem: engine.currentStem,
+      bpm: getCurrentBpm(),
+      modeSingle,
+      playing: engine.playing,
+      selectedToy: meta?.slug ?? null,
+      selectedToyName: meta?.name ?? null,
+      stateJson: modeSingle
+        ? JSON.stringify({
+            kind: 'toys-single-preset',
+            toy: meta ? meta.slug : '',
+            name: meta ? `${meta.name} Custom` : 'Custom',
+            params: [...singleParams],
+          })
+        : JSON.stringify(rackState),
+    };
+  },
+});
+telemetry.installErrorHooks();
+telemetry.wireDialog(dialogReport, btnReportModal);
+
+// ---------------------------------------------------------------------------
 // Modern Web Guidance: Native <dialog> close reset + closedby="any" fallback
 // ---------------------------------------------------------------------------
-for (const dlg of [dialogPatch, dialogInstall]) {
+for (const dlg of [dialogPatch, dialogInstall, dialogReport]) {
   dlg.addEventListener('close', () => {
     dlg.returnValue = '';
   });
@@ -1685,21 +1720,31 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
 // ---------------------------------------------------------------------------
 // Event Wiring (ALL mutations route exclusively through engine.send — no double-mutation!)
 // ---------------------------------------------------------------------------
-modeRackBtn.addEventListener('click', () => setMode(false));
-modeSingleBtn.addEventListener('click', () => setMode(true));
+modeRackBtn.addEventListener('click', () => {
+  setMode(false);
+  telemetry.step('Switched to ToyBox Rack');
+});
+modeSingleBtn.addEventListener('click', () => {
+  setMode(true);
+  const meta = catalog.find((m) => m.id === selectedToyId);
+  telemetry.step(`Switched to Single Toy Pedestal${meta ? `: ${meta.name}` : ''}`);
+});
 
 btnPlay.addEventListener('click', async () => {
   try {
     if (engine.playing) {
       engine.stop();
       syncPlayButton(false);
+      telemetry.step('Stopped audio');
     } else {
       await engine.start(sourceSelect.value);
       syncPlayButton(engine.playing);
+      telemetry.step(`Started audio (${engine.currentStem} @ ${getCurrentBpm()} BPM, ${engine.engineTier})`);
     }
   } catch (err) {
     syncPlayButton(false);
     setStatus(`Audio start failed: ${err.message}`, true);
+    telemetry.step(`Audio start failed: ${err.message}`);
     console.error(err);
   }
 });
@@ -1712,8 +1757,10 @@ sourceSelect.addEventListener('change', async () => {
     } else {
       engine.currentStem = sourceSelect.value;
     }
+    telemetry.step(`Selected stem: ${engine.currentStem}`);
   } catch (err) {
     setStatus(`Audio start failed: ${err.message}`, true);
+    telemetry.step(`Stem switch failed: ${err.message}`);
     console.error(err);
   }
 });
@@ -1735,6 +1782,7 @@ fileUpload.addEventListener('change', async (e) => {
   await engine.loadAudioFile(file);
   sourceSelect.value = 'file';
   if (engine.playing) syncPlayButton(true);
+  telemetry.step(`Loaded audio file (${file.type || 'audio'})`);
 });
 
 btnBounce.addEventListener('click', () => {
@@ -1749,6 +1797,7 @@ btnBounce.addEventListener('click', () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2500);
   setStatus('Bounced stereo 16-bit 48 kHz WAV!');
+  telemetry.step(`Bounced WAV (${modeSingle ? 'single' : 'rack'})`);
 });
 
 function loadRackPresetIndex(idx) {
@@ -1756,6 +1805,7 @@ function loadRackPresetIndex(idx) {
   rackPresetSelect.value = String(idx);
   engine.send({ type: 'rackLoadPreset', presetIdx: idx });
   setStatus(`Loaded rack preset: ${rackPresets[idx]?.name || idx}`);
+  telemetry.step(`Loaded rack preset: ${rackPresets[idx]?.name || idx}`);
 }
 
 rackPresetSelect.addEventListener('change', () => {
@@ -1778,11 +1828,14 @@ btnAddSlot.addEventListener('click', () => {
   const id = Number(addToySelect.value);
   expandedRackSlot = Math.min(7, rackState.slots?.length || 0);
   engine.send({ type: 'rackAddSlot', toyId: id });
+  const meta = catalog.find((m) => m.id === id);
+  telemetry.step(`Added rack slot: ${meta?.name || id}`);
 });
 
 btnClearRack.addEventListener('click', () => {
   expandedRackSlot = -1;
   engine.send({ type: 'rackClear' });
+  telemetry.step('Cleared rack slots');
 });
 
 document.getElementById('btn-patch-modal').addEventListener('click', () => {
@@ -1951,6 +2004,11 @@ engine.onEngineReady = () => {
 
 engine.onStatus = (text, isErr) => setStatus(text, isErr);
 
+engine.onError = (err) => {
+  telemetry.step(`AudioWorklet Wasm error: ${err?.message || err}`);
+  void telemetry.sendAutoCrash('AudioWorklet Wasm error', err);
+};
+
 Object.defineProperty(window, '__toysDebug', {
   enumerable: false,
   configurable: false,
@@ -1971,10 +2029,12 @@ engine.onImportResult = (ok) => {
     patchMsg.classList.remove('is-error');
     patchMsg.textContent = 'Patch imported successfully!';
     setStatus('Imported rack patch JSON');
+    telemetry.step('Imported rack patch JSON');
   } else {
     patchMsg.classList.add('is-error');
     patchMsg.textContent = 'Import rejected by Wasm rack engine — check JSON schema and slot names.';
     setStatus('Rack patch import failed (invalid schema)', true);
+    telemetry.step('Rack patch import failed');
   }
 };
 
@@ -2022,8 +2082,10 @@ async function boot() {
     renderRackSlots();
     renderCatalogSidebar();
     setStatus(`Loaded ${catalog.length - 1} processors + ToyBox Rack (${rackPresets.length} chains)`);
+    telemetry.step(`Studio ready (${catalog.length - 1} processors, ${rackPresets.length} rack chains)`);
   } catch (err) {
     setStatus(`Failed to load WebAssembly DSP: ${err.message}`, true);
+    telemetry.step(`Wasm metadata load failed: ${err.message}`);
     console.error(err);
   }
 }

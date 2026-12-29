@@ -34,6 +34,7 @@ export class ToysAudioEngine {
     this.onMeters = null;
     this.onRackState = null;
     this.onStatus = null;
+    this.onError = null;
     this.onImportResult = null;
   }
 
@@ -73,6 +74,7 @@ export class ToysAudioEngine {
           this.worklet = null;
         }
         this.onStatus?.(`Wasm error: ${errMsg}`, true);
+        this.onError?.(errMsg instanceof Error ? errMsg : new Error(String(errMsg)));
         reject(new Error(errMsg));
       };
 
@@ -105,6 +107,7 @@ export class ToysAudioEngine {
           } else {
             this.hasFatalError = true;
             this.onStatus?.(`Wasm error: ${msg.error}`, true);
+            this.onError?.(msg.error instanceof Error ? msg.error : new Error(String(msg.error)));
           }
         } else if (msg.type === 'ready') {
           if (settled) return;
@@ -122,6 +125,7 @@ export class ToysAudioEngine {
         else {
           this.hasFatalError = true;
           this.onStatus?.(`Wasm error: ${detail}`, true);
+          this.onError?.(err instanceof Error ? err : new Error(String(detail)));
         }
       };
 
@@ -135,6 +139,7 @@ export class ToysAudioEngine {
       this.hasFatalError = true;
       const errMsg = 'Main-thread Wasm engine unavailable';
       this.onStatus?.(`Wasm error: ${errMsg}`, true);
+      this.onError?.(new Error(errMsg));
       throw new Error(errMsg);
     }
     w._toys_init(this.ctx.sampleRate, 512);
