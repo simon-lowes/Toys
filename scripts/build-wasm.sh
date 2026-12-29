@@ -45,7 +45,7 @@ done
 echo "==> [WASM] Linking ES6 module web/src/wasm/toys_dsp.{js,wasm}..."
 em++ "${OBJS[@]}" -o "${OUT_DIR}/toys_dsp.js" \
   -O3 -flto \
-  -sSTRICT \
+  -sINCOMING_MODULE_JS_API=wasmBinary,instantiateWasm,locateFile \
   -sEXPORT_ES6 \
   -sENVIRONMENT=web,worker \
   -sALLOW_MEMORY_GROWTH \

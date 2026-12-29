@@ -245,9 +245,21 @@ function shortLabel(name) {
   return SHORT_LABELS[name] || name;
 }
 
+let lastMeters = null;
+
 function setStatus(text, isError = false) {
+  if (!isError && engine.hasFatalError && /^(Playing|Live mic)\b/i.test(String(text || ''))) {
+    return;
+  }
   statusEl.textContent = text;
   statusEl.classList.toggle('is-error', Boolean(isError));
+}
+
+function syncPlayButton(isRunning) {
+  const active = Boolean(isRunning);
+  btnPlay.textContent = active ? 'Stop Audio' : 'Start Audio';
+  btnPlay.setAttribute('aria-pressed', String(active));
+  btnPlay.classList.toggle('is-running', active);
 }
 
 function announceRack(msg) {
@@ -1680,22 +1692,30 @@ btnPlay.addEventListener('click', async () => {
   try {
     if (engine.playing) {
       engine.stop();
-      btnPlay.textContent = 'Start Audio';
-      btnPlay.setAttribute('aria-pressed', 'false');
+      syncPlayButton(false);
     } else {
       await engine.start(sourceSelect.value);
-      btnPlay.textContent = 'Stop Audio';
-      btnPlay.setAttribute('aria-pressed', 'true');
+      syncPlayButton(engine.playing);
     }
   } catch (err) {
+    syncPlayButton(false);
     setStatus(`Audio start failed: ${err.message}`, true);
     console.error(err);
   }
 });
 
 sourceSelect.addEventListener('change', async () => {
-  if (engine.playing) await engine.start(sourceSelect.value);
-  else engine.currentStem = sourceSelect.value;
+  try {
+    if (engine.audioUnlocked || engine.playing) {
+      await engine.start(sourceSelect.value);
+      syncPlayButton(engine.playing);
+    } else {
+      engine.currentStem = sourceSelect.value;
+    }
+  } catch (err) {
+    setStatus(`Audio start failed: ${err.message}`, true);
+    console.error(err);
+  }
 });
 
 // Bidirectional BPM sync (#bpm-input <-> rackGlobal[3])
@@ -1714,6 +1734,7 @@ fileUpload.addEventListener('change', async (e) => {
   if (!file) return;
   await engine.loadAudioFile(file);
   sourceSelect.value = 'file';
+  if (engine.playing) syncPlayButton(true);
 });
 
 btnBounce.addEventListener('click', () => {
@@ -1863,6 +1884,25 @@ engine.onMeters = (data) => {
   visualizer.updateMeters(data);
   if (!data || data.length < 12) return;
 
+  lastMeters = {
+    inPeak: Math.max(data[0] || 0, data[1] || 0),
+    outPeak: Math.max(data[2] || 0, data[3] || 0),
+    inRms: Math.max(data[4] || 0, data[5] || 0),
+    outRms: Math.max(data[6] || 0, data[7] || 0),
+    inPeakL: data[0] || 0,
+    inPeakR: data[1] || 0,
+    outPeakL: data[2] || 0,
+    outPeakR: data[3] || 0,
+    inRmsL: data[4] || 0,
+    inRmsR: data[5] || 0,
+    outRmsL: data[6] || 0,
+    outRmsR: data[7] || 0,
+    grDb: data[8] || 0,
+    corr: data[9] || 0,
+    mod: data[10] || 0,
+    aux: data[11] || 0,
+  };
+
   tInL.setLevel(data[0] || 0);
   tInR.setLevel(data[1] || 0);
   tOutL.setLevel(data[2] || 0);
@@ -1901,7 +1941,30 @@ engine.onMeters = (data) => {
   }
 };
 
+engine.onEngineReady = () => {
+  engine.send({ type: 'bpm', bpm: getCurrentBpm() });
+  engine.send({ type: 'rackSetState', json: JSON.stringify(rackState), silent: true });
+  engine.send({ type: 'singleSelect', toyId: selectedToyId });
+  singleParams.forEach((v, i) => engine.send({ type: 'singleParam', paramIdx: i, val: v }));
+  engine.send({ type: 'mode', single: modeSingle });
+};
+
 engine.onStatus = (text, isErr) => setStatus(text, isErr);
+
+Object.defineProperty(window, '__toysDebug', {
+  enumerable: false,
+  configurable: false,
+  get: () => Object.freeze({
+    engineTier: engine.engineTier,
+    sampleRate: engine.ctx?.sampleRate ?? null,
+    playing: engine.playing,
+    modeSingle,
+    selectedToyId,
+    lastMeters: lastMeters ? Object.freeze({ ...lastMeters }) : null,
+    hasFatalError: engine.hasFatalError,
+    statusText: statusEl.textContent?.trim() || '',
+  }),
+});
 
 engine.onImportResult = (ok) => {
   if (ok) {

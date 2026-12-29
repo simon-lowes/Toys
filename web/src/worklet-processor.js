@@ -16,9 +16,41 @@ class ToysWorkletProcessor extends AudioWorkletProcessor {
     this.meterPtr = 0;
     this.pendingMsgs = [];
 
+    this.port.onmessage = (event) => {
+      if (!this.ready) {
+        this.pendingMsgs.push(event.data);
+      } else {
+        this.handleMessage(event.data);
+      }
+    };
+
     const wasmBytes = options?.processorOptions?.wasmBytes;
-    initToysWasm({ wasmBinary: wasmBytes })
+    if (!(wasmBytes instanceof ArrayBuffer) || wasmBytes.byteLength === 0) {
+      this.port.postMessage({ type: 'error', error: 'Invalid or empty Wasm binary buffer' });
+      return;
+    }
+
+    initToysWasm({
+      wasmBinary: wasmBytes,
+      instantiateWasm: (imports, successCallback) => {
+        WebAssembly.instantiate(wasmBytes, imports)
+          .then(({ instance }) => successCallback(instance))
+          .catch((err) => {
+            this.port.postMessage({ type: 'error', error: String(err) });
+          });
+        return {};
+      },
+    })
       .then((mod) => {
+        if (
+          !mod ||
+          typeof mod._toys_init !== 'function' ||
+          typeof mod._toys_rack_process !== 'function' ||
+          typeof mod._toys_single_process !== 'function'
+        ) {
+          this.port.postMessage({ type: 'error', error: 'Wasm module missing required DSP exports' });
+          return;
+        }
         this.wasm = mod;
         this.wasm._toys_init(sampleRate, 512);
         this.inPtrL = this.wasm._malloc(512 * 4);
@@ -33,14 +65,6 @@ class ToysWorkletProcessor extends AudioWorkletProcessor {
       .catch((err) => {
         this.port.postMessage({ type: 'error', error: String(err) });
       });
-
-    this.port.onmessage = (event) => {
-      if (!this.ready) {
-        this.pendingMsgs.push(event.data);
-      } else {
-        this.handleMessage(event.data);
-      }
-    };
   }
 
   writeUtf8(str) {
@@ -108,8 +132,10 @@ class ToysWorkletProcessor extends AudioWorkletProcessor {
         const ptr = this.writeUtf8(msg.json || '');
         const ok = w._toys_rack_set_state_json(ptr);
         w._free(ptr);
-        this.postRackState();
-        this.port.postMessage({ type: 'importResult', ok: Boolean(ok) });
+        if (!msg.silent || !ok) {
+          this.postRackState();
+          this.port.postMessage({ type: 'importResult', ok: Boolean(ok) });
+        }
         break;
       }
       case 'singleSelect':

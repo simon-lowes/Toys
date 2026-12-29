@@ -141,7 +141,7 @@ bash scripts/validate-all.sh build
 |------|-------------|
 | `dsp/` | Pure C++20 real-time audio engine (zero heap allocation in `process()`, FTZ/DAZ guard, 17th-order Butterworth polyphase oversampling, ADAA, YIN + Bark formant engine, 8-line FDN tank, 32-tap swarm, 250 factory presets) |
 | `plugins/` | Single-compile `toys_juce_shared` static library wrapping JUCE 9.0.6 + `clap-juce-extensions`, hardware-inspired plugin editors, host bypass/PDC/sidechain, and `.toyspreset` disk I/O |
-| `wasm/` & `web/` | Strict ES6 Emscripten WebAssembly DSP bridge (`-sSTRICT`, `-sEXPORT_ES6`) and browser Effect Rack / Single Pedestal Studio |
+| `wasm/` & `web/` | Strict ES6 Emscripten WebAssembly DSP bridge (`-sINCOMING_MODULE_JS_API`, `-sEXPORT_ES6`) and browser Effect Rack / Single Pedestal Studio |
 | `tests/` | Automated C++20 DSP tests & pro benchmarks (`test_all_dsp.cpp`) plus out-of-process Linux plugin validator (`validate_plugins.cpp`) |
 | `scripts/` | Dependency fetcher, Wasm build script, end-to-end `validate-all.sh`, and macOS/Windows/Linux plugin installers |
 | `.github/workflows/` | Cross-platform GitHub Actions build matrix (macOS Universal, Windows x64, Linux x64, Wasm Studio) and tagged release publishing |

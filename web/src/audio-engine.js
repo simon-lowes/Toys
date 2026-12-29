@@ -1,5 +1,10 @@
 import initToysWasm from './wasm/toys_dsp.js';
 
+function formatSampleRate(sr) {
+  const khz = Number(sr) / 1000;
+  return `${Number.isInteger(khz) ? khz : Number(khz.toFixed(1))} kHz`;
+}
+
 // Generates rich procedural studio stems, manages resilient 3-tier Web Audio engine
 // (AudioWorklet -> Blob Worklet -> ScriptProcessorNode Wasm fallback),
 // plus live mic, file upload, and offline WAV bounce.
@@ -23,6 +28,9 @@ export class ToysAudioEngine {
     this.scriptMeterPtr = 0;
     this.scriptMeterTick = 0;
     this.engineTier = 'none';
+    this.hasFatalError = false;
+    this.audioUnlocked = false;
+    this.onEngineReady = null;
     this.onMeters = null;
     this.onRackState = null;
     this.onStatus = null;
@@ -43,31 +51,92 @@ export class ToysAudioEngine {
   }
 
   wireWorkletNode() {
-    this.worklet = new AudioWorkletNode(this.ctx, 'toys-worklet-processor', {
-      numberOfInputs: 1,
-      numberOfOutputs: 1,
-      outputChannelCount: [2],
-      processorOptions: {
-        // AudioWorkletGlobalScope cannot call fetch(), so pass pre-fetched bytes!
-        wasmBytes: this.wasmBytes.slice(0)
-      }
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      let timer = null;
+
+      const cleanupTimer = () => {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      };
+
+      const fail = (errMsg) => {
+        if (settled) return;
+        settled = true;
+        cleanupTimer();
+        this.hasFatalError = true;
+        if (this.worklet) {
+          try { this.worklet.disconnect(); } catch {}
+          this.worklet.port.onmessage = null;
+          this.worklet = null;
+        }
+        this.onStatus?.(`Wasm error: ${errMsg}`, true);
+        reject(new Error(errMsg));
+      };
+
+      const node = new AudioWorkletNode(this.ctx, 'toys-worklet-processor', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+        processorOptions: {
+          // AudioWorkletGlobalScope cannot call fetch(), so pass pre-fetched bytes!
+          wasmBytes: this.wasmBytes.slice(0)
+        }
+      });
+      this.worklet = node;
+
+      // ToyBoxRackProcessor::prepare() pre-allocates 8 x 22 DSP slots (~305 MB Wasm heap, ~2-2.5 s in AudioWorklet);
+      // explicit errors still reject immediately via fail(), so this timeout only guards a silent hang.
+      timer = setTimeout(() => {
+        fail('AudioWorklet initialization timed out (10000 ms)');
+      }, 10000);
+
+      node.port.onmessage = (e) => {
+        const msg = e.data;
+        if (!msg) return;
+        if (msg.type === 'meters' && this.onMeters) this.onMeters(msg.data);
+        else if (msg.type === 'rackState' && this.onRackState) this.onRackState(JSON.parse(msg.json));
+        else if (msg.type === 'importResult' && this.onImportResult) this.onImportResult(Boolean(msg.ok));
+        else if (msg.type === 'error') {
+          if (!settled) {
+            fail(msg.error);
+          } else {
+            this.hasFatalError = true;
+            this.onStatus?.(`Wasm error: ${msg.error}`, true);
+          }
+        } else if (msg.type === 'ready') {
+          if (settled) return;
+          settled = true;
+          cleanupTimer();
+          this.hasFatalError = false;
+          this.onStatus?.(`Wasm DSP active @ ${formatSampleRate(this.ctx.sampleRate)} (${this.engineTier})`);
+          resolve();
+        }
+      };
+
+      node.onprocessorerror = (err) => {
+        const detail = err?.message || 'AudioWorklet processor error';
+        if (!settled) fail(detail);
+        else {
+          this.hasFatalError = true;
+          this.onStatus?.(`Wasm error: ${detail}`, true);
+        }
+      };
+
+      node.connect(this.ctx.destination);
     });
-
-    this.worklet.port.onmessage = (e) => {
-      const msg = e.data;
-      if (!msg) return;
-      if (msg.type === 'meters' && this.onMeters) this.onMeters(msg.data);
-      else if (msg.type === 'rackState' && this.onRackState) this.onRackState(JSON.parse(msg.json));
-      else if (msg.type === 'importResult' && this.onImportResult) this.onImportResult(Boolean(msg.ok));
-      else if (msg.type === 'error' && this.onStatus) this.onStatus(`Wasm error: ${msg.error}`, true);
-      else if (msg.type === 'ready' && this.onStatus) this.onStatus(`Wasm DSP active @ 48 kHz (${this.engineTier})`);
-    };
-
-    this.worklet.connect(this.ctx.destination);
   }
 
   setupScriptProcessorFallback() {
     const w = this.mainWasm;
+    if (!w) {
+      this.hasFatalError = true;
+      const errMsg = 'Main-thread Wasm engine unavailable';
+      this.onStatus?.(`Wasm error: ${errMsg}`, true);
+      throw new Error(errMsg);
+    }
     w._toys_init(this.ctx.sampleRate, 512);
     this.scriptPtrL = w._malloc(512 * 4);
     this.scriptPtrR = w._malloc(512 * 4);
@@ -108,6 +177,8 @@ export class ToysAudioEngine {
     node.connect(this.ctx.destination);
     this.scriptNode = node;
     this.engineTier = 'ScriptProcessor fallback';
+    this.hasFatalError = false;
+    this.onStatus?.(`Wasm DSP active @ ${formatSampleRate(this.ctx.sampleRate)} (${this.engineTier})`);
   }
 
   getActiveNode() {
@@ -117,6 +188,7 @@ export class ToysAudioEngine {
   async ensureStarted() {
     if (this.ctx && this.getActiveNode()) {
       if (this.ctx.state === 'suspended') await this.ctx.resume();
+      this.audioUnlocked = this.ctx.state === 'running';
       return;
     }
     if (!this.wasmBytes) {
@@ -124,39 +196,47 @@ export class ToysAudioEngine {
     }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     this.ctx = new AudioCtx({ sampleRate: 48000 });
+    if (this.ctx.state === 'suspended') await this.ctx.resume();
 
     // Tier 1: Direct AudioWorklet module
     if (this.ctx.audioWorklet) {
+      let moduleLoaded = false;
       try {
         await this.ctx.audioWorklet.addModule('./src/worklet-processor.js');
+        moduleLoaded = true;
         this.engineTier = 'AudioWorklet';
-        this.wireWorkletNode();
+        await this.wireWorkletNode();
       } catch (err1) {
-        // Tier 2: Inline Blob AudioWorklet (works around restricted webview worklet fetch policies)
-        try {
-          const [wasmJsResp, workletResp] = await Promise.all([
-            fetch('./src/wasm/toys_dsp.js'),
-            fetch('./src/worklet-processor.js')
-          ]);
-          if (!wasmJsResp.ok || !workletResp.ok) throw new Error('Could not fetch worklet assets');
-          let wasmJs = await wasmJsResp.text();
-          wasmJs = wasmJs.replace(/export\s+default\s+Module\s*;?/g, 'const initToysWasm = Module;');
-          wasmJs = wasmJs.replace(/import\.meta\.url/g, '""');
-          let workletJs = await workletResp.text();
-          workletJs = workletJs.replace(/import\s+initToysWasm\s+from\s+['"]\.\/wasm\/toys_dsp\.js['"];?/g, '');
-          const blob = new Blob([`${wasmJs}\n${workletJs}`], { type: 'text/javascript' });
-          const blobUrl = URL.createObjectURL(blob);
-          try {
-            await this.ctx.audioWorklet.addModule(blobUrl);
-            this.engineTier = 'Blob AudioWorklet';
-            this.wireWorkletNode();
-          } finally {
-            URL.revokeObjectURL(blobUrl);
-          }
-        } catch (err2) {
-          // Tier 3: Main-thread ScriptProcessorNode backed directly by Wasm module
-          console.warn('AudioWorklet unavailable, falling back to ScriptProcessorNode Wasm engine:', err1, err2);
+        if (moduleLoaded) {
+          console.warn('AudioWorklet handshake failed, falling back to ScriptProcessorNode Wasm engine:', err1);
           this.setupScriptProcessorFallback();
+        } else {
+          // Tier 2: Inline Blob AudioWorklet (works around restricted webview worklet fetch policies)
+          try {
+            const [wasmJsResp, workletResp] = await Promise.all([
+              fetch('./src/wasm/toys_dsp.js'),
+              fetch('./src/worklet-processor.js')
+            ]);
+            if (!wasmJsResp.ok || !workletResp.ok) throw new Error('Could not fetch worklet assets');
+            let wasmJs = await wasmJsResp.text();
+            wasmJs = wasmJs.replace(/export\s+default\s+Module\s*;?/g, 'const initToysWasm = Module;');
+            wasmJs = wasmJs.replace(/import\.meta\.url/g, '""');
+            let workletJs = await workletResp.text();
+            workletJs = workletJs.replace(/import\s+initToysWasm\s+from\s+['"]\.\/wasm\/toys_dsp\.js['"];?/g, '');
+            const blob = new Blob([`${wasmJs}\n${workletJs}`], { type: 'text/javascript' });
+            const blobUrl = URL.createObjectURL(blob);
+            try {
+              await this.ctx.audioWorklet.addModule(blobUrl);
+              this.engineTier = 'Blob AudioWorklet';
+              await this.wireWorkletNode();
+            } finally {
+              URL.revokeObjectURL(blobUrl);
+            }
+          } catch (err2) {
+            // Tier 3: Main-thread ScriptProcessorNode backed directly by Wasm module
+            console.warn('AudioWorklet unavailable, falling back to ScriptProcessorNode Wasm engine:', err1, err2);
+            this.setupScriptProcessorFallback();
+          }
         }
       }
     } else {
@@ -164,6 +244,9 @@ export class ToysAudioEngine {
     }
 
     if (this.ctx.state === 'suspended') await this.ctx.resume();
+    this.audioUnlocked = this.ctx.state === 'running';
+    this.hasFatalError = false;
+    this.onEngineReady?.();
   }
 
   writeUtf8Main(str) {
@@ -185,7 +268,7 @@ export class ToysAudioEngine {
     if (!msg || !w) return;
     switch (msg.type) {
       case 'mode': this.modeSingle = Boolean(msg.single); break;
-      case 'bpm': this.bpm = Number(msg.bpm) || 120.0; break;
+      case 'bpm': this.bpm = Math.max(40, Math.min(240, Number(msg.bpm) || 120)); break;
       case 'midi': this.midiNote = Number.isFinite(msg.note) ? msg.note : -1; break;
       case 'reset': w._toys_reset(); break;
       case 'rackGlobal': w._toys_rack_set_global(msg.idx, msg.val); break;
@@ -203,8 +286,10 @@ export class ToysAudioEngine {
         const ptr = this.writeUtf8Main(msg.json || '');
         const ok = w._toys_rack_set_state_json(ptr);
         w._free(ptr);
-        this.postMainRackState();
-        if (this.onImportResult) this.onImportResult(Boolean(ok));
+        if (!msg.silent || !ok) {
+          this.postMainRackState();
+          if (this.onImportResult) this.onImportResult(Boolean(ok));
+        }
         break;
       }
       case 'singleSelect': w._toys_single_select(msg.toyId); break;
@@ -215,6 +300,13 @@ export class ToysAudioEngine {
   }
 
   send(msg) {
+    if (msg?.type === 'bpm') {
+      this.bpm = Math.max(40, Math.min(240, Number(msg.bpm) || 120));
+    } else if (msg?.type === 'mode') {
+      this.modeSingle = Boolean(msg.single);
+    } else if (msg?.type === 'midi') {
+      this.midiNote = Number.isFinite(msg.note) ? msg.note : -1;
+    }
     if (this.worklet) {
       this.worklet.port.postMessage(msg);
     } else if (this.mainWasm) {
@@ -234,7 +326,9 @@ export class ToysAudioEngine {
         this.sourceNode = this.ctx.createMediaStreamSource(this.micStream);
         this.sourceNode.connect(dest);
         this.playing = true;
-        this.onStatus?.(`Live mic streaming (${this.engineTier})`);
+        if (!this.hasFatalError) {
+          this.onStatus?.(`Live mic streaming (${this.engineTier})`);
+        }
         return;
       } catch (err) {
         this.onStatus?.(`Mic unavailable (${err.message}); falling back to Drum Break`, true);
@@ -253,7 +347,9 @@ export class ToysAudioEngine {
     src.start();
     this.sourceNode = src;
     this.playing = true;
-    this.onStatus?.(`Playing ${this.currentStem} stem @ ${this.bpm} BPM (${this.engineTier})`);
+    if (!this.hasFatalError) {
+      this.onStatus?.(`Playing ${this.currentStem} stem @ ${this.bpm} BPM (${this.engineTier})`);
+    }
   }
 
   stopSourceOnly() {
@@ -271,6 +367,7 @@ export class ToysAudioEngine {
   stop() {
     this.stopSourceOnly();
     this.playing = false;
+    this.hasFatalError = false;
     this.onStatus?.('Audio paused');
   }
 
