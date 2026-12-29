@@ -45,6 +45,14 @@ const std::vector<const char*>& divisions() {
     return d;
 }
 
+const std::vector<const char*>& preDelayDivisions() {
+    static const std::vector<const char*> d = {
+        "1/64T", "1/64", "1/32T", "1/64D", "1/32", "1/16T", "1/32D",
+        "1/16", "1/8T", "1/16D", "1/8", "1/4T", "1/8D", "1/4", "1/2"
+    };
+    return d;
+}
+
 const std::vector<const char*>& patterns() {
     static const std::vector<const char*> p = {
         "Funk", "Tresillo", "Ramp Down", "Trance Gate",
@@ -373,7 +381,7 @@ const std::vector<ToyMetadata>& buildCatalog() {
         {ToyId::UltraPlate, "UltraPlate", "ultraplate", "TyUp",
          "Five-Tank Electromechanical Plate",
          "Five classic steel & gold-foil plate tanks with Tube/SS/Clean preamps.",
-         "X-MOD: Variable mechanical Dispersion Chirp, Transducer Shimmer, and Freeze.",
+         "X-MOD: Variable mechanical Dispersion Chirp, Transducer Shimmer, Freeze, and tempo-synced Pre-Delay.",
          ToyCategory::Reverb, 0xB89F62, 0x222321, 0x2F302D, "Fx|Reverb", false,
          {
              pChoice("model", "Plate Model", {"Steel Classic", "Gold Foil", "Studio Bright", "Compact Dark", "Modern Wide"}, 0),
@@ -389,19 +397,21 @@ const std::vector<ToyMetadata>& buildCatalog() {
              pFloat("mix", "Mix", 0, 1, 0.34f),
              pFloat("chirp", "Dispersion Chirp", 0, 1, 0.35f, "", 1.0f, true),
              pFloat("shimmer", "Transducer Overtone", 0, 1, 0.12f, "", 1.0f, true),
-             pBool("freeze", "Freeze", false, true)
+             pBool("freeze", "Freeze", false, true),
+             pBool("pdsync", "Pre-Delay Sync", false),
+             pChoice("pddiv", "Pre-Delay Div", preDelayDivisions(), 4)
          },
          {
-             {"Classic Steel Vocal", "Vocals", {0, 0, 2.6f, 32, 0.75f, 0.35f, 0.3f, 180, 0.18f, 1, 0.32f, 0.35f, 0.05f, 0}},
-             {"Gold Foil Shimmer", "Synth", {1, 2, 5.8f, 45, 0.95f, 0.55f, 0, 210, 0.45f, 1, 0.45f, 0.25f, 0.55f, 0}},
-             {"Snare Plate Snap", "Drums", {2, 1, 1.4f, 14, 0.6f, 0.2f, 0.4f, 160, 0.25f, 0.9f, 0.36f, 0.6f, 0, 0}},
-             {"Infinite Steel Tank", "Ambient", {4, 0, 18.0f, 60, 1.2f, 0.62f, 0, 150, 0.3f, 1, 0.62f, 0.5f, 0.38f, 1}},
-             {"Short Drum Chamber", "Drums", {3, 1, 0.85f, 12, 0.45f, 0.22f, 0.25f, 140, -0.1f, 0.85f, 0.26f, 0.45f, 0, 0}},
-             {"Warm Ballad Hall", "Vocals", {0, 0, 4.4f, 52, 0.68f, 0.42f, 0.38f, 220, -0.18f, 1, 0.38f, 0.32f, 0.08f, 0}},
-             {"Bright Pop Lead", "Vocals", {4, 2, 2.1f, 28, 0.82f, 0.3f, 0.48f, 260, 0.42f, 0.95f, 0.28f, 0.25f, 0.12f, 0}},
-             {"Vintage Dark Plate", "Guitar", {3, 0, 3.2f, 22, 0.7f, 0.48f, 0, 180, -0.45f, 0.8f, 0.35f, 0.65f, 0, 0}},
-             {"Massive Cinematic Tail", "Ambient", {0, 0, 14.0f, 78, 0.55f, 0.65f, 0.15f, 160, 0.15f, 1, 0.55f, 0.58f, 0.42f, 0}},
-             {"Tight Guitar Ambience", "Guitar", {1, 1, 1.1f, 8, 0.5f, 0.18f, 0, 130, 0.08f, 0.72f, 0.22f, 0.2f, 0, 0}}
+             {"Classic Steel Vocal", "Vocals", {0, 0, 2.6f, 32, 0.75f, 0.35f, 0.3f, 180, 0.18f, 1, 0.32f, 0.35f, 0.05f, 0, 0, 4}},
+             {"Gold Foil Shimmer", "Synth", {1, 2, 5.8f, 45, 0.95f, 0.55f, 0, 210, 0.45f, 1, 0.45f, 0.25f, 0.55f, 0, 1, 5}},
+             {"Snare Plate Snap", "Drums", {2, 1, 1.4f, 14, 0.6f, 0.2f, 0.4f, 160, 0.25f, 0.9f, 0.36f, 0.6f, 0, 0, 0, 4}},
+             {"Infinite Steel Tank", "Ambient", {4, 0, 18.0f, 60, 1.2f, 0.62f, 0, 150, 0.3f, 1, 0.62f, 0.5f, 0.38f, 1, 0, 4}},
+             {"Short Drum Chamber", "Drums", {3, 1, 0.85f, 12, 0.45f, 0.22f, 0.25f, 140, -0.1f, 0.85f, 0.26f, 0.45f, 0, 0, 0, 4}},
+             {"Warm Ballad Hall", "Vocals", {0, 0, 4.4f, 52, 0.68f, 0.42f, 0.38f, 220, -0.18f, 1, 0.38f, 0.32f, 0.08f, 0, 0, 4}},
+             {"Bright Pop Lead", "Vocals", {4, 2, 2.1f, 28, 0.82f, 0.3f, 0.48f, 260, 0.42f, 0.95f, 0.28f, 0.25f, 0.12f, 0, 1, 4}},
+             {"Vintage Dark Plate", "Guitar", {3, 0, 3.2f, 22, 0.7f, 0.48f, 0, 180, -0.45f, 0.8f, 0.35f, 0.65f, 0, 0, 0, 4}},
+             {"Massive Cinematic Tail", "Ambient", {0, 0, 14.0f, 78, 0.55f, 0.65f, 0.15f, 160, 0.15f, 1, 0.55f, 0.58f, 0.42f, 0, 0, 4}},
+             {"Tight Guitar Ambience", "Guitar", {1, 1, 1.1f, 8, 0.5f, 0.18f, 0, 130, 0.08f, 0.72f, 0.22f, 0.2f, 0, 0, 0, 4}}
          }},
 
         // 11. PocketPlate
@@ -416,19 +426,21 @@ const std::vector<ToyMetadata>& buildCatalog() {
              pBool("mod", "Mod", true),
              pFloat("mix", "Mix", 0, 1, 0.35f),
              pBool("gold", "Gold Foil", false, true),
-             pFloat("pdduck", "Pre-Delay / Duck", 0, 1, 0.2f, "", 1.0f, true)
+             pFloat("pdduck", "Pre-Delay / Duck", 0, 1, 0.2f, "", 1.0f, true),
+             pBool("pdsync", "Pre-Delay Sync", false, true),
+             pChoice("pddiv", "Pre-Delay Div", preDelayDivisions(), 4, true)
          },
          {
-             {"Tight Studio Plate", "Drums", {1.2f, 140, 1, 0.28f, 0, 0.15f}},
-             {"Lush Lead Vocal", "Vocals", {3.2f, 220, 1, 0.35f, 1, 0.55f}},
-             {"Endless Gold Tail", "Ambient", {16.0f, 160, 1, 0.58f, 1, 0.25f}},
-             {"Dry Snare Touch", "Drums", {0.75f, 180, 0, 0.22f, 0, 0.05f}},
-             {"Ducked Rap Adlib", "Vocals", {2.6f, 280, 1, 0.4f, 1, 0.85f}},
-             {"Acoustic Body", "Guitar", {1.8f, 150, 1, 0.26f, 0, 0.32f}},
-             {"Synth Wash 8s", "Synth", {8.0f, 200, 1, 0.48f, 1, 0.4f}},
-             {"Vintage Mono Slap", "Lo-Fi", {1.5f, 260, 0, 0.32f, 0, 0.0f}},
-             {"Bright Gold Air", "Keys", {3.8f, 240, 1, 0.3f, 1, 0.45f}},
-             {"Subtle Room Glue", "Mix Bus", {0.9f, 220, 1, 0.14f, 0, 0.6f}}
+             {"Tight Studio Plate", "Drums", {1.2f, 140, 1, 0.28f, 0, 0.15f, 0, 4}},
+             {"Lush Lead Vocal", "Vocals", {3.2f, 220, 1, 0.35f, 1, 0.55f, 0, 4}},
+             {"Endless Gold Tail", "Ambient", {16.0f, 160, 1, 0.58f, 1, 0.25f, 0, 4}},
+             {"Dry Snare Touch", "Drums", {0.75f, 180, 0, 0.22f, 0, 0.05f, 0, 4}},
+             {"Ducked Rap Adlib", "Vocals", {2.6f, 280, 1, 0.4f, 1, 0.85f, 1, 4}},
+             {"Acoustic Body", "Guitar", {1.8f, 150, 1, 0.26f, 0, 0.32f, 0, 4}},
+             {"Synth Wash 8s", "Synth", {8.0f, 200, 1, 0.48f, 1, 0.4f, 0, 4}},
+             {"Vintage Mono Slap", "Lo-Fi", {1.5f, 260, 0, 0.32f, 0, 0.0f, 0, 4}},
+             {"Bright Gold Air", "Keys", {3.8f, 240, 1, 0.3f, 1, 0.45f, 0, 4}},
+             {"Subtle Room Glue", "Mix Bus", {0.9f, 220, 1, 0.14f, 0, 0.6f, 0, 4}}
          }},
 
         // 12. NebulaBlender
@@ -446,19 +458,22 @@ const std::vector<ToyMetadata>& buildCatalog() {
              pBool("freeze", "Freeze", false),
              pFloat("mix", "Mix", 0, 1, 0.45f),
              pChoice("tuned", "Tuned Swarm", {"Off", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}, 0, true),
-             pFloat("orbit", "Binaural Orbit", 0, 1, 0.35f, "", 1.0f, true)
+             pFloat("orbit", "Binaural Orbit", 0, 1, 0.35f, "", 1.0f, true),
+             pFloat("predelay", "Pre-Delay", 0, 250, 0.0f, "ms", 1.0f, true),
+             pBool("pdsync", "Pre-Delay Sync", false, true),
+             pChoice("pddiv", "Pre-Delay Div", preDelayDivisions(), 7, true)
          },
          {
-             {"Reverse Gravity Swell", "Ambient", {0.33f, 2.4f, 0.25f, 0.18f, 0.45f, 0, 0.52f, 0, 0.65f}},
-             {"Gated 80s Burst", "Drums", {0.0f, 0.42f, 0.18f, 0.2f, 0.2f, 0, 0.48f, 0, 0.25f}},
-             {"Tuned C-Drone Bloom", "Synth", {1.0f, 6.5f, 0.22f, 0.35f, 0.55f, 0, 0.68f, 1, 0.85f}},
-             {"Grainy Swarm Dark", "Creative", {0.66f, 4.2f, 0.88f, -0.55f, 0.72f, 0, 0.55f, 0, 0.9f}},
-             {"Bright Shimmer Decay", "Vocals", {0.66f, 3.4f, 0.15f, 0.75f, 0.4f, 0, 0.42f, 0, 0.5f}},
-             {"Reverse Snare Pull", "Drums", {0.33f, 0.68f, 0.2f, 0.25f, 0.18f, 0, 0.44f, 0, 0.15f}},
-             {"A-Minor Pad Halo", "Keys", {1.0f, 5.2f, 0.3f, 0.3f, 0.6f, 0, 0.58f, 10, 0.72f}},
-             {"Darkening Cave Wash", "Ambient", {0.72f, 9.0f, 0.35f, -0.82f, 0.5f, 0, 0.6f, 0, 0.68f}},
-             {"Scattered Particle Cloud", "Creative", {0.5f, 3.1f, 0.96f, 0.42f, 0.85f, 0, 0.5f, 0, 0.95f}},
-             {"Frozen Glass Pad", "Ambient", {0.88f, 8.0f, 0.2f, 0.2f, 0.35f, 1, 0.64f, 8, 0.4f}}
+             {"Reverse Gravity Swell", "Ambient", {0.33f, 2.4f, 0.25f, 0.18f, 0.45f, 0, 0.52f, 0, 0.65f, 0, 0, 7}},
+             {"Gated 80s Burst", "Drums", {0.0f, 0.42f, 0.18f, 0.2f, 0.2f, 0, 0.48f, 0, 0.25f, 0, 0, 7}},
+             {"Tuned C-Drone Bloom", "Synth", {1.0f, 6.5f, 0.22f, 0.35f, 0.55f, 0, 0.68f, 1, 0.85f, 0, 0, 7}},
+             {"Grainy Swarm Dark", "Creative", {0.66f, 4.2f, 0.88f, -0.55f, 0.72f, 0, 0.55f, 0, 0.9f, 0, 0, 7}},
+             {"Bright Shimmer Decay", "Vocals", {0.66f, 3.4f, 0.15f, 0.75f, 0.4f, 0, 0.42f, 0, 0.5f, 0, 0, 7}},
+             {"Reverse Snare Pull", "Drums", {0.33f, 0.68f, 0.2f, 0.25f, 0.18f, 0, 0.44f, 0, 0.15f, 0, 0, 7}},
+             {"A-Minor Pad Halo", "Keys", {1.0f, 5.2f, 0.3f, 0.3f, 0.6f, 0, 0.58f, 10, 0.72f, 0, 0, 7}},
+             {"Darkening Cave Wash", "Ambient", {0.72f, 9.0f, 0.35f, -0.82f, 0.5f, 0, 0.6f, 0, 0.68f, 0, 0, 7}},
+             {"Scattered Particle Cloud", "Creative", {0.5f, 3.1f, 0.96f, 0.42f, 0.85f, 0, 0.5f, 0, 0.95f, 0, 0, 7}},
+             {"Frozen Glass Pad", "Ambient", {0.88f, 8.0f, 0.2f, 0.2f, 0.35f, 1, 0.64f, 8, 0.4f, 0, 0, 7}}
          }},
 
         // 13. AlterKid

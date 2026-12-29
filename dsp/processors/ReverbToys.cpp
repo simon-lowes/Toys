@@ -16,20 +16,21 @@ namespace {
 //         5 ModAmount (0..1), 6 AutoDecay (0..1), 7 LowCutHz (20..600),
 //         8 Tilt (-1..1), 9 Width (0..1), 10 Mix (0..1),
 //         11 DispersionChirp (0..1) [X-MOD], 12 TransducerShimmer (0..1) [X-MOD],
-//         13 Freeze (bool) [X-MOD]
+//         13 Freeze (bool) [X-MOD], 14 PreDelaySync (bool), 15 PreDelayDiv (0..14)
 // -----------------------------------------------------------------------------
 class UltraPlateProcessor final : public ToyProcessor {
 public:
-    static constexpr int kNumParams = 14;
+    static constexpr int kNumParams = 16;
     UltraPlateProcessor() {
-        params_.initDefaults({0.0f, 0.0f, 2.8f, 24.0f, 0.75f, 0.35f, 0.0f, 110.0f, 0.1f, 0.9f, 0.34f, 0.35f, 0.12f, 0.0f});
+        params_.initDefaults({0.0f, 0.0f, 2.8f, 24.0f, 0.75f, 0.35f, 0.0f, 110.0f, 0.1f, 0.9f, 0.34f, 0.35f, 0.12f, 0.0f, 0.0f, 4.0f});
     }
     ToyId getId() const noexcept override { return ToyId::UltraPlate; }
 
     void prepare(double sampleRate, int) override {
         sr_ = std::max(8000.0, sampleRate);
-        preL_.prepare(sr_, 0.35f);
-        preR_.prepare(sr_, 0.35f);
+        preL_.prepare(sr_, 2.05f);
+        preR_.prepare(sr_, 2.05f);
+        preDelayMsSmooth_.prepare(sr_, 20.0f);
         tank_.prepare(sr_, 1.05f);
         shimmer_.prepare(sr_, 0.45f);
         for (int ch = 0; ch < 2; ++ch) {
@@ -44,6 +45,8 @@ public:
     void reset() noexcept override {
         preL_.reset();
         preR_.reset();
+        preDelayMsSmooth_.setCurrentAndTarget(0.0f);
+        preDelayPrimed_ = false;
         tank_.reset();
         shimmer_.reset();
         for (int ch = 0; ch < 2; ++ch) {
@@ -64,6 +67,9 @@ public:
         const int model = clampi(static_cast<int>(std::round(params_.get(0))), 0, 4);
         const int preamp = clampi(static_cast<int>(std::round(params_.get(1))), 0, 2);
         const bool freeze = params_.get(13) >= 0.5f;
+        const bool pdSync = params_.get(14) >= 0.5f;
+        const int pdDiv = clampi(static_cast<int>(std::round(params_.get(15))), 0, kNumPreDelayDivisions - 1);
+        const float syncedMs = preDelayDivisionToMs(pdDiv, trInfo.bpm);
 
         // Model damping/scale/dispersion voicing: Steel, GoldFoil, StudioBright, CompactDark, ModernWide
         static constexpr std::array<float, 5> kDampHz = {7800.0f, 11500.0f, 6200.0f, 5200.0f, 13200.0f};
@@ -84,7 +90,7 @@ public:
             const float scR = trInfo.sidechainR ? sanitize(trInfo.sidechainR[i]) : (trInfo.sidechainL ? scL : inR);
 
             const float decaySec = clampf(params_.next(2), 0.5f, 30.0f);
-            const float preMs = clampf(params_.next(3), 0.0f, 250.0f);
+            const float rawFreeMs = clampf(params_.next(3), 0.0f, 250.0f);
             const float modRate = clampf(params_.next(4), 0.1f, 5.0f);
             const float modAmt = clampf(params_.next(5), 0.0f, 1.0f);
             const float autoDecay = clampf(params_.next(6), 0.0f, 1.0f);
@@ -94,10 +100,21 @@ public:
             const float mix = clampf(params_.next(10), 0.0f, 1.0f);
             const float chirp = clampf(params_.next(11), 0.0f, 1.0f);
             const float shimmerAmt = clampf(params_.next(12), 0.0f, 1.0f);
+            (void)params_.next(14);
+            (void)params_.next(15);
+
+            const float targetPreMs = pdSync ? syncedMs : rawFreeMs;
+            if (!preDelayPrimed_) {
+                preDelayMsSmooth_.setCurrentAndTarget(targetPreMs);
+                preDelayPrimed_ = true;
+            } else {
+                preDelayMsSmooth_.setTarget(targetPreMs);
+            }
+            const float effPreMs = preDelayMsSmooth_.next();
 
             const float baseDecay01 = clampf((std::log(decaySec) - std::log(0.5f)) / (std::log(30.0f) - std::log(0.5f)), 0.0f, 1.0f);
             baseDecay01Last = baseDecay01;
-            const float preSamp = std::max(1.0f, preMs * 0.001f * static_cast<float>(sr_));
+            const float preSamp = std::max(1.0f, effPreMs * 0.001f * static_cast<float>(sr_));
 
             if ((i & 15) == 0) {
                 for (int ch = 0; ch < 2; ++ch) {
@@ -174,6 +191,8 @@ private:
     double sr_ = 48000.0;
     RealtimeParamBank<kNumParams> params_{};
     InterpolatedDelayLine preL_{}, preR_{};
+    SmoothedValue preDelayMsSmooth_{};
+    bool preDelayPrimed_ = false;
     PlateReverbTank tank_{};
     StereoGrainShifter shimmer_{};
     std::array<AdaaTanh, 2> preAdaa_{};
@@ -185,12 +204,13 @@ private:
 // -----------------------------------------------------------------------------
 // 12. PocketPlate (compact studio plate reverb)
 // Params: 0 DecaySec (0.5..30), 1 LowCutHz, 2 ModOn (bool), 3 Mix,
-//         4 GoldFoil (bool) [X-MOD], 5 PreDelayDuck (0..1) [X-MOD]
+//         4 GoldFoil (bool) [X-MOD], 5 PreDelayDuck (0..1) [X-MOD],
+//         6 PreDelaySync (bool) [X-MOD], 7 PreDelayDiv (0..14) [X-MOD]
 // -----------------------------------------------------------------------------
 class PocketPlateProcessor final : public ToyProcessor {
 public:
-    static constexpr int kNumParams = 6;
-    PocketPlateProcessor() { params_.initDefaults({2.4f, 110.0f, 1.0f, 0.35f, 0.0f, 0.2f}); }
+    static constexpr int kNumParams = 8;
+    PocketPlateProcessor() { params_.initDefaults({2.4f, 110.0f, 1.0f, 0.35f, 0.0f, 0.2f, 0.0f, 4.0f}); }
     ToyId getId() const noexcept override { return ToyId::PocketPlate; }
 
     void prepare(double sampleRate, int maxBlockSize) override {
@@ -199,10 +219,23 @@ public:
     }
     void reset() noexcept override {
         params_.snapToTargets();
+        syncCoreParams();
         core_.reset();
     }
 
     void process(float* const* channels, int numChannels, int numSamples, const TransportInfo& t) noexcept override {
+        syncCoreParams();
+        core_.process(channels, numChannels, numSamples, t);
+    }
+
+    void setParam(int index, float value) noexcept override { params_.set(index, value); }
+    float getParam(int index) const noexcept override { return params_.get(index); }
+    int getNumParams() const noexcept override { return kNumParams; }
+    MeterSnapshot getMeters() const noexcept override { return core_.getMeters(); }
+    double getTailSeconds() const noexcept override { return 8.0; }
+
+private:
+    void syncCoreParams() noexcept {
         const float pd = clampf(params_.get(5), 0.0f, 1.0f);
         core_.setParam(0, params_.get(4) >= 0.5f ? 1.0f : 0.0f);
         core_.setParam(1, 0.0f);
@@ -218,16 +251,9 @@ public:
         core_.setParam(11, 0.3f);
         core_.setParam(12, 0.0f);
         core_.setParam(13, 0.0f);
-        core_.process(channels, numChannels, numSamples, t);
+        core_.setParam(14, params_.get(6) >= 0.5f ? 1.0f : 0.0f);
+        core_.setParam(15, params_.get(7));
     }
-
-    void setParam(int index, float value) noexcept override { params_.set(index, value); }
-    float getParam(int index) const noexcept override { return params_.get(index); }
-    int getNumParams() const noexcept override { return kNumParams; }
-    MeterSnapshot getMeters() const noexcept override { return core_.getMeters(); }
-    double getTailSeconds() const noexcept override { return 8.0; }
-
-private:
     RealtimeParamBank<kNumParams> params_{};
     UltraPlateProcessor core_{};
 };
@@ -245,20 +271,26 @@ private:
 // 6: Mix (0..1)
 // 7: TunedSwarm (0=Off, 1..12=C..B note drone resonator) [X-MOD]
 // 8: BinauralOrbit (0..1) [X-MOD]
+// 9: PreDelayMs (0..250) [X-MOD]
+// 10: PreDelaySync (bool) [X-MOD]
+// 11: PreDelayDiv (0..14) [X-MOD]
 // -----------------------------------------------------------------------------
 class NebulaBlenderProcessor final : public ToyProcessor {
 public:
-    static constexpr int kNumParams = 9;
+    static constexpr int kNumParams = 12;
     static constexpr int kTaps = 32;
     static constexpr int kZones = 4;
 
     NebulaBlenderProcessor() {
-        params_.initDefaults({0.33f, 2.2f, 0.25f, 0.15f, 0.35f, 0.0f, 0.45f, 0.0f, 0.35f});
+        params_.initDefaults({0.33f, 2.2f, 0.25f, 0.15f, 0.35f, 0.0f, 0.45f, 0.0f, 0.35f, 0.0f, 0.0f, 7.0f});
     }
     ToyId getId() const noexcept override { return ToyId::NebulaBlender; }
 
     void prepare(double sampleRate, int) override {
         sr_ = std::max(8000.0, sampleRate);
+        preL_.prepare(sr_, 2.05f);
+        preR_.prepare(sr_, 2.05f);
+        preDelayMsSmooth_.prepare(sr_, 20.0f);
         swarmL_.prepare(sr_, 22.0f);
         swarmR_.prepare(sr_, 22.0f);
         for (int z = 0; z < kZones; ++z) {
@@ -284,6 +316,10 @@ public:
     }
 
     void reset() noexcept override {
+        preL_.reset();
+        preR_.reset();
+        preDelayMsSmooth_.setCurrentAndTarget(0.0f);
+        preDelayPrimed_ = false;
         swarmL_.reset();
         swarmR_.reset();
         for (int z = 0; z < kZones; ++z) {
@@ -315,7 +351,7 @@ public:
         return lerp(dec, bloom, m - 2.0f);
     }
 
-    void process(float* const* channels, int numChannels, int numSamples, const TransportInfo&) noexcept override {
+    void process(float* const* channels, int numChannels, int numSamples, const TransportInfo& trInfo) noexcept override {
         DenormalGuard guard;
         MeterTracker tr;
         tr.beginBlock();
@@ -323,6 +359,9 @@ public:
         params_.updateTargets();
         const bool freeze = params_.get(5) >= 0.5f;
         const int tunedIdx = clampi(static_cast<int>(std::round(params_.get(7))), 0, 12);
+        const bool pdSync = params_.get(10) >= 0.5f;
+        const int pdDiv = clampi(static_cast<int>(std::round(params_.get(11))), 0, kNumPreDelayDivisions - 1);
+        const float syncedMs = preDelayDivisionToMs(pdDiv, trInfo.bpm);
 
         const float rootFreq = tunedIdx > 0 ? midiToFreq(static_cast<float>(48 + (tunedIdx - 1))) : 220.0f;
         if (tunedIdx > 0) {
@@ -385,6 +424,28 @@ public:
             const float mod = clampf(params_.next(4), 0.0f, 1.0f);
             const float mix = clampf(params_.next(6), 0.0f, 1.0f);
             const float orbit = clampf(params_.next(8), 0.0f, 1.0f);
+            const float freePreMs = clampf(params_.next(9), 0.0f, 250.0f);
+            (void)params_.next(10);
+            (void)params_.next(11);
+
+            const float targetPreMs = pdSync ? syncedMs : freePreMs;
+            if (!preDelayPrimed_) {
+                preDelayMsSmooth_.setCurrentAndTarget(targetPreMs);
+                preDelayPrimed_ = true;
+            } else {
+                preDelayMsSmooth_.setTarget(targetPreMs);
+            }
+            const float effPreMs = preDelayMsSmooth_.next();
+
+            preL_.write(inL);
+            preR_.write(inR);
+            float srcL = inL;
+            float srcR = inR;
+            if (effPreMs > 0.05f) {
+                const float preSamp = std::max(1.0f, effPreMs * 0.001f * static_cast<float>(sr_));
+                srcL = preL_.readLinear(preSamp);
+                srcR = preR_.readLinear(preSamp);
+            }
 
             modPhase_ += (0.18f + mod * 1.6f) / static_cast<float>(sr_);
             if (modPhase_ >= 1.0f) modPhase_ -= 1.0f;
@@ -394,10 +455,10 @@ public:
             // Feed 8-line FDN tank for dense lush core when texture is low
             float dL = 0.0f, dR = 0.0f;
             const float tankDecay = freeze ? 0.99f : clampf(0.45f + (1.0f - texture) * 0.36f, 0.3f, 0.84f);
-            tank_.processStereo(inL, inR, dL, dR, tankDecay, tankLp, tankHp, 0.5f + mod * 1.4f, mod * 2.1f, 0.65f, freeze);
+            tank_.processStereo(srcL, srcR, dL, dR, tankDecay, tankLp, tankHp, 0.5f + mod * 1.4f, mod * 2.1f, 0.65f, freeze);
 
-            const float writeL = freeze ? swarmL_.readLinear(tapSamp[0]) : lerp(dL, inL, texture * 0.78f);
-            const float writeR = freeze ? swarmR_.readLinear(tapSamp[1]) : lerp(dR, inR, texture * 0.78f);
+            const float writeL = freeze ? swarmL_.readLinear(tapSamp[0]) : lerp(dL, srcL, texture * 0.78f);
+            const float writeR = freeze ? swarmR_.readLinear(tapSamp[1]) : lerp(dR, srcR, texture * 0.78f);
             swarmL_.write(writeL);
             swarmR_.write(writeR);
 
@@ -467,6 +528,9 @@ public:
 private:
     double sr_ = 48000.0;
     RealtimeParamBank<kNumParams> params_{};
+    InterpolatedDelayLine preL_{}, preR_{};
+    SmoothedValue preDelayMsSmooth_{};
+    bool preDelayPrimed_ = false;
     InterpolatedDelayLine swarmL_{}, swarmR_{};
     PlateReverbTank tank_{};
     std::array<float, kTaps> tapBasePos_{};

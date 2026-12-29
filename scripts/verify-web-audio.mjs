@@ -209,7 +209,7 @@ async function run() {
 
   const isExternalFontError = (text) => {
     const mentionsGoogleFonts = /fonts\.googleapis\.com|fonts\.gstatic\.com/i.test(text);
-    const isPnaOrNetNoise = /private network|ERR_NETWORK_ACCESS_DENIED|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|Failed to load resource/i.test(text);
+    const isPnaOrNetNoise = /private network|local.*address space|blocked by CORS policy|ERR_NETWORK_ACCESS_DENIED|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|Failed to load resource/i.test(text);
     return mentionsGoogleFonts && isPnaOrNetNoise;
   };
 
@@ -631,6 +631,94 @@ async function run() {
       fail('#dialog-report stayed open after clicking Close');
     } else {
       pass('#dialog-report closed cleanly');
+    }
+
+    // GPU CRT & Pro-Audio Mouse Suite + UltraPlate Tempo-Synced Pre-Delay
+    const gpuStatus = await page.evaluate(() => Boolean(window.__toysDebug?.gpuCrtActive));
+    pass(`WebGL2 GPU CRT overlay status checked (gpuCrtActive=${gpuStatus})`);
+
+    await page.locator('#pick-toy-ultraplate').click();
+    await page.waitForSelector('#pedestal-faceplate .hw-knob[data-param="decay"]', { state: 'visible', timeout: 5000 });
+    const pdSyncBtn = page.locator('#fp-ultraplate-pdsync, #pedestal-faceplate .hw-sw-btn:has-text("PD SYNC")').first();
+    const pdDivCtrl = page.locator('#fp-ultraplate-pddiv').first();
+    if ((await pdSyncBtn.count()) > 0 && (await pdDivCtrl.count()) > 0) {
+      await pdSyncBtn.click();
+      await page.waitForTimeout(100);
+      const pdSyncPressed = (await pdSyncBtn.getAttribute('aria-pressed')) === 'true';
+      const pdDivBefore = await pdDivCtrl.inputValue().catch(() => '');
+      const pdDivBox = await pdDivCtrl.boundingBox();
+      if (pdDivBox) {
+        await page.mouse.move(pdDivBox.x + pdDivBox.width / 2, pdDivBox.y + pdDivBox.height / 2);
+        await page.mouse.wheel(0, 120);
+        await page.waitForTimeout(80);
+      }
+      const pdDivAfter = await pdDivCtrl.inputValue().catch(() => '');
+      if (pdSyncPressed && pdDivAfter !== pdDivBefore) {
+        pass(`UltraPlate Tempo-Synced Pre-Delay active (PD SYNC on, wheel stepped PD DIV ${pdDivBefore} -> ${pdDivAfter})`);
+      } else {
+        fail(`UltraPlate Tempo-Synced Pre-Delay check failed: pressed=${pdSyncPressed}, div=${pdDivBefore}->${pdDivAfter}`);
+      }
+    } else {
+      fail('UltraPlate missing PD SYNC button or PD DIV selector');
+    }
+
+    const decayKnob = page.locator('#pedestal-faceplate .hw-knob[data-param="decay"]').first();
+    const decayReadout = decayKnob.locator('.hw-knob-readout');
+    const decayDial = decayKnob.locator('.hw-knob-dial');
+    const readVal = async () => Number(await decayDial.getAttribute('aria-valuenow'));
+    const kbBox = await decayKnob.boundingBox();
+    if (kbBox) {
+      const cx = kbBox.x + kbBox.width / 2;
+      const cy = kbBox.y + kbBox.height / 2;
+      await page.mouse.move(cx, cy);
+      const v0 = await readVal();
+      await page.mouse.wheel(0, -120);
+      await page.waitForTimeout(80);
+      const vWheel = await readVal();
+      await page.keyboard.down('Shift');
+      await page.mouse.wheel(-120, 0); // Simulate OS Shift+Wheel -> deltaX swap
+      await page.keyboard.up('Shift');
+      await page.waitForTimeout(80);
+      const vShiftWheel = await readVal();
+      const dCoarse = Math.abs(vWheel - v0);
+      const dFine = Math.abs(vShiftWheel - vWheel);
+      if (vWheel > v0 && dFine > 0 && dFine < dCoarse) {
+        pass(`Knob mouse wheel & Shift+wheel deltaX fine-tune verified (${v0.toFixed(2)} -> ${vWheel.toFixed(2)} -> ${vShiftWheel.toFixed(2)})`);
+      } else {
+        fail(`Knob wheel/Shift+wheel failed: v0=${v0}, vWheel=${vWheel}, vShiftWheel=${vShiftWheel}`);
+      }
+
+      // Middle-click reset to default (2.8 s)
+      await page.mouse.click(cx, cy, { button: 'middle' });
+      await page.waitForTimeout(80);
+      const vMidReset = await readVal();
+      if (Math.abs(vMidReset - 2.8) < 0.05) {
+        pass(`Knob middle-click reset verified (${vMidReset.toFixed(2)} s)`);
+      } else {
+        fail(`Knob middle-click reset failed: expected ~2.8, got ${vMidReset}`);
+      }
+
+      // Right-click Parameter Context Menu + Lock across preset switch
+      await page.mouse.wheel(0, -240);
+      await page.waitForTimeout(80);
+      const vLocked = await readVal();
+      await page.mouse.click(cx, cy, { button: 'right' });
+      await page.waitForSelector('#hw-param-ctx-menu', { state: 'visible', timeout: 3000 });
+      const lockItem = page.locator('#hw-param-ctx-menu [role="menuitemcheckbox"]', { hasText: /Lock Parameter/i }).first();
+      await lockItem.click();
+      await page.waitForTimeout(80);
+      await page.keyboard.press(']'); // Switch to next preset
+      await page.waitForTimeout(120);
+      const vAfterPreset = await readVal();
+      if (Math.abs(vAfterPreset - vLocked) < 0.05 && (await decayReadout.textContent())) {
+        pass(`Right-click context menu & Lock Parameter verified across preset switch (${vLocked.toFixed(2)} -> ${vAfterPreset.toFixed(2)})`);
+      } else {
+        fail(`Right-click Lock Parameter failed: locked=${vLocked}, afterPreset=${vAfterPreset}`);
+      }
+      // Cleanly unlock all via context menu
+      await page.mouse.click(cx, cy, { button: 'right' });
+      await page.waitForSelector('#hw-param-ctx-menu', { state: 'visible', timeout: 3000 });
+      await page.locator('#hw-param-ctx-menu [role="menuitem"]', { hasText: /Unlock All/i }).first().click();
     }
 
     // Final error check

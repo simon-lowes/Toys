@@ -304,6 +304,30 @@ inline float divisionToSeconds(int index, double bpm) noexcept {
     return static_cast<float>(divisionBeats(index) * 60.0 / safeBpm);
 }
 
+inline constexpr int kNumPreDelayDivisions = 15;
+
+inline const char* preDelayDivisionLabel(int index) noexcept {
+    static constexpr std::array<const char*, kNumPreDelayDivisions> kLabels = {
+        "1/64T", "1/64", "1/32T", "1/64D", "1/32", "1/16T", "1/32D",
+        "1/16", "1/8T", "1/16D", "1/8", "1/4T", "1/8D", "1/4", "1/2"
+    };
+    return kLabels[static_cast<size_t>(clampi(index, 0, kNumPreDelayDivisions - 1))];
+}
+
+inline float preDelayDivisionBeats(int index) noexcept {
+    static constexpr std::array<float, kNumPreDelayDivisions> kBeats = {
+        1.0f / 24.0f, 0.0625f, 1.0f / 12.0f, 0.09375f, 0.125f,
+        1.0f / 6.0f, 0.1875f, 0.25f, 1.0f / 3.0f, 0.375f,
+        0.5f, 2.0f / 3.0f, 0.75f, 1.0f, 2.0f
+    };
+    return kBeats[static_cast<size_t>(clampi(index, 0, kNumPreDelayDivisions - 1))];
+}
+
+inline float preDelayDivisionToMs(int index, double bpm) noexcept {
+    const double safeBpm = std::clamp(bpm > 1.0 ? bpm : 120.0, 30.0, 300.0);
+    return clampf(static_cast<float>(preDelayDivisionBeats(index) * 60000.0 / safeBpm), 0.0f, 2000.0f);
+}
+
 // Simple one-pole filters + DC blocker
 struct OnePoleLP {
     float z = 0.0f;

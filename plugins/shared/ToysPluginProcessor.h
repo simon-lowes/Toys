@@ -8,6 +8,7 @@
 #include <atomic>
 #include <memory>
 #include <optional>
+#include <set>
 #include <vector>
 
 namespace toys {
@@ -54,6 +55,13 @@ public:
     ToyBoxRackProcessor* getRackDsp() noexcept;
 
     MeterSnapshot getLatestMeters() const noexcept;
+    double getCurrentBpm() const noexcept { return lastBpm_.load(std::memory_order_relaxed); }
+
+    bool isParamLocked(const juce::String& paramId) const;
+    void setParamLocked(const juce::String& paramId, bool locked);
+    void clearLockedParams();
+    bool hasLockedParams() const;
+
     void loadPresetByIndex(int index);
     void saveSnapshotAB(bool slotB);
     void recallSnapshotAB(bool slotB);
@@ -85,6 +93,7 @@ private:
     int activeMidiNote_ = -1;
     float activeMidiVel_ = 0.0f;
     std::atomic<int> reportedLatency_{0};
+    std::atomic<double> lastBpm_{120.0};
 
     // Pre-allocated real-time safe scratch buffers for sidechain, chunked processing, & smooth latency-aligned bypass
     std::atomic<double> sampleRate_{48000.0};
@@ -99,6 +108,9 @@ private:
     juce::MemoryBlock snapshotA_, snapshotB_;
     MeterSnapshot cachedMeters_{};
     mutable juce::SpinLock meterLock_;
+
+    mutable juce::SpinLock lockMutex_;
+    std::set<juce::String> lockedParamIds_;
 
     std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
     std::unique_ptr<toys::ReportSender> crashDrainSender_;

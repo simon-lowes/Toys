@@ -33,6 +33,7 @@ private:
     void loadPresetAsync();
     void openReportOverlay();
     void updateHint(const juce::String& text);
+    void syncLockBadges();
     void requestRebuildAsync();
 
     ToysPluginProcessor& processor_;
@@ -41,13 +42,13 @@ private:
 
     // Header bar
     juce::TextButton prevPresetBtn_{"<"};
-    juce::ComboBox presetBox_;
+    HardwareComboBox presetBox_;
     juce::TextButton nextPresetBtn_{">"};
     juce::TextButton savePresetBtn_{"SAVE"};
     juce::TextButton loadPresetBtn_{"LOAD"};
     std::vector<juce::File> userPresets_;
     std::unique_ptr<juce::FileChooser> fileChooser_;
-    juce::ComboBox addToyBox_;
+    HardwareComboBox addToyBox_;
     juce::TextButton addBtn_{"+ Add Toy"};
     juce::TextButton clearBtn_{"Clear"};
     juce::TextButton reportBtn_{"Report"};
@@ -56,9 +57,10 @@ private:
     // Master Console Strip controls (global APVTS params)
     struct GlobalCtrl {
         int paramIdx = 0;
+        const ParamSpec* spec = nullptr;
         std::unique_ptr<juce::Label> label;
         std::unique_ptr<HardwareKnob> knob;
-        std::unique_ptr<juce::ToggleButton> toggle;
+        std::unique_ptr<HardwareToggleButton> toggle;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> sliderAtt;
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> btnAtt;
     };

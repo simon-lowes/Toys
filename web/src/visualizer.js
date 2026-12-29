@@ -2,6 +2,8 @@
 // Pure ES module, zero external dependencies, HiDPI ResizeObserver + idle RAF throttle.
 // Preserves 100% v1 StudioVisualizer API compatibility plus mount/setContext/setParams/destroy.
 
+import { createWebGlCrtOverlay } from './webgl-crt.js?v=1.0.0-b17';
+
 const FONT_MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
 const FONT_DISP = '"Space Grotesk", system-ui, -apple-system, sans-serif';
 
@@ -9,6 +11,8 @@ const SILENCE_LIN = 0.00025118864; // -72 dBFS
 const TWO_PI = Math.PI * 2;
 const DIVISIONS = ['1/32', '1/16T', '1/16', '1/8T', '1/16D', '1/8', '1/4T', '1/8D', '1/4', '1/2T', '1/4D', '1/2', '1/1', '2/1'];
 const DIV_BEATS = [0.125, 1 / 6, 0.25, 1 / 3, 0.375, 0.5, 2 / 3, 0.75, 1.0, 4 / 3, 1.5, 2.0, 4.0, 8.0];
+const PRE_DIVISIONS = ['1/64T', '1/64', '1/32T', '1/64D', '1/32', '1/16T', '1/32D', '1/16', '1/8T', '1/16D', '1/8', '1/4T', '1/8D', '1/4', '1/2'];
+const PRE_DIV_BEATS = [1 / 24, 0.0625, 1 / 12, 0.09375, 0.125, 1 / 6, 0.1875, 0.25, 1 / 3, 0.375, 0.5, 2 / 3, 0.75, 1.0, 2.0];
 const KLANGQ_MID_FREQS = [700, 1000, 1500, 2300, 3500, 5600];
 const KLANGQ_MID_LABELS = ['700 Hz', '1.0 kHz', '1.5 kHz', '2.3 kHz', '3.5 kHz', '5.6 kHz'];
 const GUILLOTINE_MODELS = ['I', 'II', 'III', 'IV', 'V'];
@@ -72,9 +76,9 @@ const FALLBACK_DEFS = {
   timewarp93: { 0: [20, 1024, 256, 0.55], 1: [20, 1024, 384, 0.55], 2: [0, 3, 1], 4: [0, 1.08, 0.55], 5: [0, 2, 1], 7: [0, 1, 0.28], 9: [0, 1, 0], 10: [0, 1, 0.42], 11: [0, 1, 0], 12: [0, 1, 0.2] },
   pockettap: { 0: [20, 1024, 300, 0.55], 1: [0, 1.05, 0.5], 2: [0, 1, 0.5], 3: [0, 3, 1], 4: [0, 1, 0], 5: [0, 1, 0.4], 6: [0, 1, 0], 7: [0, 1, 0.3] },
   prismgrain: { 0: [-2400, 2400, 1200], 1: [25, 700, 180, 0.5], 2: [0, 1500, 240, 0.5], 3: [0, 0.96, 0.48], 4: [0, 1, 1], 5: [-1, 1, 0], 8: [0, 1, 0.45], 9: [0, 5, 2], 10: [0, 1, 0.55] },
-  ultraplate: { 0: [0, 4, 0], 2: [0.5, 30, 2.8, 0.35], 3: [0, 250, 24], 5: [0, 1, 0.35], 6: [0, 1, 0], 8: [-1, 1, 0.1], 10: [0, 1, 0.34], 12: [0, 1, 0.12], 13: [0, 1, 0] },
-  pocketplate: { 0: [0.5, 30, 2.4, 0.35], 2: [0, 1, 1], 3: [0, 1, 0.35], 4: [0, 1, 0], 5: [0, 1, 0.2] },
-  nebulablender: { 0: [0, 1, 0.33], 1: [0.1, 20, 2.2, 0.4], 2: [0, 1, 0.25], 3: [-1, 1, 0.15], 4: [0, 1, 0.35], 5: [0, 1, 0], 6: [0, 1, 0.45], 7: [0, 12, 0], 8: [0, 1, 0.35] },
+  ultraplate: { 0: [0, 4, 0], 2: [0.5, 30, 2.8, 0.35], 3: [0, 250, 24], 5: [0, 1, 0.35], 6: [0, 1, 0], 8: [-1, 1, 0.1], 10: [0, 1, 0.34], 12: [0, 1, 0.12], 13: [0, 1, 0], 14: [0, 1, 0], 15: [0, 14, 4] },
+  pocketplate: { 0: [0.5, 30, 2.4, 0.35], 2: [0, 1, 1], 3: [0, 1, 0.35], 4: [0, 1, 0], 5: [0, 1, 0.2], 6: [0, 1, 0], 7: [0, 14, 4] },
+  nebulablender: { 0: [0, 1, 0.33], 1: [0.1, 20, 2.2, 0.4], 2: [0, 1, 0.25], 3: [-1, 1, 0.15], 4: [0, 1, 0.35], 5: [0, 1, 0], 6: [0, 1, 0.45], 7: [0, 12, 0], 8: [0, 1, 0.35], 9: [0, 250, 0], 10: [0, 1, 0], 11: [0, 14, 7] },
   alterkid: { 0: [-12, 12, 0], 1: [-12, 12, 0], 2: [0, 1, 0], 3: [0, 2, 0], 4: [0, 10, 1.5], 5: [0, 1, 1], 6: [0, 2, 0], 7: [0, 3, 0], 8: [0, 1, 0] },
   wideshift: { 0: [0, 2, 0], 1: [0, 1, 0.65], 2: [80, 2000, 160, 0.5], 3: [0, 1, 0.45], 4: [0, 1, 0.55], 5: [0, 1, 0.6] },
   pocketshift: { 0: [0, 2, 1], 1: [0, 1, 0.55], 2: [0, 1, 0.5], 3: [0, 1, 0] },
@@ -293,6 +297,8 @@ export class StudioVisualizer {
     this.height = 76;
     this.dpr = 1;
     this._ro = null;
+    this._crt = null;
+    this._lastDt = 1 / 60;
 
     // Ballistic & idle RAF state
     this.rafId = 0;
@@ -314,7 +320,7 @@ export class StudioVisualizer {
     this._pills = [];   // populated per frame with clickable canvas pills { x, y, w, h, onClick }
     this._slotRects = []; // populated in toyboxrack mode for clickable 8-slot activity bars
     this._hoverId = null;
-    this._drag = null;  // { id, pointerId, lastX, lastY, normX, normY, baseVals }
+    this._drag = null;  // { id, pointerId, button, moved, lastX, lastY, accX }
     this._pointerX = -1;
     this._pointerY = -1;
     this._crosshair = '';
@@ -350,11 +356,18 @@ export class StudioVisualizer {
     this._onPointerUp = this._handlePointerUp.bind(this);
     this._onPointerLeave = this._handlePointerLeave.bind(this);
     this._onDoubleClick = this._handleDoubleClick.bind(this);
+    this._onMouseDownGuard = (e) => { if (e.button === 1) e.preventDefault(); };
+    this._onAuxClick = (e) => { if (e.button === 1) e.preventDefault(); };
+    this._onContextMenu = this._handleContextMenu.bind(this);
     this._onWheel = this._handleWheel.bind(this);
     this._onKeyDown = this._handleKeyDown.bind(this);
     this._onFocus = () => { this._focused = true; this._wake(); };
     this._onBlur = () => { this._focused = false; this._wake(); };
-    this._onMotionChange = (e) => { this._reducedMotion = e.matches; this._wake(); };
+    this._onMotionChange = (e) => {
+      this._reducedMotion = e.matches;
+      this._crt?.setReducedMotion(this._reducedMotion);
+      this._wake();
+    };
 
     if (this._mq && this._mq.addEventListener) {
       this._mq.addEventListener('change', this._onMotionChange);
@@ -395,12 +408,26 @@ export class StudioVisualizer {
     this.canvas.setAttribute('role', 'group');
     this._updateAriaLabel();
 
+    if (this.containerEl) {
+      const pos = typeof getComputedStyle === 'function' ? getComputedStyle(this.containerEl).position : '';
+      if (!pos || pos === 'static') this.containerEl.style.position = 'relative';
+      this._crt = createWebGlCrtOverlay(this.canvas);
+      this._crt.setAccent(this.accent);
+      this._crt.setReducedMotion(this._reducedMotion);
+      if (this._crt.canvas && this._crt.canvas.parentElement !== this.containerEl) {
+        this.containerEl.appendChild(this._crt.canvas);
+      }
+    }
+
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
     this.canvas.addEventListener('pointermove', this._onPointerMove);
     this.canvas.addEventListener('pointerup', this._onPointerUp);
     this.canvas.addEventListener('pointercancel', this._onPointerUp);
     this.canvas.addEventListener('pointerleave', this._onPointerLeave);
     this.canvas.addEventListener('dblclick', this._onDoubleClick);
+    this.canvas.addEventListener('mousedown', this._onMouseDownGuard);
+    this.canvas.addEventListener('auxclick', this._onAuxClick);
+    this.canvas.addEventListener('contextmenu', this._onContextMenu);
     this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
     this.canvas.addEventListener('keydown', this._onKeyDown);
     this.canvas.addEventListener('focus', this._onFocus);
@@ -431,6 +458,10 @@ export class StudioVisualizer {
       this._ro.disconnect();
       this._ro = null;
     }
+    if (this._crt) {
+      this._crt.destroy();
+      this._crt = null;
+    }
     if (this.canvas) {
       this.canvas.removeEventListener('pointerdown', this._onPointerDown);
       this.canvas.removeEventListener('pointermove', this._onPointerMove);
@@ -438,6 +469,9 @@ export class StudioVisualizer {
       this.canvas.removeEventListener('pointercancel', this._onPointerUp);
       this.canvas.removeEventListener('pointerleave', this._onPointerLeave);
       this.canvas.removeEventListener('dblclick', this._onDoubleClick);
+      this.canvas.removeEventListener('mousedown', this._onMouseDownGuard);
+      this.canvas.removeEventListener('auxclick', this._onAuxClick);
+      this.canvas.removeEventListener('contextmenu', this._onContextMenu);
       this.canvas.removeEventListener('wheel', this._onWheel);
       this.canvas.removeEventListener('keydown', this._onKeyDown);
       this.canvas.removeEventListener('focus', this._onFocus);
@@ -460,8 +494,13 @@ export class StudioVisualizer {
     this._unmountCanvas();
   }
 
+  isGpuAccelerated() {
+    return Boolean(this._crt && this._crt.isActive());
+  }
+
   setAccent(hex) {
     this.accent = hex || '#d48c38';
+    this._crt?.setAccent(this.accent);
     this._dirty = true;
     this._wake();
   }
@@ -481,6 +520,7 @@ export class StudioVisualizer {
     if ('onParamChange' in ctxObj) this.onParamChange = ctxObj.onParamChange || null;
     if ('onRackGlobalChange' in ctxObj) this.onRackGlobalChange = ctxObj.onRackGlobalChange || null;
     if ('onSelectSlot' in ctxObj) this.onSelectSlot = ctxObj.onSelectSlot || null;
+    this._crt?.setAccent(this.accent);
     this._updateAriaLabel();
     this._dirty = true;
     this._wake();
@@ -513,12 +553,18 @@ export class StudioVisualizer {
     return this.mode === 'rack' ? 'toyboxrack' : '';
   }
 
+  _preDelayMs(divIdx) {
+    const idx = clamp(Math.round(Number(divIdx) || 0), 0, PRE_DIV_BEATS.length - 1);
+    const bpm = this.bpm && this.bpm > 1 ? clamp(this.bpm, 30, 300) : 120;
+    return clamp((60000 / bpm) * PRE_DIV_BEATS[idx], 0, 2000);
+  }
+
   _updateAriaLabel() {
     if (!this.canvas) return;
     const name = this.toyMeta ? this.toyMeta.name : (this.mode === 'rack' ? 'ToyBox Rack' : 'Studio Scope');
     this.canvas.setAttribute(
       'aria-label',
-      `${name} interactive visualizer. Drag handles to adjust parameters, hold Shift for fine tuning, double-click to reset, or use arrow keys.`,
+      `${name} interactive visualizer. Drag handles or scroll wheel to adjust parameters, hold Shift or middle-drag for fine tuning, middle-click, double-click, or right-click handle to reset, or use arrow keys.`,
     );
   }
 
@@ -539,6 +585,7 @@ export class StudioVisualizer {
     this.dpr = dpr;
     if (this.canvas.width !== pxW) this.canvas.width = pxW;
     if (this.canvas.height !== pxH) this.canvas.height = pxH;
+    this._crt?.resize(w, h, dpr);
     return changed;
   }
 
@@ -554,6 +601,7 @@ export class StudioVisualizer {
 
     const dt = this._lastTs ? clamp((ts - this._lastTs) / 1000, 0.001, 0.1) : 1 / 60;
     this._lastTs = ts;
+    this._lastDt = dt;
 
     // Update smoothed peaks & peak hold
     let maxSmoothed = 0;
@@ -765,6 +813,50 @@ export class StudioVisualizer {
       this._drawTooltip(c, this._pointerX, this._pointerY, this._crosshair, w, h);
     }
 
+    // Subtle center Tektronix graticule ticks & 4 corner bezel screws on full displays
+    if (h >= 108) {
+      c.save();
+      c.strokeStyle = 'rgba(255,248,232,0.085)';
+      c.lineWidth = 1;
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      for (let t = -3; t <= 3; t++) {
+        if (t === 0) continue;
+        const gx = cx + t * (w * 0.12);
+        c.beginPath();
+        c.moveTo(gx, cy - 3);
+        c.lineTo(gx, cy + 3);
+        c.stroke();
+      }
+      for (let t = -2; t <= 2; t++) {
+        if (t === 0) continue;
+        const gy = cy + t * (h * 0.16);
+        c.beginPath();
+        c.moveTo(cx - 3, gy);
+        c.lineTo(cx + 3, gy);
+        c.stroke();
+      }
+      const screwPts = [[7, 7], [w - 7, 7], [7, h - 7], [w - 7, h - 7]];
+      for (let i = 0; i < screwPts.length; i++) {
+        const [sx, sy] = screwPts[i];
+        c.beginPath();
+        c.arc(sx, sy, 2.7, 0, TWO_PI);
+        c.fillStyle = '#25282c';
+        c.fill();
+        c.strokeStyle = 'rgba(0,0,0,0.75)';
+        c.lineWidth = 0.8;
+        c.stroke();
+        const ang = (i * 0.9) - 0.5;
+        c.beginPath();
+        c.moveTo(sx - Math.cos(ang) * 1.9, sy - Math.sin(ang) * 1.9);
+        c.lineTo(sx + Math.cos(ang) * 1.9, sy + Math.sin(ang) * 1.9);
+        c.strokeStyle = 'rgba(12,13,15,0.9)';
+        c.lineWidth = 0.9;
+        c.stroke();
+      }
+      c.restore();
+    }
+
     // Crisp recessed CRT bezel + keyboard focus ring
     c.strokeStyle = 'rgba(0,0,0,0.85)';
     c.lineWidth = 2;
@@ -775,8 +867,27 @@ export class StudioVisualizer {
 
     c.restore();
 
+    // Composite WebGL2 GPU phosphor persistence + halation bloom overlay
+    this._crt?.compositeFrame(this._lastDt || 1 / 60);
+
     // Update external readout element (always keeping tabular format)
     this._updateReadoutEl(slug);
+  }
+
+  _drawPhosphorPath(c, color, width = 2.2) {
+    c.save();
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    c.strokeStyle = hexToRgba(color, 0.16);
+    c.lineWidth = width * 3.4;
+    c.stroke();
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.stroke();
+    c.strokeStyle = hexToRgba(mixHex(color, '#fff6e4', 0.55), 0.72);
+    c.lineWidth = Math.max(1, width * 0.45);
+    c.stroke();
+    c.restore();
   }
 
   _updateReadoutEl(slug) {
@@ -965,9 +1076,7 @@ export class StudioVisualizer {
       if (i === 0) c.moveTo(x, y);
       else c.lineTo(x, y);
     }
-    c.strokeStyle = col;
-    c.lineWidth = 2;
-    c.stroke();
+    this._drawPhosphorPath(c, col, 2.0);
     c.lineTo(padL + cw, h - padY);
     c.lineTo(padL, h - padY);
     c.closePath();
@@ -1126,9 +1235,7 @@ export class StudioVisualizer {
       if (i === 0) c.moveTo(x, y);
       else c.lineTo(x, y);
     }
-    c.strokeStyle = strokeCol;
-    c.lineWidth = 2.4;
-    c.stroke();
+    this._drawPhosphorPath(c, strokeCol, 2.4);
 
     c.lineTo(pR, y0);
     c.lineTo(pL, y0);
@@ -1249,6 +1356,10 @@ export class StudioVisualizer {
     const freeze = this._getP(5) >= 0.5;
     const tuned = clamp(Math.round(this._getP(7)), 0, 12);
     const orbit = clamp(this._getP(8), 0, 1);
+    const pdMs = clamp(this._getP(9), 0, 250);
+    const pdSync = this._getP(10) >= 0.5;
+    const pdDiv = clamp(Math.round(this._getP(11)), 0, PRE_DIVISIONS.length - 1);
+    const effPdMs = this._preDelayMs(pdDiv);
     const orbitPhase = this.meters[10] || 0;
     const col = this._effectiveAccent('#3e9b8f');
     const colBright = mixHex('#5cc2b3', '#e8a348', clamp((evo + 1) * 0.5, 0, 1) * 0.35);
@@ -1320,9 +1431,7 @@ export class StudioVisualizer {
       if (i === 0) c.moveTo(gx, gy);
       else c.lineTo(gx, gy);
     }
-    c.strokeStyle = freeze ? '#e8a348' : colBright;
-    c.lineWidth = 2.2;
-    c.stroke();
+    this._drawPhosphorPath(c, freeze ? '#e8a348' : colBright, 2.2);
 
     // Grain texture stipples (deterministic)
     if (texture > 0.08) {
@@ -1342,6 +1451,14 @@ export class StudioVisualizer {
       this._emitParam(5, freeze ? 0 : 1);
     }, 'right');
 
+    // Top-left Pre-Delay / Sync pill
+    const pdLabel = pdSync
+      ? `PD ${PRE_DIVISIONS[pdDiv]} (${Math.round(effPdMs)}ms)`
+      : (pdMs > 0.5 ? `PD ${Math.round(pdMs)}ms` : 'PD SYNC');
+    const pdPillW = this._drawPill(c, pL, plot.y + 1, pdLabel, pdSync || pdMs > 0.5, '#3e9b8f', () => {
+      this._emitParam(10, pdSync ? 0 : 1);
+    });
+
     // Time ruler
     c.fillStyle = 'rgba(242,238,230,0.45)';
     c.font = `500 8.5px ${FONT_MONO}`;
@@ -1351,7 +1468,7 @@ export class StudioVisualizer {
     if (tuned > 0) {
       c.textAlign = 'left';
       c.fillStyle = '#e8a348';
-      c.fillText(`SWARM: ${NOTE_NAMES[(tuned - 1) % 12]}+5th`, pL, plot.y + 13);
+      c.fillText(`SWARM: ${NOTE_NAMES[(tuned - 1) % 12]}+5th`, pL + pdPillW + 8, plot.y + 13);
     }
 
     // Bottom shape snap pills
@@ -1420,9 +1537,14 @@ export class StudioVisualizer {
         return `${nearest} · ${fmtSec(nTime)}`;
       },
       wheel: (dir, fine) => {
-        const next = clamp(this._getP(2) + dir * (fine ? 0.02 : 0.06), 0, 1);
-        this._emitParam(2, next);
-        return `TEXTURE ${Math.round(next * 100)}%`;
+        if (this._getP(10) >= 0.5) {
+          const nDiv = clamp(Math.round(this._getP(11)) + dir, 0, PRE_DIVISIONS.length - 1);
+          this._emitParam(11, nDiv);
+          return `PRE-DELAY ${PRE_DIVISIONS[nDiv]} (${Math.round(this._preDelayMs(nDiv))} ms)`;
+        }
+        const nextPd = clamp(this._getP(9) + dir * (fine ? 5 : 15), 0, 250);
+        this._emitParam(9, nextPd);
+        return `PRE-DELAY ${Math.round(nextPd)} ms`;
       },
       reset: () => { this._emitParam(0, 0.33); this._emitParam(1, 2.2); },
     });
@@ -2772,9 +2894,16 @@ export class StudioVisualizer {
     const isGold = model === 1;
     const decayIdx = isFull ? 2 : 0;
     const xIdx = isFull ? 3 : 5; // predelay ms vs pdduck 0..1
+    const pdSyncIdx = isFull ? 14 : 6;
+    const pdDivIdx = isFull ? 15 : 7;
+    const pdSync = this._getP(pdSyncIdx) >= 0.5;
+    const pdDiv = clamp(Math.round(this._getP(pdDivIdx)), 0, PRE_DIVISIONS.length - 1);
+    const effPdMs = this._preDelayMs(pdDiv);
     const decay = clamp(this._getP(decayIdx), 0.5, 30);
     const xRaw = this._getP(xIdx);
-    const xNorm = isFull ? clamp(xRaw / 250, 0, 1) : clamp(xRaw, 0, 1);
+    const xNorm = pdSync
+      ? clamp(effPdMs / 500, 0, 1)
+      : (isFull ? clamp(xRaw / 250, 0, 1) : clamp(xRaw, 0, 1));
     const freeze = isFull && this._getP(13) >= 0.5;
     const tilt = isFull ? clamp(this._getP(8), -1, 1) : 0;
     const col = this._effectiveAccent(isGold ? '#ceb472' : '#9ca3a6');
@@ -2799,9 +2928,7 @@ export class StudioVisualizer {
     c.closePath();
     c.fillStyle = grad;
     c.fill();
-    c.strokeStyle = freeze ? '#e3a73b' : col;
-    c.lineWidth = 2.2;
-    c.stroke();
+    this._drawPhosphorPath(c, freeze ? '#e3a73b' : col, 2.2);
 
     // Zero-GC shimmer particles
     const shimAmt = isFull ? clamp(this._getP(12) + 0.15, 0, 1) : 0.25;
@@ -2822,28 +2949,50 @@ export class StudioVisualizer {
           this._emitParam(0, i);
         }) + 3;
       });
-      this._drawPill(c, pR, plot.y + 1, 'FREEZE', freeze, '#e3a73b', () => {
+      const freezeW = this._drawPill(c, pR, plot.y + 1, 'FREEZE', freeze, '#e3a73b', () => {
         this._emitParam(13, freeze ? 0 : 1);
       }, 'right');
+      this._drawPill(c, pR - freezeW - 4, plot.y + 1, pdSync ? `SYNC ${PRE_DIVISIONS[pdDiv]}` : 'PD SYNC', pdSync, '#3e9b8f', () => {
+        this._emitParam(pdSyncIdx, pdSync ? 0 : 1);
+      }, 'right');
     } else {
-      this._drawPill(c, pL, plot.y + 1, isGold ? 'GOLD 240' : 'STEEL 140', isGold, '#ceb472', () => {
+      let px = pL;
+      px += this._drawPill(c, px, plot.y + 1, isGold ? 'GOLD 240' : 'STEEL 140', isGold, '#ceb472', () => {
         this._emitParam(4, isGold ? 0 : 1);
+      }) + 4;
+      this._drawPill(c, px, plot.y + 1, pdSync ? `SYNC ${PRE_DIVISIONS[pdDiv]}` : 'PD SYNC', pdSync, '#3e9b8f', () => {
+        this._emitParam(pdSyncIdx, pdSync ? 0 : 1);
       });
     }
 
     c.fillStyle = 'rgba(242,238,230,0.48)';
     c.font = `500 8px ${FONT_MONO}`;
     c.textAlign = 'center';
-    c.fillText(isFull ? `PRE-DELAY ${Math.round(xRaw)} ms · DECAY ${fmtSec(decay)}` : `PD/DUCK ${Math.round(xRaw * 100)}% · DECAY ${fmtSec(decay)}`, pL + pw * 0.5, pB + 13);
+    const pdText = pdSync
+      ? `PRE-DELAY ${PRE_DIVISIONS[pdDiv]} (${Math.round(effPdMs)} ms)`
+      : (isFull ? `PRE-DELAY ${Math.round(xRaw)} ms` : `PD/DUCK ${Math.round(xRaw * 100)}%`);
+    c.fillText(`${pdText} · DECAY ${fmtSec(decay)}`, pL + pw * 0.5, pB + 13);
 
     const hx = pdX;
     const hy = pB - decay01 * ph;
     this._drawHandle(c, {
-      id: 'pl-main', x: hx, y: hy, r: 7, color: col, tag: fmtSec(decay),
+      id: 'pl-main', x: hx, y: hy, r: 7, color: col, tag: pdSync ? PRE_DIVISIONS[pdDiv] : fmtSec(decay),
+      onDown: () => { if (this._drag) this._drag.accX = hx; },
       drag: (dx, dy, fine) => {
         const s = fine ? 0.2 : 1;
         const nD = fromNorm(clamp(toNorm(this._getP(decayIdx), 0.5, 30, 0.35) - (dy / ph) * s, 0, 1), 0.5, 30, 0.35);
         this._emitParam(decayIdx, nD);
+        if (this._getP(pdSyncIdx) >= 0.5) {
+          if (this._drag) {
+            this._drag.accX = clamp(this._drag.accX + dx * (fine ? 0.35 : 1), pL, pL + pw * 0.38);
+            const nDiv = clamp(Math.round(((this._drag.accX - pL) / Math.max(1, pw * 0.38)) * (PRE_DIVISIONS.length - 1)), 0, PRE_DIVISIONS.length - 1);
+            this._emitParam(pdDivIdx, nDiv);
+            return `DECAY ${fmtSec(nD)} · PD ${PRE_DIVISIONS[nDiv]} (${Math.round(this._preDelayMs(nDiv))} ms)`;
+          }
+          const nDiv = clamp(Math.round(this._getP(pdDivIdx)) + (dx > 0 ? 1 : dx < 0 ? -1 : 0), 0, PRE_DIVISIONS.length - 1);
+          this._emitParam(pdDivIdx, nDiv);
+          return `DECAY ${fmtSec(nD)} · PD ${PRE_DIVISIONS[nDiv]} (${Math.round(this._preDelayMs(nDiv))} ms)`;
+        }
         if (isFull) {
           const nPd = clamp(this._getP(3) + (dx / (pw * 0.38)) * 250 * s, 0, 250);
           this._emitParam(3, nPd);
@@ -2852,6 +3001,17 @@ export class StudioVisualizer {
         const nPd = clamp(this._getP(5) + (dx / (pw * 0.38)) * s, 0, 1);
         this._emitParam(5, nPd);
         return `DECAY ${fmtSec(nD)} · PD/DUCK ${Math.round(nPd * 100)}%`;
+      },
+      wheel: (dir, fine) => {
+        if (this._getP(pdSyncIdx) >= 0.5) {
+          const nDiv = clamp(Math.round(this._getP(pdDivIdx)) + dir, 0, PRE_DIVISIONS.length - 1);
+          this._emitParam(pdDivIdx, nDiv);
+          return `PRE-DELAY ${PRE_DIVISIONS[nDiv]} (${Math.round(this._preDelayMs(nDiv))} ms)`;
+        }
+        const s = fine ? 0.2 : 1;
+        const nD = fromNorm(clamp(toNorm(this._getP(decayIdx), 0.5, 30, 0.35) + dir * 0.04 * s, 0, 1), 0.5, 30, 0.35);
+        this._emitParam(decayIdx, nD);
+        return `DECAY ${fmtSec(nD)}`;
       },
       reset: () => {
         this._emitParam(decayIdx, this._paramSpec(decayIdx).def);
@@ -3047,28 +3207,34 @@ export class StudioVisualizer {
   }
 
   _handlePointerDown(e) {
-    if (!this.canvas || e.button !== 0) return;
+    if (!this.canvas || (e.button !== 0 && e.button !== 1)) return;
     const { x, y } = this._canvasCoords(e);
     this._pointerX = x;
     this._pointerY = y;
 
-    // 1. Clickable pills
-    for (let i = 0; i < this._pills.length; i++) {
-      const p = this._pills[i];
-      if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) {
-        p.onClick();
-        this._dirty = true;
-        this._wake();
-        return;
-      }
+    if (e.button === 1) {
+      e.preventDefault();
     }
 
-    // 2. Clickable ToyBox Rack 8-slot bars
-    for (let i = 0; i < this._slotRects.length; i++) {
-      const sr = this._slotRects[i];
-      if (x >= sr.x && x <= sr.x + sr.w && y >= sr.y && y <= sr.y + sr.h) {
-        if (this.onSelectSlot) this.onSelectSlot(sr.slot);
-        return;
+    // 1. Clickable pills (left click only)
+    if (e.button === 0) {
+      for (let i = 0; i < this._pills.length; i++) {
+        const p = this._pills[i];
+        if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) {
+          p.onClick();
+          this._dirty = true;
+          this._wake();
+          return;
+        }
+      }
+
+      // 2. Clickable ToyBox Rack 8-slot bars
+      for (let i = 0; i < this._slotRects.length; i++) {
+        const sr = this._slotRects[i];
+        if (x >= sr.x && x <= sr.x + sr.w && y >= sr.y && y <= sr.y + sr.h) {
+          if (this.onSelectSlot) this.onSelectSlot(sr.slot);
+          return;
+        }
       }
     }
 
@@ -3076,15 +3242,26 @@ export class StudioVisualizer {
     const hit = this._hitTestHandle(x, y);
     if (!hit) return;
 
+    if (e.button === 0 && (e.altKey || e.ctrlKey || e.metaKey) && hit.reset) {
+      e.preventDefault();
+      hit.reset();
+      this._crosshair = 'RESET TO DEFAULT';
+      this._dirty = true;
+      this._wake();
+      return;
+    }
+
     this._drag = {
       id: hit.id,
       pointerId: e.pointerId,
+      button: e.button,
+      moved: false,
       lastX: x,
       lastY: y,
       accX: x,
     };
-    this.canvas.setPointerCapture(e.pointerId);
-    if (hit.onDown) hit.onDown(x, y);
+    try { this.canvas.setPointerCapture(e.pointerId); } catch (_) { /* noop */ }
+    if (e.button === 0 && hit.onDown) hit.onDown(x, y);
     this.canvas.style.cursor = 'grabbing';
     this._dirty = true;
     this._wake();
@@ -3095,21 +3272,24 @@ export class StudioVisualizer {
     const { x, y } = this._canvasCoords(e);
     this._pointerX = x;
     this._pointerY = y;
+    this._crt?.setCursor(x / Math.max(1, this.width), y / Math.max(1, this.height));
 
     if (this._drag && this._drag.pointerId === e.pointerId) {
       const dx = x - this._drag.lastX;
       const dy = y - this._drag.lastY;
       this._drag.lastX = x;
       this._drag.lastY = y;
+      if (Math.hypot(dx, dy) > 0.5) this._drag.moved = true;
+      const fine = this._drag.button === 1 || e.shiftKey || e.ctrlKey || e.metaKey;
 
       if (this._drag.id === 'nb-orbit') {
-        const next = clamp(this._getP(8) - (dy / 80) * (e.shiftKey ? 0.2 : 1), 0, 1);
+        const next = clamp(this._getP(8) - (dy / 80) * (fine ? 0.2 : 1), 0, 1);
         this._emitParam(8, next);
         this._crosshair = `ORBIT ${Math.round(next * 100)}%`;
       } else {
         const active = this._handles.find((h) => h.id === this._drag.id);
         if (active && active.drag) {
-          this._crosshair = active.drag(dx, dy, e.shiftKey) || '';
+          this._crosshair = active.drag(dx, dy, fine) || '';
         }
       }
       this._dirty = true;
@@ -3129,7 +3309,7 @@ export class StudioVisualizer {
 
     if (nextHover !== this._hoverId) {
       this._hoverId = nextHover;
-      this._crosshair = hit && hit.tag ? `${hit.tag} (drag · Shift=fine · dbl=reset)` : '';
+      this._crosshair = hit && hit.tag ? `${hit.tag} (drag · wheel · Shift=fine · mid/dbl/right=reset)` : '';
       this._dirty = true;
       this._wake();
     }
@@ -3137,21 +3317,49 @@ export class StudioVisualizer {
 
   _handlePointerUp(e) {
     if (!this._drag || this._drag.pointerId !== e.pointerId) return;
+    const endedDrag = this._drag;
     if (this.canvas && this.canvas.hasPointerCapture && this.canvas.hasPointerCapture(e.pointerId)) {
-      this.canvas.releasePointerCapture(e.pointerId);
+      try { this.canvas.releasePointerCapture(e.pointerId); } catch (_) { /* noop */ }
     }
     this._drag = null;
-    this._crosshair = '';
+    if (endedDrag.button === 1 && !endedDrag.moved) {
+      const active = this._handles.find((h) => h.id === endedDrag.id);
+      if (active && active.reset) {
+        active.reset();
+        this._crosshair = 'RESET TO DEFAULT';
+      } else {
+        this._crosshair = '';
+      }
+    } else {
+      this._crosshair = '';
+    }
     if (this.canvas) this.canvas.style.cursor = 'default';
     this._dirty = true;
     this._wake();
   }
 
   _handlePointerLeave() {
+    this._crt?.setCursor(-1, -1);
     if (this._drag) return;
     if (this._hoverId !== null) {
       this._hoverId = null;
       this._crosshair = '';
+      this._dirty = true;
+      this._wake();
+    }
+  }
+
+  _handleContextMenu(e) {
+    if (!this.canvas) return;
+    const { x, y } = this._canvasCoords(e);
+    const hit = this._hitTestHandle(x, y);
+    if (hit && hit.reset) {
+      e.preventDefault();
+      e.stopPropagation();
+      hit.reset();
+      this._crosshair = 'RESET TO DEFAULT';
+      this._pointerX = x;
+      this._pointerY = y;
       this._dirty = true;
       this._wake();
     }
@@ -3169,12 +3377,19 @@ export class StudioVisualizer {
   }
 
   _handleWheel(e) {
+    const rawDelta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    if (Math.abs(rawDelta) < 0.01) return;
     const { x, y } = this._canvasCoords(e);
-    const hit = this._hitTestHandle(x, y);
-    if (!hit || !hit.wheel) return;
+    const hit = this._hitTestHandle(x, y)
+      || this._handles.find((h) => !h.isPad && (h.wheel || h.drag))
+      || this._handles.find((h) => h.wheel || h.drag);
+    if (!hit) return;
     e.preventDefault();
-    const dir = e.deltaY < 0 ? 1 : -1;
-    const msg = hit.wheel(dir, e.shiftKey);
+    const dir = rawDelta < 0 ? 1 : -1;
+    const fine = e.shiftKey || e.ctrlKey || e.metaKey;
+    const msg = hit.wheel
+      ? hit.wheel(dir, fine)
+      : (hit.drag ? hit.drag(0, -dir * (fine ? 3 : 14), fine) : '');
     if (msg) this._crosshair = msg;
     this._pointerX = x;
     this._pointerY = y;

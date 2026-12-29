@@ -1,6 +1,6 @@
-import { ToysAudioEngine } from './audio-engine.js?v=1.0.0-b15';
-import { StudioVisualizer } from './visualizer.js?v=1.0.0-b15';
-import { createWebTelemetry } from './telemetry.js?v=1.0.0-b15';
+import { ToysAudioEngine } from './audio-engine.js?v=1.0.0-b17';
+import { StudioVisualizer } from './visualizer.js?v=1.0.0-b17';
+import { createWebTelemetry } from './telemetry.js?v=1.0.0-b17';
 import {
   getParamSkew,
   isBipolarParam,
@@ -9,7 +9,8 @@ import {
   createVuMeter,
   createLedLadder,
   createHardwareSwitch,
-} from './hardware-controls.js?v=1.0.0-b15';
+  openParamContextMenu,
+} from './hardware-controls.js?v=1.0.0-b17';
 
 // ---------------------------------------------------------------------------
 // Hardware Material, Layout & Silkscreen Label Specs (All 22 Individual Toys)
@@ -84,6 +85,9 @@ const SHORT_LABELS = Object.freeze({
   'Channel Mode': 'CH MODE',
   'Fast Release': 'FAST REL',
   'Hum/Noise': 'NOISE',
+  'Pre-Delay': 'PRE-DLY',
+  'Pre-Delay Sync': 'PD SYNC',
+  'Pre-Delay Div': 'PD DIV',
   'Pre-Delay / Duck': 'PD / DUCK',
   'Spectral Evo': 'SPEC EVO',
   'Twin Harmony': 'HARMONY',
@@ -91,7 +95,7 @@ const SHORT_LABELS = Object.freeze({
   'Scale Lock': 'SCALE',
 });
 
-const PUSHBUTTON_IDS = new Set(['punish', 'freeze', 'hold', 'mono', 'reverse', 'link', 'parallel']);
+const PUSHBUTTON_IDS = new Set(['punish', 'freeze', 'hold', 'mono', 'reverse', 'link', 'parallel', 'pdsync', 'sync']);
 const CHICKENHEAD_IDS = new Set(['style', 'stages', 'midfreq', 'tuned', 'shape', 'circuit', 'topology']);
 const SCREW_ANGLES = [-35, 18, 72, -14, 48, -62, 27, -41];
 const FAV_STORAGE_KEY = 'toys_fav_presets_v1';
@@ -165,7 +169,7 @@ let selectedToyId = 0;
 let singleParams = [];
 let activeSinglePreset = -1;
 let singleDirty = false;
-let mixLockEnabled = false;
+const lockedParamsByToy = new Map(); // toySlug -> Set<paramId>
 let xmodOpen = true; // open by default for easy discovery
 let presetPopoverOpen = false;
 let presetSearchQuery = '';
@@ -192,10 +196,65 @@ let pedestalGrLadder = null;
 let pedestalReadoutEl = null;
 let pedestalVizMount = null;
 let pedestalActivePresetBtn = null;
+let pedestalMixLockBtn = null;
 let pedestalUndoBtn = null;
 let pedestalRedoBtn = null;
 let pedestalJewel = null;
 let closePresetPopoverFn = null;
+
+function getLockedSet(toySlug) {
+  if (!toySlug) return null;
+  let s = lockedParamsByToy.get(toySlug);
+  if (!s) {
+    s = new Set();
+    lockedParamsByToy.set(toySlug, s);
+  }
+  return s;
+}
+
+function isToyParamLocked(toySlug, paramId) {
+  return Boolean(toySlug && paramId && lockedParamsByToy.get(toySlug)?.has(paramId));
+}
+
+function syncLockUiForToy(toySlug) {
+  const lockedSet = lockedParamsByToy.get(toySlug);
+  if (toySlug === 'toyboxrack' && rackMeta) {
+    rackMeta.params.forEach((p, idx) => {
+      rackGlobalByIdx.get(idx)?.setLocked?.(Boolean(lockedSet?.has(p.id)));
+    });
+    return;
+  }
+  const meta = catalogBySlug.get(toySlug);
+  if (meta && modeSingle && selectedToyId === meta.id) {
+    meta.params.forEach((p, idx) => {
+      pedestalWidgetsByIdx.get(idx)?.setLocked?.(Boolean(lockedSet?.has(p.id)));
+    });
+    if (pedestalMixLockBtn) {
+      pedestalMixLockBtn.setAttribute('aria-pressed', String(Boolean(lockedSet?.has('mix'))));
+    }
+  }
+}
+
+function toggleToyParamLock(toySlug, paramId, readoutTarget) {
+  if (!toySlug || !paramId) return;
+  const s = getLockedSet(toySlug);
+  const next = !s.has(paramId);
+  if (next) s.add(paramId);
+  else s.delete(paramId);
+  syncLockUiForToy(toySlug);
+  if (readoutTarget) {
+    readoutTarget.textContent = next
+      ? `LOCKED ${paramId.toUpperCase()} — preserved across preset changes`
+      : `UNLOCKED ${paramId.toUpperCase()}`;
+  }
+}
+
+function unlockAllToyParams(toySlug, readoutTarget) {
+  const s = lockedParamsByToy.get(toySlug);
+  if (s) s.clear();
+  syncLockUiForToy(toySlug);
+  if (readoutTarget) readoutTarget.textContent = 'All parameters unlocked';
+}
 
 // Persistent Transport & Master Console meters
 const tInL = createLedLadder({ segments: 10, orientation: 'horizontal', mode: 'level', ledWidth: 6, ledHeight: 5 });
@@ -315,6 +374,28 @@ function makeScrew(rotDeg) {
   return s;
 }
 
+function wireToolbarWheelSelect(selEl, onChanged) {
+  if (!selEl) return;
+  let wheelAcc = 0;
+  selEl.addEventListener('wheel', (e) => {
+    const rawDy = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : -e.deltaX;
+    if (Math.abs(rawDy) < 0.01) return;
+    e.preventDefault();
+    wheelAcc += rawDy;
+    if (Math.abs(wheelAcc) < 28) return;
+    const step = wheelAcc > 0 ? 1 : -1;
+    wheelAcc = 0;
+    const n = selEl.options.length;
+    if (n <= 0) return;
+    const nextIdx = Math.max(0, Math.min(n - 1, selEl.selectedIndex + step));
+    if (nextIdx !== selEl.selectedIndex) {
+      selEl.selectedIndex = nextIdx;
+      if (typeof onChanged === 'function') onChanged(selEl.value, nextIdx);
+      else selEl.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  }, { passive: false });
+}
+
 function makeHardwareControl(spec, value, opts) {
   const {
     id,
@@ -326,6 +407,7 @@ function makeHardwareControl(spec, value, opts) {
     compact = false,
     preferSelectForChoice = false,
     bankMaxChoices = 6,
+    allowLock = false,
     onChange,
     onCommit,
     readoutTarget,
@@ -333,6 +415,11 @@ function makeHardwareControl(spec, value, opts) {
 
   const hoverFn = (sp, v) => updateReadout(readoutTarget, sp, v);
   const lbl = shortLabel(spec.name);
+  const lockOpts = allowLock && toySlug ? {
+    isLocked: () => isToyParamLocked(toySlug, spec.id),
+    onToggleLock: () => toggleToyParamLock(toySlug, spec.id, readoutTarget),
+    onUnlockAll: () => unlockAllToyParams(toySlug, readoutTarget),
+  } : {};
 
   if (spec.kind === 2) {
     const isPush = PUSHBUTTON_IDS.has(spec.id);
@@ -340,9 +427,10 @@ function makeHardwareControl(spec, value, opts) {
       id,
       accent,
       variant: isPush ? 'pushbutton' : 'toggle',
-      color: spec.id === 'punish' ? 'red' : (spec.id === 'freeze' || spec.id === 'hold' ? 'amber' : undefined),
+      color: spec.id === 'punish' ? 'red' : (spec.id === 'freeze' || spec.id === 'hold' ? 'amber' : (spec.id === 'pdsync' || spec.id === 'sync' ? 'teal' : undefined)),
       label: lbl,
       compact,
+      ...lockOpts,
       onChange: (nv) => {
         onChange?.(nv);
         onCommit?.(nv);
@@ -351,7 +439,13 @@ function makeHardwareControl(spec, value, opts) {
       onHover: hoverFn,
       onFocus: hoverFn,
     });
-    return { el: sw.el, setValue: (v) => sw.setValue(v), setMod: null, destroy: () => sw.destroy?.() };
+    return {
+      el: sw.el,
+      setValue: (v) => sw.setValue(v),
+      setMod: null,
+      setLocked: (locked) => sw.setLocked?.(locked),
+      destroy: () => sw.destroy?.(),
+    };
   }
 
   if (spec.kind === 1) {
@@ -364,6 +458,7 @@ function makeHardwareControl(spec, value, opts) {
         label: lbl,
         subLabels: toySlug === 'guillotine' && spec.id === 'style' ? ['AMP', 'TG', 'NEV', 'TRI', 'PEN'] : undefined,
         compact,
+        ...lockOpts,
         onChange: (nv) => {
           onChange?.(nv);
           onCommit?.(nv);
@@ -372,7 +467,13 @@ function makeHardwareControl(spec, value, opts) {
         onHover: hoverFn,
         onFocus: hoverFn,
       });
-      return { el: bank.el, setValue: (v) => bank.setValue(v), setMod: null, destroy: () => bank.destroy?.() };
+      return {
+        el: bank.el,
+        setValue: (v) => bank.setValue(v),
+        setMod: null,
+        setLocked: (locked) => bank.setLocked?.(locked),
+        destroy: () => bank.destroy?.(),
+      };
     }
 
     if (CHICKENHEAD_IDS.has(spec.id) && choices.length <= 13) {
@@ -387,6 +488,7 @@ function makeHardwareControl(spec, value, opts) {
         compact,
         skew: 1,
         bpm: getCurrentBpm,
+        ...lockOpts,
         onChange,
         onCommit,
         onHover: hoverFn,
@@ -396,11 +498,15 @@ function makeHardwareControl(spec, value, opts) {
     }
 
     // Accessible styled select for large choice lists (divisions, patterns, compact rack strips)
-    const wrap = el('div', compact ? 'param-item' : 'hw-knob-wrap');
+    const wrap = el('div', `${compact ? 'param-item' : 'hw-knob-wrap'} hw-select-wrap`);
     wrap.style.cssText = 'display:flex;flex-direction:column;gap:3px;align-items:center;min-width:74px;';
     const labelEl = el('label', '', lbl.toUpperCase());
     labelEl.setAttribute('for', id);
     labelEl.style.cssText = `font-family:var(--font-condensed);font-size:${compact ? '9' : '10'}px;font-weight:700;letter-spacing:0.1em;color:var(--ink-secondary);`;
+    const lockBadge = el('span', 'hw-select-lock-badge hidden', '🔒');
+    lockBadge.setAttribute('aria-hidden', 'true');
+    labelEl.appendChild(lockBadge);
+
     const sel = document.createElement('select');
     sel.id = id;
     sel.style.cssText = compact ? 'padding:3px 5px;font-size:10px;max-width:96px;' : 'padding:5px 7px;font-size:11px;max-width:136px;';
@@ -411,19 +517,49 @@ function makeHardwareControl(spec, value, opts) {
       if (Math.round(value) === idx) opt.selected = true;
       sel.appendChild(opt);
     });
-    sel.addEventListener('change', () => {
-      const v = Number(sel.value);
-      onChange?.(v);
-      onCommit?.(v);
-      updateReadout(readoutTarget, spec, v);
-    });
+    const applyChoice = (v) => {
+      const clamped = Math.max(0, Math.min(Math.max(0, choices.length - 1), Math.round(v)));
+      sel.value = String(clamped);
+      onChange?.(clamped);
+      onCommit?.(clamped);
+      updateReadout(readoutTarget, spec, clamped);
+    };
+    const setLocked = (locked) => {
+      wrap.classList.toggle('is-locked', Boolean(locked));
+      lockBadge.classList.toggle('hidden', !locked);
+    };
+    if (allowLock && toySlug) setLocked(isToyParamLocked(toySlug, spec.id));
+
+    sel.addEventListener('change', () => applyChoice(Number(sel.value)));
     sel.addEventListener('pointerenter', () => updateReadout(readoutTarget, spec, Number(sel.value)));
     sel.addEventListener('focus', () => updateReadout(readoutTarget, spec, Number(sel.value)));
+    wireToolbarWheelSelect(sel, (val) => applyChoice(Number(val)));
+    wrap.addEventListener('mousedown', (e) => {
+      if (e.button === 1) {
+        e.preventDefault();
+        applyChoice(spec.def);
+      } else if (e.button === 0 && e.altKey) {
+        e.preventDefault();
+        applyChoice(spec.def);
+      }
+    });
+    wrap.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
+    wrap.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openParamContextMenu(sel, e.clientX, e.clientY, spec, Number(sel.value), {
+        bpm: getCurrentBpm(),
+        onSelect: (v) => applyChoice(v),
+        ...lockOpts,
+      });
+    });
+
     wrap.append(labelEl, sel);
     return {
       el: wrap,
       setValue: (v) => { sel.value = String(Math.round(v)); },
       setMod: null,
+      setLocked,
       destroy: () => {},
     };
   }
@@ -449,6 +585,7 @@ function makeHardwareControl(spec, value, opts) {
     bipolar: isBipolarParam(spec),
     skew,
     bpm: getCurrentBpm,
+    ...lockOpts,
     onChange,
     onCommit,
     onHover: hoverFn,
@@ -481,6 +618,7 @@ function renderRackGlobals() {
       accent: idx === 5 ? '#d95d39' : rackMeta.accent,
       size: isHero ? 50 : 42,
       style: 'collet',
+      allowLock: true,
       readoutTarget: rackReadoutText,
       onChange: (nv) => {
         rackState.globals[idx] = nv;
@@ -1035,8 +1173,15 @@ function refreshPresetButtonLabel(meta) {
 }
 
 function loadSinglePreset(meta, idx, pushHistory = true) {
-  const mixIdx = meta.params.findIndex((p) => p.id === 'mix');
-  const savedMix = mixLockEnabled && mixIdx >= 0 ? singleParams[mixIdx] : null;
+  const lockedSet = lockedParamsByToy.get(meta.slug);
+  const savedLocked = [];
+  if (lockedSet && lockedSet.size > 0) {
+    meta.params.forEach((p, i) => {
+      if (lockedSet.has(p.id) && Number.isFinite(singleParams[i])) {
+        savedLocked.push([i, singleParams[i]]);
+      }
+    });
+  }
 
   if (idx >= 0 && meta.presets[idx]) {
     singleParams = [...meta.presets[idx].values];
@@ -1048,9 +1193,9 @@ function loadSinglePreset(meta, idx, pushHistory = true) {
     activeSinglePreset = -1;
   }
 
-  if (savedMix !== null && mixIdx >= 0) {
-    singleParams[mixIdx] = savedMix;
-    engine.send({ type: 'singleParam', paramIdx: mixIdx, val: savedMix });
+  for (const [i, val] of savedLocked) {
+    singleParams[i] = val;
+    engine.send({ type: 'singleParam', paramIdx: i, val });
   }
 
   singleDirty = false;
@@ -1285,6 +1430,19 @@ function buildPresetBrowser(meta) {
   };
   closePresetPopoverFn = closePop;
 
+  let presetWheelAcc = 0;
+  mainBtn.addEventListener('wheel', (e) => {
+    const rawDy = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : -e.deltaX;
+    if (Math.abs(rawDy) < 0.01) return;
+    e.preventDefault();
+    presetWheelAcc += rawDy;
+    if (Math.abs(presetWheelAcc) < 30) return;
+    const step = presetWheelAcc > 0 ? 1 : -1;
+    presetWheelAcc = 0;
+    stepSinglePreset(meta, step);
+    syncFavBtn();
+  }, { passive: false });
+
   mainBtn.addEventListener('click', () => {
     if (presetPopoverOpen) {
       closePop();
@@ -1327,7 +1485,7 @@ function renderPedestalFaceplate(meta) {
   // ZONE 5 created early so controls can reference readoutEl directly
   const readoutBar = el('div', 'readout-bar');
   const readoutText = el('span', '', `${meta.name.toUpperCase()} — ${meta.tagline}`);
-  const readoutHint = el('span', 'readout-bar-hint', 'Shift+drag = 5× fine · Dbl-click = reset · Click value to type');
+  const readoutHint = el('span', 'readout-bar-hint', 'Wheel = adjust · Shift = 5× fine · Mid/Dbl-click = reset · Right-click = menu');
   readoutBar.append(readoutText, readoutHint);
   pedestalReadoutEl = readoutText;
 
@@ -1418,16 +1576,18 @@ function renderPedestalFaceplate(meta) {
   pedestalRedoBtn = redoBtn;
   syncUndoButtons(meta);
 
-  // Mix Lock toggle
+  // Mix Lock toggle (synced with per-toy parameter lock map)
   const mixLockBtn = el('button', 'fp-util-btn', 'Mix Lock');
   mixLockBtn.type = 'button';
-  mixLockBtn.setAttribute('aria-pressed', String(mixLockEnabled));
-  mixLockBtn.title = 'Lock Mix knob while switching presets';
+  const hasMixParam = meta.params.some((p) => p.id === 'mix');
+  mixLockBtn.disabled = !hasMixParam;
+  mixLockBtn.setAttribute('aria-pressed', String(isToyParamLocked(meta.slug, 'mix')));
+  mixLockBtn.title = 'Lock Mix knob while switching presets (or right-click any control to lock it)';
   mixLockBtn.addEventListener('click', () => {
-    mixLockEnabled = !mixLockEnabled;
-    mixLockBtn.setAttribute('aria-pressed', String(mixLockEnabled));
-    readoutText.textContent = mixLockEnabled ? 'MIX LOCK ON — wet/dry preserved across preset changes' : 'MIX LOCK OFF';
+    if (!hasMixParam) return;
+    toggleToyParamLock(meta.slug, 'mix', readoutText);
   });
+  pedestalMixLockBtn = mixLockBtn;
 
   utilBar.append(abSeg, copyBtn, undoBtn, redoBtn, mixLockBtn);
   header.append(identity, utilBar);
@@ -1442,7 +1602,7 @@ function renderPedestalFaceplate(meta) {
 
   const vizFrame = el('div', 'fp-viz-frame');
   const vizMeta = el('div', 'fp-viz-meta');
-  vizMeta.append(el('span', '', `${meta.name.toUpperCase()} // DIRECT-MANIPULATION DISPLAY`), el('span', '', 'DRAG HANDLES · SHIFT FINE · DBL-CLICK RESET'));
+  vizMeta.append(el('span', '', `${meta.name.toUpperCase()} // DIRECT-MANIPULATION DISPLAY`), el('span', '', 'DRAG · WHEEL · SHIFT FINE · MID/DBL/RIGHT RESET'));
   pedestalVizMount = el('div', 'viz-canvas-slot');
   pedestalVizMount.style.minHeight = '210px';
   vizFrame.append(vizMeta, pedestalVizMount);
@@ -1482,6 +1642,7 @@ function renderPedestalFaceplate(meta) {
       size,
       style: hw.style || 'collet',
       capColor: hw.capColor,
+      allowLock: true,
       readoutTarget: readoutText,
       onChange: (nv) => {
         singleParams[idx] = nv;
@@ -1771,15 +1932,34 @@ sourceSelect.addEventListener('change', async () => {
 });
 
 // Bidirectional BPM sync (#bpm-input <-> rackGlobal[3])
-bpmInput.addEventListener('change', () => {
-  const clamped = Math.max(40, Math.min(240, Number(bpmInput.value) || 120));
+function applyBpmValue(rawVal) {
+  const clamped = Math.max(40, Math.min(240, Number(rawVal) || 120));
   bpmInput.value = String(Math.round(clamped));
   engine.setBpm(clamped);
   rackState.globals[3] = clamped;
   engine.send({ type: 'rackGlobal', idx: 3, val: clamped });
   rackGlobalByIdx.get(3)?.setValue(clamped);
   visualizer.setContext({ bpm: clamped });
+}
+bpmInput.addEventListener('change', () => applyBpmValue(bpmInput.value));
+bpmInput.addEventListener('wheel', (e) => {
+  const rawDy = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : -e.deltaX;
+  if (Math.abs(rawDy) < 0.01) return;
+  e.preventDefault();
+  const fine = e.shiftKey || e.ctrlKey || e.metaKey;
+  const dir = rawDy < 0 ? 1 : -1;
+  applyBpmValue(getCurrentBpm() + dir * (fine ? 5 : 1));
+}, { passive: false });
+bpmInput.addEventListener('mousedown', (e) => {
+  if (e.button === 1 || (e.button === 0 && e.altKey)) {
+    e.preventDefault();
+    applyBpmValue(120);
+  }
 });
+bpmInput.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
+wireToolbarWheelSelect(sourceSelect);
+wireToolbarWheelSelect(rackPresetSelect);
+wireToolbarWheelSelect(addToySelect);
 
 fileUpload.addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
@@ -1805,9 +1985,22 @@ btnBounce.addEventListener('click', () => {
   telemetry.step(`Bounced WAV (${modeSingle ? 'single' : 'rack'})`);
 });
 
+let pendingRackLockedGlobals = null;
+
 function loadRackPresetIndex(idx) {
   expandedRackSlot = 0;
   rackPresetSelect.value = String(idx);
+  const lockedSet = lockedParamsByToy.get('toyboxrack');
+  pendingRackLockedGlobals = null;
+  if (lockedSet && lockedSet.size > 0 && rackMeta) {
+    const saved = [];
+    rackMeta.params.forEach((p, gIdx) => {
+      if (lockedSet.has(p.id) && Number.isFinite(rackState.globals?.[gIdx])) {
+        saved.push([gIdx, rackState.globals[gIdx]]);
+      }
+    });
+    if (saved.length > 0) pendingRackLockedGlobals = saved;
+  }
   engine.send({ type: 'rackLoadPreset', presetIdx: idx });
   setStatus(`Loaded rack preset: ${rackPresets[idx]?.name || idx}`);
   telemetry.step(`Loaded rack preset: ${rackPresets[idx]?.name || idx}`);
@@ -2023,6 +2216,7 @@ Object.defineProperty(window, '__toysDebug', {
     playing: engine.playing,
     modeSingle,
     selectedToyId,
+    gpuCrtActive: Boolean(visualizer.isGpuAccelerated?.()),
     lastMeters: lastMeters ? Object.freeze({ ...lastMeters }) : null,
     hasFatalError: engine.hasFatalError,
     statusText: statusEl.textContent?.trim() || '',
@@ -2045,8 +2239,16 @@ engine.onImportResult = (ok) => {
 
 engine.onRackState = (st) => {
   rackState = st;
-  if (Number.isFinite(st.globals?.[3])) {
-    syncBpmFromGlobal(st.globals[3], false);
+  if (pendingRackLockedGlobals) {
+    const saved = pendingRackLockedGlobals;
+    pendingRackLockedGlobals = null;
+    for (const [gIdx, val] of saved) {
+      rackState.globals[gIdx] = val;
+      engine.send({ type: 'rackGlobal', idx: gIdx, val });
+    }
+  }
+  if (Number.isFinite(rackState.globals?.[3])) {
+    syncBpmFromGlobal(rackState.globals[3], false);
   }
   renderRackGlobals();
   renderRackSlots();
