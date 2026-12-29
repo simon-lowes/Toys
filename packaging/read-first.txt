@@ -1,0 +1,107 @@
+Installing TOYS (private beta, v1.0.0-beta)
+===========================================
+
+TOYS is a suite of 22 individual creative audio processors plus the 8-slot
+modular ToyBox Rack (23 plug-ins in total): saturation and dynamics, tape and
+granular delays, plate and non-linear reverbs, pitch/formant shifting, stereo
+widening, rhythmic filters, modulation, and broadcast EQ.
+
+TOYS comes as VST3, Audio Unit (Mac only), and CLAP. There is no AAX (Pro Tools)
+version in this beta, and no VST2. There are no native standalone apps either —
+the zero-install browser WebAssembly Studio at https://toys.simonlowes.cloud/
+fills that role without cluttering your Applications folder or Start Menu.
+
+The installers aren't signed yet, so your computer will warn you the first
+time. That's expected — follow the steps below, or watch
+"Install TOYS - video walkthrough.mp4" in this folder.
+
+
+Mac (macOS 11 or later, Apple Silicon or Intel)
+-----------------------------------------------
+1. Unzip the download, open the .dmg, then double-click the .pkg inside it.
+2. macOS 15 (Sequoia) or later: macOS refuses to open it. Click Done, then
+   open System Settings > Privacy & Security, scroll down to the message
+   about TOYS, click Open Anyway and confirm with your password.
+   (Done → System Settings → Privacy & Security → Open Anyway)
+   macOS 11 to 14: Right-click the .pkg, choose Open, then Open again.
+   (Right-click → Open)
+3. Follow the installer. Choose Customise (Customize on a US-English Mac) if
+   you want to leave out any of the Audio Unit, VST3, CLAP, or user guide
+   components.
+4. Restart your DAW, or rescan its plug-ins. Logic Pro lists them under
+   Audio Units > Toys.
+
+The installer removes Gatekeeper quarantine and ad-hoc signs any unsigned
+bundles automatically, so you only bypass Gatekeeper once on the .pkg.
+
+Installing a newer beta later: run its installer over this one. In Logic Pro,
+then open Settings > Plug-in Manager, select the TOYS plug-ins and choose
+Reset & Rescan Selection, so Logic checks the new build rather than keeping
+cached results from the old one.
+
+To uninstall, remove the 23 TOYS .component bundles from
+/Library/Audio/Plug-Ins/Components/ and delete:
+  - /Library/Audio/Plug-Ins/VST3/Toys
+  - /Library/Audio/Plug-Ins/CLAP/Toys
+  - /Library/Application Support/Toys
+
+
+Windows (Windows 10 or 11, 64-bit)
+----------------------------------
+1. Unzip the download and run Setup.exe.
+2. When Windows SmartScreen warns you, click More info, then Run anyway.
+   (More info → Run anyway)
+3. Approve the User Account Control (UAC) prompt, then choose VST3, CLAP, or
+   leave both ticked (the user guide and licence file are always installed).
+4. Restart your DAW, or rescan its plug-ins.
+
+VST3 installs to C:\Program Files\Common Files\VST3\Toys, CLAP installs to
+C:\Program Files\Common Files\CLAP\Toys, and documentation installs to
+C:\Program Files\Toys with Start Menu shortcuts.
+
+If Windows says Smart App Control blocked the installer, there's no way past
+that for unsigned software yet — please let me know.
+
+To install a newer beta, run its installer over this one (previous TOYS VST3
+and CLAP folders are cleared cleanly during reinstall). Uninstall from
+Settings > Apps.
+
+
+Linux (x64, Ubuntu 24.04 or newer)
+----------------------------------
+1. Unzip the download, then unpack Toys-1.0.0-beta-build-<N>-Linux-x64.tar.gz.
+2. Run ./install-linux.sh from inside the unpacked folder (or copy the .vst3
+   bundles to ~/.vst3/Toys/ and the .clap files to ~/.clap/Toys/ manually).
+3. Restart your DAW (Bitwig, Reaper, Ardour, etc.) or rescan its plug-ins.
+
+
+Reporting problems & automatic crash reports
+--------------------------------------------
+Every TOYS plug-in window (and the ToyBox Rack) has a Report button in its top
+header bar. Click it to send feedback or a bug report straight from your DAW.
+It automatically attaches the build line from the bottom-right of the window
+(for example "v1.0.0-beta  build <N> (<sha>)"), your plug-in format, DAW/host,
+OS version, CPU/RAM, sample rate, block size, active preset or rack state, and
+recent actions. Your home directory is scrubbed as ~/ in host paths, and you
+can inspect everything with Copy Diagnostics before sending or add an optional
+reply-to email address.
+
+Beta builds also send crash reports silently in the background if a TOYS
+plug-in crashes, using the same ~/ scrubbing. If you are offline when a crash
+happens, the report is saved locally and retried automatically the next time
+a TOYS plug-in loads.
+
+Prefer email? Reply to the email this beta came with and include the build line
+from the bottom-right of the window, your host and its version, your OS version,
+which format you loaded, and what you did, expected and got.
+
+The full offline user guide is installed with TOYS:
+  - Mac:     /Library/Application Support/Toys/User guide.html
+  - Windows: C:\Program Files\Toys\User guide.html (Start Menu: TOYS user guide)
+  - Linux:   User guide.html inside the zip and tarball
+
+Licences and third-party notices are alongside it in Third-party licences.txt.
+
+
+This is a private beta: please don't pass the installer on. It comes with
+no warranty, so keep backups of your sessions.

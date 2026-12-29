@@ -1,0 +1,77 @@
+Subject: TOYS private beta — v1.0.0-beta, build <N> (<sha>)
+
+Hi,
+
+Thanks for helping test TOYS — my suite of 22 creative audio processors plus the
+8-slot modular ToyBox Rack (23 plug-ins in total: VST3, Audio Unit on Mac, and
+CLAP). There is no AAX (Pro Tools) or VST2 build in this beta.
+
+Download your installer from the private beta page (please don't share this
+link):
+
+  https://toys.simonlowes.cloud/b/t9k4m/
+
+You can also try TOYS straight away in your browser with zero install using the
+WebAssembly Studio link at the top of that page.
+
+Current beta build: v1.0.0-beta  build <N> (<sha>)
+Supported systems:
+  - Mac:     macOS 11 or later (Apple Silicon and Intel Universal)
+  - Windows: Windows 10 or 11 (64-bit)
+  - Linux:   x64, Ubuntu 24.04 or newer
+
+First-time install (unsigned beta installers)
+---------------------------------------------
+The installers aren't signed yet, so your computer will warn you once when you
+run them. That's expected. Each download includes a short narrated video
+walkthrough ("Install TOYS - video walkthrough.mp4") and a read-first text file;
+the videos are also embedded on the beta page.
+
+  - macOS 15+ (Sequoia or later): double-click the .pkg inside the .dmg. When
+    macOS refuses to open it, click Done, then open System Settings →
+    Privacy & Security, scroll to the message about TOYS, click Open Anyway and
+    enter your password.
+  - macOS 11–14: Right-click the .pkg, choose Open, then Open again.
+    (In Logic Pro, look under Audio Units > Toys. When updating later, open
+    Plug-in Manager, select the TOYS plug-ins and choose Reset & Rescan
+    Selection.)
+  - Windows 10/11 (64-bit): unzip the download and run Setup.exe. When
+    SmartScreen warns you, click More info, then Run anyway. (If Smart App
+    Control blocks it outright, there is no bypass for unsigned software yet —
+    please let me know.)
+  - Linux (Ubuntu 24.04 or newer): unzip, unpack the .tar.gz, and run
+    ./install-linux.sh (it installs to ~/.vst3/Toys and ~/.clap/Toys).
+
+A few things worth trying
+-------------------------
+  - ToyBox Rack: drag modules around the 8-slot chain, push the Conditioned
+    Recycle loop, and play the Macro × Recycle XY dub pad.
+  - Guillotine: flip between the five saturation circuits, 2x/4x oversampling,
+    and Model Morph.
+  - AlterKid: pitch/formant shifting, Scale Lock, and MIDI-driven harmony.
+  - External sidechain: Gremlin Deluxe, EchoKid, UltraPlate, FreakFilter 1 and
+    FreakFilter 2 all expose an optional stereo Sidechain input bus.
+  - Session recall, host bypass, latency compensation (PDC), and saving/loading
+    your own .toyspreset user presets.
+
+Reporting bugs & automatic crash reports
+----------------------------------------
+Every TOYS plug-in window has a Report button in its header bar. Clicking it
+lets you send feedback or a bug report straight from your DAW and automatically
+attaches the build line from the bottom-right corner ("v1.0.0-beta  build <N>
+(<sha>)"), host/DAW, OS, hardware, audio settings, preset or rack state, and
+recent actions. Your home directory is scrubbed as ~/ before anything is sent,
+you can inspect the full text via Copy Diagnostics, and you can add an optional
+reply-to email address.
+
+These beta builds also send crash reports silently in the background if a TOYS
+plug-in crashes (using the same ~/ scrubbing). If you're offline at the time,
+the report waits on disk and retries automatically next time a plug-in loads.
+
+You can also simply reply to this email whenever it's easier — just include
+the build line, your DAW, your OS version, and what happened.
+
+As with any beta, it comes with no warranty, so please keep backups of your
+sessions. Thanks again for giving it a spin.
+
+Simon

@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>TOYS</title>
+    <options customize="allow" require-scripts="false" rootVolumeOnly="true" hostArchitectures="x86_64,arm64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="11.0"/>
+        </allowed-os-versions>
+    </volume-check>
+
+    <welcome file="welcome.txt" mime-type="text/plain"/>
+    <conclusion file="conclusion.txt" mime-type="text/plain"/>
+
+    <choices-outline>
+        <line choice="com.toysaudio.choice.au"/>
+        <line choice="com.toysaudio.choice.vst3"/>
+        <line choice="com.toysaudio.choice.clap"/>
+        <line choice="com.toysaudio.choice.docs"/>
+    </choices-outline>
+
+    <choice id="com.toysaudio.choice.au"
+            title="Audio Unit (AU)"
+            description="Installs all 23 TOYS Audio Unit plug-ins into /Library/Audio/Plug-Ins/Components/ for Logic Pro, GarageBand and other AU hosts."
+            selected="true">
+        <pkg-ref id="com.toysaudio.pkg.au"/>
+    </choice>
+
+    <choice id="com.toysaudio.choice.vst3"
+            title="VST3"
+            description="Installs all 23 TOYS VST3 plug-ins into /Library/Audio/Plug-Ins/VST3/Toys/ for Ableton Live, Reaper, Cubase, Bitwig, Studio One and other VST3 hosts."
+            selected="true">
+        <pkg-ref id="com.toysaudio.pkg.vst3"/>
+    </choice>
+
+    <choice id="com.toysaudio.choice.clap"
+            title="CLAP"
+            description="Installs all 23 TOYS CLAP plug-ins into /Library/Audio/Plug-Ins/CLAP/Toys/ for Bitwig, Reaper and other CLAP hosts."
+            selected="true">
+        <pkg-ref id="com.toysaudio.pkg.clap"/>
+    </choice>
+
+    <choice id="com.toysaudio.choice.docs"
+            title="User guide and licences"
+            description="Installs User guide.html and Third-party licences.txt into /Library/Application Support/Toys/."
+            selected="true">
+        <pkg-ref id="com.toysaudio.pkg.docs"/>
+    </choice>
+
+    <pkg-ref id="com.toysaudio.pkg.au" version="1.0.0" auth="root" onConclusion="none">Toys-AU.pkg</pkg-ref>
+    <pkg-ref id="com.toysaudio.pkg.vst3" version="1.0.0" auth="root" onConclusion="none">Toys-VST3.pkg</pkg-ref>
+    <pkg-ref id="com.toysaudio.pkg.clap" version="1.0.0" auth="root" onConclusion="none">Toys-CLAP.pkg</pkg-ref>
+    <pkg-ref id="com.toysaudio.pkg.docs" version="1.0.0" auth="root" onConclusion="none">Toys-Docs.pkg</pkg-ref>
+</installer-gui-script>

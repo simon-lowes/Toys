@@ -1,0 +1,1486 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TOYS User Guide — 23-Plugin Real-Time Audio Suite</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-chassis: #121315;
+      --bg-chassis-deep: #090a0c;
+      --bg-rail: #212428;
+      --bg-panel: #212327;
+      --bg-panel-elev: #2a2d32;
+      --bg-recess: #0c0d0f;
+      --walnut-light: #5c3d29;
+      --walnut-mid: #432b1c;
+      --border-dark: rgba(0, 0, 0, 0.76);
+      --border-light: rgba(255, 248, 232, 0.09);
+      --border-strong: rgba(255, 248, 232, 0.18);
+      --ink-primary: #ece6d8;
+      --ink-secondary: #b8b1a3;
+      --ink-muted: #8a8376;
+      --accent: #d95d39;
+      --accent-soft: rgba(217, 93, 57, 0.14);
+      --accent-warm: #d48c38;
+      --accent-warm-soft: rgba(212, 140, 56, 0.14);
+      --accent-brass: #c99b3b;
+      --accent-teal: #3e9b8f;
+      --led-ok: #68b25e;
+      --font-display: 'Space Grotesk', 'Avenir Next', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      --font-condensed: 'Barlow Condensed', 'DIN Alternate', 'Franklin Gothic Medium', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, monospace;
+      --radius-sm: 4px;
+      --radius-md: 6px;
+      --radius-lg: 10px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 24px;
+      background-color: var(--bg-chassis);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at 18% 0%, rgba(212, 140, 56, 0.07), transparent 44%),
+        radial-gradient(circle at 88% 12%, rgba(217, 93, 57, 0.05), transparent 36%),
+        var(--bg-chassis);
+      color: var(--ink-primary);
+      font-family: var(--font-display);
+      font-size: 15px;
+      line-height: 1.62;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--accent-warm);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+
+    a:hover {
+      color: var(--ink-primary);
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent-warm);
+      outline-offset: 2px;
+      border-radius: 3px;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 12px;
+      z-index: 100;
+      padding: 10px 16px;
+      background: var(--accent-warm);
+      color: var(--bg-chassis-deep);
+      font-weight: 700;
+      border-radius: var(--radius-sm);
+      text-decoration: none;
+    }
+
+    .skip-link:focus {
+      left: 12px;
+    }
+
+    /* Shell */
+    .guide-header {
+      border-bottom: 1px solid var(--border-strong);
+      border-top: 3px solid var(--walnut-light);
+      background: linear-gradient(180deg, #24272c 0%, var(--bg-panel) 100%);
+      padding: 20px 28px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .header-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand-mark {
+      font-family: var(--font-condensed);
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-primary);
+      line-height: 1;
+    }
+
+    .brand-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent-warm);
+      background: var(--accent-warm-soft);
+      border: 1px solid rgba(212, 140, 56, 0.35);
+      padding: 3px 8px;
+      border-radius: var(--radius-sm);
+    }
+
+    .brand-sub {
+      color: var(--ink-secondary);
+      font-size: 13px;
+      margin: 0;
+    }
+
+    .header-meta {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      letter-spacing: 0.04em;
+    }
+
+    .guide-layout {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 248px minmax(0, 1fr);
+      gap: 32px;
+      padding: 28px 28px 48px;
+      align-items: start;
+    }
+
+    /* Sticky Scrollspy TOC */
+    .toc-nav {
+      position: sticky;
+      top: 20px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 14px 12px;
+      box-shadow: inset 0 1px 0 var(--border-light), 0 8px 20px rgba(0, 0, 0, 0.38);
+      scroll-target-group: auto;
+    }
+
+    .toc-label {
+      font-family: var(--font-condensed);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      padding: 0 10px 8px;
+      margin: 0 0 6px;
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .toc-list a {
+      display: block;
+      padding: 6px 10px;
+      border-left: 2px solid transparent;
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      color: var(--ink-secondary);
+      text-decoration: none;
+      font-size: 13.5px;
+      line-height: 1.35;
+      transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .toc-list a:hover {
+      color: var(--ink-primary);
+      background: rgba(255, 248, 232, 0.04);
+    }
+
+    .toc-list a:is(:target-current, .target-current) {
+      color: var(--ink-primary);
+      font-weight: 600;
+      border-left-color: var(--accent-warm);
+      background: var(--accent-warm-soft);
+    }
+
+    /* Main Content */
+    .guide-main {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    .hero-card {
+      background: linear-gradient(145deg, #25282d 0%, var(--bg-panel) 100%);
+      border: 1px solid var(--border-strong);
+      border-left: 4px solid var(--accent-warm);
+      border-radius: var(--radius-lg);
+      padding: 28px 30px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--border-light);
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-family: var(--font-condensed);
+      font-size: clamp(28px, 4vw, 40px);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      line-height: 1.1;
+      color: var(--ink-primary);
+    }
+
+    .lead {
+      margin: 0 0 18px;
+      color: var(--ink-secondary);
+      font-size: 16px;
+      max-width: 68ch;
+    }
+
+    .stat-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .stat-pill {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-primary);
+      background: var(--bg-recess);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 5px 10px;
+    }
+
+    .stat-pill strong {
+      color: var(--accent-warm);
+      font-weight: 600;
+    }
+
+    .doc-section {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-lg);
+      padding: 24px 28px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), inset 0 1px 0 var(--border-light);
+    }
+
+    .doc-section:focus {
+      outline: none;
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border-strong);
+      font-family: var(--font-condensed);
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-primary);
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+    }
+
+    .sec-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-warm);
+      letter-spacing: 0.08em;
+    }
+
+    h3 {
+      margin: 22px 0 8px;
+      font-family: var(--font-display);
+      font-size: 16.5px;
+      font-weight: 700;
+      color: var(--accent-warm);
+      letter-spacing: 0.01em;
+    }
+
+    p {
+      margin: 0 0 12px;
+      max-width: 72ch;
+    }
+
+    p:last-child {
+      margin-bottom: 0;
+    }
+
+    ul, ol {
+      margin: 8px 0 14px;
+      padding-left: 22px;
+      max-width: 72ch;
+    }
+
+    li {
+      margin-bottom: 6px;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      background: var(--bg-recess);
+      border: 1px solid rgba(255, 248, 232, 0.1);
+      color: var(--ink-primary);
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+
+    pre {
+      margin: 12px 0 16px;
+      padding: 14px 16px;
+      background: var(--bg-recess);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--ink-primary);
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
+    }
+
+    pre code {
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: inherit;
+    }
+
+    .callout {
+      margin: 14px 0;
+      padding: 12px 16px;
+      background: var(--accent-warm-soft);
+      border: 1px solid rgba(212, 140, 56, 0.35);
+      border-left: 3px solid var(--accent-warm);
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      color: var(--ink-primary);
+      max-width: 72ch;
+    }
+
+    .callout--alert {
+      background: var(--accent-soft);
+      border-color: rgba(217, 93, 57, 0.4);
+      border-left-color: var(--accent);
+    }
+
+    .callout strong {
+      color: var(--ink-primary);
+    }
+
+    .os-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-top: 12px;
+    }
+
+    .os-card {
+      background: var(--bg-panel-elev);
+      border: 1px solid var(--border-light);
+      border-top: 2px solid var(--accent-warm);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+    }
+
+    .os-card h3 {
+      margin-top: 0;
+      color: var(--ink-primary);
+      font-family: var(--font-condensed);
+      font-size: 19px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .os-card ol {
+      padding-left: 18px;
+      font-size: 13.8px;
+    }
+
+    .os-meta {
+      margin: 0 0 10px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--accent-warm);
+    }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 12px 0 16px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      background: var(--bg-recess);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      text-align: left;
+    }
+
+    caption {
+      caption-side: top;
+      text-align: left;
+      padding: 10px 14px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      background: var(--bg-rail);
+      border-bottom: 1px solid var(--border-light);
+    }
+
+    th, td {
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border-light);
+      vertical-align: top;
+    }
+
+    thead th {
+      font-family: var(--font-condensed);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-secondary);
+      background: #1a1c20;
+    }
+
+    tbody tr:last-child th,
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: rgba(255, 248, 232, 0.03);
+    }
+
+    /* Catalog Search & Cards */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin: 12px 0 18px;
+      padding: 12px 14px;
+      background: var(--bg-recess);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+    }
+
+    .filter-bar label {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .filter-input {
+      flex: 1 1 220px;
+      min-width: 180px;
+      padding: 8px 11px;
+      font-family: var(--font-display);
+      font-size: 14px;
+      color: var(--ink-primary);
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+    }
+
+    .filter-count {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--accent-warm);
+      margin: 0;
+    }
+
+    .plugin-group {
+      margin-top: 20px;
+    }
+
+    .plugin-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 14px;
+      margin-top: 10px;
+    }
+
+    .plugin-card {
+      background: var(--bg-panel-elev);
+      border: 1px solid var(--border-light);
+      border-left: 3px solid var(--accent-brass);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .plugin-card[data-cat="saturation"] { border-left-color: #d95d39; }
+    .plugin-card[data-cat="delay"] { border-left-color: #6a8d5e; }
+    .plugin-card[data-cat="reverb"] { border-left-color: #3e9b8f; }
+    .plugin-card[data-cat="pitch"] { border-left-color: #cf6a4e; }
+    .plugin-card[data-cat="mod"] { border-left-color: #d48c38; }
+    .plugin-card[data-cat="eq"] { border-left-color: #8a939b; }
+    .plugin-card[data-cat="rack"] { border-left-color: #d48c38; }
+
+    .plugin-card[hidden] {
+      display: none;
+    }
+
+    .plugin-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .plugin-name {
+      margin: 0;
+      font-family: var(--font-condensed);
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: var(--ink-primary);
+    }
+
+    .plugin-code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent-warm);
+      background: var(--bg-recess);
+      border: 1px solid var(--border-strong);
+      padding: 2px 6px;
+      border-radius: 3px;
+      white-space: nowrap;
+    }
+
+    .plugin-role {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+    }
+
+    .plugin-desc {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--ink-secondary);
+      line-height: 1.5;
+    }
+
+    .plugin-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: auto;
+      padding-top: 4px;
+    }
+
+    .badge {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 3px;
+      background: var(--bg-recess);
+      border: 1px solid var(--border-strong);
+      color: var(--ink-secondary);
+    }
+
+    .badge--sc {
+      color: #68b25e;
+      border-color: rgba(104, 178, 94, 0.4);
+      background: rgba(104, 178, 94, 0.1);
+    }
+
+    .badge--midi {
+      color: var(--accent);
+      border-color: rgba(217, 93, 57, 0.45);
+      background: var(--accent-soft);
+    }
+
+    details {
+      margin: 12px 0;
+      background: var(--bg-panel-elev);
+      border: 1px solid var(--border-light);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--ink-primary);
+      font-size: 14px;
+    }
+
+    summary:hover {
+      color: var(--accent-warm);
+    }
+
+    details[open] summary {
+      margin-bottom: 10px;
+    }
+
+    /* Footer with bottom-right build line */
+    .guide-footer {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 18px 28px 32px;
+      border-top: 1px solid var(--border-light);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    .build-line {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      letter-spacing: 0.04em;
+      text-align: right;
+    }
+
+    @media (max-width: 900px) {
+      .guide-layout {
+        grid-template-columns: 1fr;
+        padding: 20px 16px 36px;
+        gap: 20px;
+      }
+
+      .toc-nav {
+        position: static;
+      }
+
+      .toc-list {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+
+      .toc-list a {
+        border-left: none;
+        border-bottom: 2px solid transparent;
+        border-radius: var(--radius-sm);
+        padding: 5px 9px;
+        font-size: 12.5px;
+      }
+
+      .toc-list a:is(:target-current, .target-current) {
+        border-left-color: transparent;
+        border-bottom-color: var(--accent-warm);
+      }
+
+      .doc-section, .hero-card {
+        padding: 18px 18px;
+      }
+
+      .guide-header {
+        padding: 16px 16px;
+      }
+
+      .guide-footer {
+        padding: 16px 16px 28px;
+      }
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        color: #121315;
+      }
+      .toc-nav, .filter-bar, .skip-link {
+        display: none;
+      }
+      .guide-layout {
+        display: block;
+        padding: 0;
+      }
+      .guide-header, .hero-card, .doc-section, .os-card, .plugin-card, .table-wrap, pre {
+        background: #ffffff;
+        color: #121315;
+        border-color: #999999;
+        box-shadow: none;
+        break-inside: avoid;
+      }
+      a, h3, .plugin-code, .sec-num, .brand-tag, .stat-pill strong {
+        color: #121315;
+      }
+      .plugin-desc, .lead, .toc-label, .build-line {
+        color: #333333;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a href="#main-title" class="skip-link">Skip to content</a>
+
+  <header class="guide-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-mark">TOYS</span>
+        <span class="brand-tag">Offline User Guide</span>
+        <p class="brand-sub">22 Creative Audio Processors + 8-Slot ToyBox Rack</p>
+      </div>
+      <div class="header-meta">VST3 · Audio Unit (macOS) · CLAP · AGPL-3.0</div>
+    </div>
+  </header>
+
+  <div class="guide-layout">
+    <nav class="toc-nav" aria-label="Guide contents">
+      <p class="toc-label">Contents</p>
+      <ul class="toc-list">
+        <li><a href="#overview">Overview &amp; Formats</a></li>
+        <li><a href="#installing">Installation &amp; Updates</a></li>
+        <li><a href="#workflow">Controls &amp; DAW Basics</a></li>
+        <li><a href="#catalogue">All 23 Plug-ins</a></li>
+        <li><a href="#toybox-rack">ToyBox Rack</a></li>
+        <li><a href="#presets">User Presets (.toyspreset)</a></li>
+        <li><a href="#sidechain">External Sidechain</a></li>
+        <li><a href="#midi-harmony">AlterKid MIDI Harmony</a></li>
+        <li><a href="#patch-json">Web Studio Patch JSON</a></li>
+        <li><a href="#reporting">Reports &amp; Crash Privacy</a></li>
+        <li><a href="#licences">Licences &amp; Trademarks</a></li>
+      </ul>
+    </nav>
+
+    <main class="guide-main">
+      <div class="hero-card">
+        <h1 id="main-title" tabindex="-1">TOYS Audio Suite — User Guide</h1>
+        <p class="lead">
+          An independent suite of 22 real-time C++20 creative audio processors and the 8-slot modular
+          <strong>ToyBox Rack</strong> (23 plug-ins total), built for tactile hardware feel, deterministic DAW
+          recall, and quick experimentation. This guide is completely self-contained and works offline.
+        </p>
+        <ul class="stat-strip">
+          <li class="stat-pill"><strong>23</strong> Plug-ins</li>
+          <li class="stat-pill"><strong>250</strong> Factory Presets</li>
+          <li class="stat-pill"><strong>5</strong> External Sidechain Buses</li>
+          <li class="stat-pill"><strong>1</strong> MIDI Harmony Processor</li>
+          <li class="stat-pill"><strong>TyAu</strong> Manufacturer ID</li>
+        </ul>
+      </div>
+
+      <section id="overview" class="doc-section" tabindex="-1">
+        <h2><span class="sec-num">01</span> Overview &amp; Formats</h2>
+        <p>
+          Every TOYS plug-in ships under manufacturer name <code>Toys</code> (<code>TyAu</code>) with a unique
+          four-character code and bundle prefix <code>com.toysaudio.&lt;slug&gt;</code>. All 22 individual
+          processors can be inserted on their own or chained inside the 8-slot <strong>ToyBox Rack</strong>.
+        </p>
+        <div class="table-wrap" role="region" aria-label="Supported formats and platforms" tabindex="0">
+          <table>
+            <caption>Supported formats &amp; platforms</caption>
+            <thead>
+              <tr>
+                <th scope="col">Platform</th>
+                <th scope="col">Minimum OS</th>
+                <th scope="col">Plug-in Formats</th>
+                <th scope="col">Architecture</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">macOS</th>
+                <td>macOS 11 (Big Sur) or later</td>
+                <td>Audio Unit (AU), VST3, CLAP</td>
+                <td>Universal (Apple Silicon + Intel)</td>
+              </tr>
+              <tr>
+                <th scope="row">Windows</th>
+                <td>Windows 10 or 11</td>
+                <td>VST3, CLAP</td>
+                <td>64-bit (x64)</td>
+              </tr>
+              <tr>
+                <th scope="row">Linux</th>
+                <td>Ubuntu 24.04 or newer</td>
+                <td>VST3, CLAP</td>
+                <td>64-bit (x64)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout">
+          <strong>Not included in this beta:</strong> There is no AAX (Pro Tools) or VST2 build, and no native
+          standalone apps (to avoid placing 23 icons in your Applications folder or Start Menu). The browser
+          WebAssembly Studio serves as the zero-install standalone playground.
+        </div>
+      </section>
+
+      <section id="installing" class="doc-section" tabindex="-1">
+        <h2><span class="sec-num">02</span> Installation &amp; Updates</h2>
+        <p>
+          Beta installers are not code-signed yet, so your operating system will show a security prompt the first
+          time you run one. That is expected. Each beta download also includes a short narrated video walkthrough
+          (<code>Install TOYS - video walkthrough.mp4</code>) and <code>Install TOYS - read first.txt</code>.
+        </p>
+        <div class="os-grid">
+          <article class="os-card">
+            <h3>macOS</h3>
+            <p class="os-meta">macOS 11+ · Apple Silicon &amp; Intel</p>
+            <ol>
+              <li>Unzip the download, open the <code>.dmg</code>, and double-click the <code>.pkg</code> inside.</li>
+              <li><strong>macOS 15+ (Sequoia):</strong> click <strong>Done</strong>, open <strong>System Settings → Privacy &amp; Security</strong>, scroll to the TOYS message, click <strong>Open Anyway</strong> and enter your password.</li>
+              <li><strong>macOS 11–14:</strong> <strong>Right-click → Open</strong>, then click <strong>Open</strong> again.</li>
+              <li>Use <strong>Customise</strong> if you want to skip AU, VST3, CLAP, or documentation.</li>
+              <li>Restart or rescan your DAW. Logic Pro lists them under <code>Audio Units &gt; Toys</code>.</li>
+            </ol>
+            <p class="plugin-desc">
+              Updating in Logic Pro: run the new installer, then open <strong>Settings → Plug-in Manager</strong>,
+              select the TOYS plug-ins and click <strong>Reset &amp; Rescan Selection</strong>.
+            </p>
+          </article>
+
+          <article class="os-card">
+            <h3>Windows</h3>
+            <p class="os-meta">Windows 10 / 11 · 64-bit x64</p>
+            <ol>
+              <li>Unzip the download and run <code>Setup.exe</code>.</li>
+              <li>When Windows SmartScreen warns you, click <strong>More info → Run anyway</strong>.</li>
+              <li>Approve the User Account Control (UAC) prompt.</li>
+              <li>Choose VST3, CLAP, or leave both ticked. Documentation is always installed.</li>
+              <li>Restart or rescan your DAW.</li>
+            </ol>
+            <p class="plugin-desc">
+              If <strong>Smart App Control</strong> blocks the installer outright, there is no bypass for unsigned
+              software yet — please let us know. Uninstall anytime from <strong>Settings → Apps</strong>.
+            </p>
+          </article>
+
+          <article class="os-card">
+            <h3>Linux</h3>
+            <p class="os-meta">Ubuntu 24.04 or newer · 64-bit x64</p>
+            <ol>
+              <li>Unzip the download and unpack <code>Toys-1.0.0-beta-build-&lt;N&gt;-Linux-x64.tar.gz</code>.</li>
+              <li>Run <code>./install-linux.sh</code> from inside the unpacked folder.</li>
+              <li>The script copies the 23 <code>.vst3</code> bundles to <code>~/.vst3/Toys/</code> and the 23 <code>.clap</code> files to <code>~/.clap/Toys/</code>.</li>
+              <li>Restart or rescan Bitwig, Reaper, Ardour, or your preferred DAW.</li>
+            </ol>
+          </article>
+        </div>
+
+        <details>
+          <summary>Installed file locations &amp; manual uninstall paths</summary>
+          <div class="table-wrap" role="region" aria-label="Installed file locations" tabindex="0">
+            <table>
+              <caption>Installed file locations by operating system</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Platform</th>
+                  <th scope="col">Plug-ins</th>
+                  <th scope="col">Offline Guide &amp; Licences</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">macOS</th>
+                  <td>
+                    <code>/Library/Audio/Plug-Ins/Components/</code> (23 <code>.component</code> bundles)<br>
+                    <code>/Library/Audio/Plug-Ins/VST3/Toys/</code><br>
+                    <code>/Library/Audio/Plug-Ins/CLAP/Toys/</code>
+                  </td>
+                  <td><code>/Library/Application Support/Toys/</code></td>
+                </tr>
+                <tr>
+                  <th scope="row">Windows</th>
+                  <td>
+                    <code>C:\Program Files\Common Files\VST3\Toys\</code><br>
+                    <code>C:\Program Files\Common Files\CLAP\Toys\</code>
+                  </td>
+                  <td><code>C:\Program Files\Toys\</code> (plus Start Menu shortcuts: <em>TOYS user guide</em>, <em>Third-party licences</em>, <em>Uninstall TOYS</em>)</td>
+                </tr>
+                <tr>
+                  <th scope="row">Linux</th>
+                  <td>
+                    <code>~/.vst3/Toys/</code><br>
+                    <code>~/.clap/Toys/</code>
+                  </td>
+                  <td>Included in the outer zip and <code>.tar.gz</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p>
+            Reinstalling on macOS and Windows automatically removes prior TOYS VST3 and CLAP folders so renamed or
+            retired plug-ins never leave stale copies behind.
+          </p>
+        </details>
+      </section>
+
+      <section id="workflow" class="doc-section" tabindex="-1">
+        <h2><span class="sec-num">03</span> Common Controls &amp; DAW Basics</h2>
+        <div class="table-wrap" role="region" aria-label="Knob gestures and common UI features" tabindex="0">
+          <table>
+            <caption>Shared control gestures &amp; host features</caption>
+            <thead>
+              <tr>
+                <th scope="col">Feature</th>
+                <th scope="col">Behaviour</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Fine knob adjustment</th>
+                <td>Hold <kbd>Shift</kbd> while dragging for 5× finer control.</td>
+              </tr>
+              <tr>
+                <th scope="row">Reset parameter</th>
+                <td>Double-click any knob to return it to its default value.</td>
+              </tr>
+              <tr>
+                <th scope="row">Exact numeric entry</th>
+                <td>Click a parameter readout to type an exact value.</td>
+              </tr>
+              <tr>
+                <th scope="row">X-MOD tray</th>
+                <td>Every individual processor pairs a <strong>Core Circuit</strong> section with an <strong>X-MOD</strong> tray of extended creative controls.</td>
+              </tr>
+              <tr>
+                <th scope="row">Hover hint bar &amp; build line</th>
+                <td>Hover any control for a short explanation on the left of the bottom bar. The exact build line (for example <code>v1.0.0-beta  build &lt;N&gt; (&lt;sha&gt;)</code>) sits right-aligned in the bottom-right corner.</td>
+              </tr>
+              <tr>
+                <th scope="row">Header Report button</th>
+                <td>Every plug-in window includes a compact <strong>Report</strong> button in the header bar for one-click feedback and diagnostics.</td>
+              </tr>
+              <tr>
+                <th scope="row">Channel layouts</th>
+                <td>Supports <code>Mono → Mono</code>, <code>Mono → Stereo</code>, and <code>Stereo → Stereo</code>.</td>
+              </tr>
+              <tr>
+                <th scope="row">Click-free host bypass</th>
+                <td>Dedicated <code>host_bypass</code> parameter with a 5 ms smooth crossfade and a 16,384-sample latency-aligned dry buffer.</td>
+              </tr>
+              <tr>
+                <th scope="row">Dynamic PDC latency</th>
+                <td>Accurate live latency reporting to your host (for example Guillotine reports <code>0 / 6 / 9</code> samples at <code>1x / 2x / 4x</code>; AlterKid reports <code>~1104</code> samples at 48 kHz; ToyBox Rack sums active slots dynamically).</td>
+              </tr>
+              <tr>
+                <th scope="row">Transport tempo sync</th>
+                <td>Rhythmic delays, filters, panners, and tremolos lock deterministically to host PPQ position with smooth slewing on jumps.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="catalogue" class="doc-section" tabindex="-1">
+        <h2><span class="sec-num">04</span> All 23 Plug-ins</h2>
+        <p>
+          Each of the 22 individual processors ships with <strong>10 factory presets</strong> (220 total), and
+          <strong>ToyBox Rack</strong> ships with <strong>30 factory chain presets</strong> (250 total). Use the
+          filter below to search by name, four-character code, category, or feature.
+        </p>
+
+        <search>
+          <div class="filter-bar">
+            <label for="plugin-search">Filter plug-ins</label>
+            <input id="plugin-search" class="filter-input" type="search" placeholder="e.g. sidechain, TyGu, plate, midi, delay…" autocomplete="off">
+            <p id="plugin-count" class="filter-count" role="status" aria-live="polite">Showing 23 of 23 plug-ins</p>
+          </div>
+        </search>
+
+        <div class="plugin-group">
+          <h3>Saturation &amp; Dynamics (5)</h3>
+          <div class="plugin-grid">
+            <article class="plugin-card" data-cat="saturation">
+              <div class="plugin-head"><h4 class="plugin-name">Guillotine</h4><span class="plugin-code">TyGu</span></div>
+              <p class="plugin-role">Five-Circuit Analog Saturator</p>
+              <p class="plugin-desc">Five-circuit analog saturation (Tape, Germanium, Iron, Triode, Pentode) with +18 dB Chop boost, transient-aware clipping, ADAA waveshaping, Low/High Cut, Auto Gain, and X-MOD Model Morph, Transient Guard, and 1x/2x/4x polyphase oversampling.</p>
+              <div class="plugin-badges"><span class="badge">Fx|Distortion</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="saturation">
+              <div class="plugin-head"><h4 class="plugin-name">GlowTube</h4><span class="plugin-code">TyGt</span></div>
+              <p class="plugin-role">Dual-Stage Vacuum Tube Preamp</p>
+              <p class="plugin-desc">Dual-stage vintage vacuum tube mixer with interactive passive Bass/Treble tone stacks, Mic Boost, switchable hum/noise, and X-MOD B+ rail Power Sag compression and Vari-Bias harmonic asymmetry.</p>
+              <div class="plugin-badges"><span class="badge">Fx|Distortion</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="saturation">
+              <div class="plugin-head"><h4 class="plugin-name">PocketGlow</h4><span class="plugin-code">TyPg</span></div>
+              <p class="plugin-role">Single-Stage Tube Warmer</p>
+              <p class="plugin-desc">Compact single-knob vacuum tube warmer with vintage transformer bloom, Hot Bias switch, and X-MOD 12 kHz inductive Transformer Air and loudness-matched Auto-Trim.</p>
+              <div class="plugin-badges"><span class="badge">Fx|Distortion</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="saturation">
+              <div class="plugin-head"><h4 class="plugin-name">Gremlin Deluxe</h4><span class="plugin-code">TyGd</span></div>
+              <p class="plugin-role">Program Limiter &amp; Crunch</p>
+              <p class="plugin-desc">Brutal PA distance-limiter smasher with post-crush transistor clip, Darkness control, Fast Release, external sidechain detector, and X-MOD SubGuard SC HPF/clean sub blend plus linked 80s SmashGate.</p>
+              <div class="plugin-badges"><span class="badge badge--sc">Sidechain</span><span class="badge">Fx|Dynamics</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="saturation">
+              <div class="plugin-head"><h4 class="plugin-name">Gremlin</h4><span class="plugin-code">TyGm</span></div>
+              <p class="plugin-role">Two-Knob Dynamics Smasher</p>
+              <p class="plugin-desc">Instant two-knob FET/diode smashing (Crush &amp; Crunch) for drums, bass, and mangled rooms, with X-MOD Mix, SubGuard bass anchor, and Fast/Slow release trim.</p>
+              <div class="plugin-badges"><span class="badge">Fx|Dynamics</span><span class="badge">10 Presets</span></div>
+            </article>
+          </div>
+        </div>
+
+        <div class="plugin-group">
+          <h3>Echo &amp; Granular Delays (5)</h3>
+          <div class="plugin-grid">
+            <article class="plugin-card" data-cat="delay">
+              <div class="plugin-head"><h4 class="plugin-name">EchoKid</h4><span class="plugin-code">TyEk</span></div>
+              <p class="plugin-role">Multi-Voice Tape &amp; BBD Echo</p>
+              <p class="plugin-desc">Twelve vintage tape, BBD, oil-can, radio, and ambient voicings across Single, Dual, Ping-Pong, and 8-tap Rhythm modes, with Groove/Feel swing, wobble, and X-MOD external-SC Auto-Duck and bipolar Drift / Octave Shimmer.</p>
+              <div class="plugin-badges"><span class="badge badge--sc">Sidechain</span><span class="badge">Fx|Delay</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="delay">
+              <div class="plugin-head"><h4 class="plugin-name">EchoKid Jr</h4><span class="plugin-code">TyEj</span></div>
+              <p class="plugin-role">Compact Analog Echo Pedal</p>
+              <p class="plugin-desc">Seven iconic tape and analog echo voices in an immediate pedalboard layout with Glide, Normal/Wide/Ping-Pong modes, and X-MOD one-knob Auto-Duck and momentary Dub Hold / Infinite Throw.</p>
+              <div class="plugin-badges"><span class="badge">Fx|Delay</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="delay">
+              <div class="plugin-head"><h4 class="plugin-name">TimeWarp 93</h4><span class="plugin-code">TyTw</span></div>
+              <p class="plugin-role">Dual Clock-Divided Retro Delay</p>
+              <p class="plugin-desc">1978 dual retro digital delay with 1x/2x/4x/8x clock division, Normal/Cross/Parallel feedback, VCO modulation, Freeze, and X-MOD beat-sliced Stutter Slice and mu-law Bit Grit companding.</p>
+              <div class="plugin-badges"><span class="badge">Fx|Delay</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="delay">
+              <div class="plugin-head"><h4 class="plugin-name">PocketTap</h4><span class="plugin-code">TyPt</span></div>
+              <p class="plugin-role">Lo-Fi Clock-Halving Delay</p>
+              <p class="plugin-desc">Focused retro digital delay with 1x/2x/4x/8x clock halving, Adjust tone/clock trim, instant Freeze, and X-MOD Reverse Freeze loop playback and organic VCO Drift.</p>
+              <div class="plugin-badges"><span class="badge">Fx|Delay</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="delay">
+              <div class="plugin-head"><h4 class="plugin-name">PrismGrain</h4><span class="plugin-code">TyPr</span></div>
+              <p class="plugin-role">Reverse Granular Pitch Shimmer</p>
+              <p class="plugin-desc">Reverse-shift granular echo synth with ±2400 ct pitch, Splice window, Recycle, Gate/Duck dynamics, and X-MOD dual-voice Harmonic Cloud intervals (Unison to 5th+Oct) and 3D Stereo Scatter.</p>
+              <div class="plugin-badges"><span class="badge">Fx|Delay</span><span class="badge">10 Presets</span></div>
+            </article>
+          </div>
+        </div>
+
+        <div class="plugin-group">
+          <h3>Plates &amp; Experimental Spaces (3)</h3>
+          <div class="plugin-grid">
+            <article class="plugin-card" data-cat="reverb">
+              <div class="plugin-head"><h4 class="plugin-name">UltraPlate</h4><span class="plugin-code">TyUp</span></div>
+              <p class="plugin-role">Five-Tank Electromechanical Plate</p>
+              <p class="plugin-desc">Five classic steel and gold-foil plate tanks with Tube/Solid-State/Clean preamps, 0.5–30 s decay, Auto-Decay (with external sidechain), Tilt EQ, and X-MOD Dispersion Chirp, Transducer Overtone, and Freeze.</p>
+              <div class="plugin-badges"><span class="badge badge--sc">Sidechain</span><span class="badge">Fx|Reverb</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="reverb">
+              <div class="plugin-head"><h4 class="plugin-name">PocketPlate</h4><span class="plugin-code">TyPp</span></div>
+              <p class="plugin-role">Compact Studio Plate Reverb</p>
+              <p class="plugin-desc">One-slider electromechanical plate warmth with Low Cut, modulation toggle, 0.5–30 s decay, and X-MOD Steel / Gold Foil tank toggle plus combined Pre-Delay / Duck.</p>
+              <div class="plugin-badges"><span class="badge">Fx|Reverb</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="reverb">
+              <div class="plugin-head"><h4 class="plugin-name">NebulaBlender</h4><span class="plugin-code">TyNb</span></div>
+              <p class="plugin-role">Non-Linear Swarm Reverb</p>
+              <p class="plugin-desc">Non-linear 32-tap swarm reverb morphing smoothly across Gate, Reverse, Decay, and Bloom with Texture, Spectral Evo, Freeze, and X-MOD Tuned Swarm Resonator (root + 5th) and Binaural Orbit.</p>
+              <div class="plugin-badges"><span class="badge">Fx|Reverb</span><span class="badge">10 Presets</span></div>
+            </article>
+          </div>
+        </div>
+
+        <div class="plugin-group">
+          <h3>Pitch, Vocal Formant &amp; Stereo Width (3)</h3>
+          <div class="plugin-grid">
+            <article class="plugin-card" data-cat="pitch">
+              <div class="plugin-head"><h4 class="plugin-name">AlterKid</h4><span class="plugin-code">TyAk</span></div>
+              <p class="plugin-role">Vocal Pitch &amp; Formant Shifter</p>
+              <p class="plugin-desc">Vocal transformer with ±12 st Pitch and Formant, Link mode, Transpose / Quantize / Robot MIDI modes, tube Drive, and X-MOD Scale Lock (Chromatic, Major, Minor) and Twin Harmony (-12, +7, +12 st) + Twin Mix.</p>
+              <div class="plugin-badges"><span class="badge badge--midi">MIDI Input</span><span class="badge">Fx|Pitch Shift</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="pitch">
+              <div class="plugin-head"><h4 class="plugin-name">WideShift</h4><span class="plugin-code">TyWs</span></div>
+              <p class="plugin-role">Micro-Pitch Stereo Doubler</p>
+              <p class="plugin-desc">Three classic studio ADT micro-pitch wideners (Tight, Dual, Lush) with low-frequency Focus crossover, Delay, Detune, and X-MOD orthogonal all-pass MonoSafe Guard.</p>
+              <div class="plugin-badges"><span class="badge">Fx|Spatial</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="pitch">
+              <div class="plugin-head"><h4 class="plugin-name">PocketShift</h4><span class="plugin-code">TyPs</span></div>
+              <p class="plugin-role">One-Knob ADT Stereo Widener</p>
+              <p class="plugin-desc">Instant one-knob stereo ADT widening across three hardware voices, with X-MOD Bass Focus low-mono anchor and instant Mono Audition check button.</p>
+              <div class="plugin-badges"><span class="badge">Fx|Spatial</span><span class="badge">10 Presets</span></div>
+            </article>
+          </div>
+        </div>
+
+        <div class="plugin-group">
+          <h3>Modulation &amp; Filters (5)</h3>
+          <div class="plugin-grid">
+            <article class="plugin-card" data-cat="mod">
+              <div class="plugin-head"><h4 class="plugin-name">FreakFilter 1</h4><span class="plugin-code">TyF1</span></div>
+              <p class="plugin-role">Rhythmic Multi-Pole Analog Filter</p>
+              <p class="plugin-desc">Self-oscillating 2–8 pole analog filter (LP/BP/HP/Peak) with LFO, Rhythm, Env Up/Down (external SC), Random, and Step mod, 8 rhythmic patterns, and X-MOD Ladder / Sallen-Key / State-Var circuit selector plus Stereo Spread.</p>
+              <div class="plugin-badges"><span class="badge badge--sc">Sidechain</span><span class="badge">Fx|Filter</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="mod">
+              <div class="plugin-head"><h4 class="plugin-name">FreakFilter 2</h4><span class="plugin-code">TyF2</span></div>
+              <p class="plugin-role">Dual Serial/Parallel Formant Filter</p>
+              <p class="plugin-desc">Dual resonant analog filters in Serial or Parallel routing with independent Freq/Res/Type/Depth and external SC envelope modes, plus X-MOD A-E-I-O-U Vowel Formant Morph and Cross-Filter audio-rate FM.</p>
+              <div class="plugin-badges"><span class="badge badge--sc">Sidechain</span><span class="badge">Fx|Filter</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="mod">
+              <div class="plugin-head"><h4 class="plugin-name">PhaseQueen</h4><span class="plugin-code">TyPq</span></div>
+              <p class="plugin-role">Multi-Stage Barberpole Phaser</p>
+              <p class="plugin-desc">Lush 2–24 stage analog all-pass phaser with bipolar resonance, LFO/Rhythm/Env/Random modulation, Analog Grit, Stereo Offset, and X-MOD endless Barberpole Shepard sweep and Sub Bypass crossover.</p>
+              <div class="plugin-badges"><span class="badge">Fx|Modulation</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="mod">
+              <div class="plugin-head"><h4 class="plugin-name">PanBox</h4><span class="plugin-code">TyPb</span></div>
+              <p class="plugin-role">Rhythmic Psychoacoustic Auto-Panner</p>
+              <p class="plugin-desc">Rhythmic stereo auto-panner (LFO, Rhythm, Ping-Pong, Random) with dynamic envelope trigger, Shape, Analog Dirt, and X-MOD 3D Haas ITD micro-delay plus Bass Center Anchor.</p>
+              <div class="plugin-badges"><span class="badge">Fx|Modulation</span><span class="badge">10 Presets</span></div>
+            </article>
+            <article class="plugin-card" data-cat="mod">
+              <div class="plugin-head"><h4 class="plugin-name">TremoloBox</h4><span class="plugin-code">TyTb</span></div>
+              <p class="plugin-role">Harmonic &amp; Rhythmic Tube Tremolo</p>
+              <p class="plugin-desc">Opto, Bias Tube, Vibro, and Gate tremolo with 8 rhythmic patterns, Groove/Feel swing, Dyn Accent/Rate, Tube Drive, and X-MOD vintage amp Harmonic Split and Stereo Phase Spread.</p>
+              <div class="plugin-badges"><span class="badge">Fx|Modulation</span><span class="badge">10 Presets</span></div>
+            </article>
+          </div>
+        </div>
+
+        <div class="plugin-group">
+          <h3>Broadcast EQ (1)</h3>
+          <div class="plugin-grid">
+            <article class="plugin-card" data-cat="eq">
+              <div class="plugin-head"><h4 class="plugin-name">Klang-Q</h4><span class="plugin-code">TyKq</span></div>
+              <p class="plugin-role">Inductor Air Broadcast Equalizer</p>
+              <p class="plugin-desc">Vintage inductor broadcast EQ with 60 Hz Low, switched 6-step Mid Freq, silky 15 kHz Air shelf, iron Drive, and X-MOD Stereo / Mid Only / Side Only / Wide Air channel modes plus Dynamic Silk harshness tamer.</p>
+              <div class="plugin-badges"><span class="badge">Fx|EQ</span><span class="badge">10 Presets</span></div>
+            </article>
+          </div>
+        </div>
+
+        <div class="plugin-group">
+          <h3>Modular Multi-FX Rack (1)</h3>
+          <div class="plugin-grid">
+            <article class="plugin-card" data-cat="rack">
+              <div class="plugin-head"><h4 class="plugin-name">ToyBox Rack</h4><span class="plugin-code">TyRk</span></div>
+              <p class="plugin-role">8-Slot Modular Multi-FX Rack</p>
+              <p class="plugin-desc">19-inch modular multi-effect chainer hosting up to 8 of the 22 TOYS processors in series, with drag-to-reorder grips, live collapsed inline knobs, Conditioned Recycle feedback loop, Macro × Recycle XY dub pad, and Dry-Mid / Wet-Side parallel split.</p>
+              <div class="plugin-badges"><span class="badge">Fx</span><span class="badge">30 Chain Presets</span></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="toybox-rack" class="doc-section" tabindex="-1">
+        <h2><span class="sec-num">05</span> ToyBox Rack Deep Dive</h2>
+        <p>
+          <strong>ToyBox Rack</strong> (<code>TyRk</code>) lets you mount any combination of up to eight TOYS
+          processors in series inside a single insert slot. Drag the grip handles to reorder modules on the fly;
+          inline knobs remain live even when a module bay is collapsed.
+        </p>
+        <ul>
+          <li><strong>Global Bus I/O:</strong> Input (<code>-24..+24 dB</code>), Output (<code>-24..+24 dB</code>), Global Mix, Manual BPM (<code>40–240</code>), and Host Tempo lock.</li>
+          <li><strong>Conditioned Recycle Loop:</strong> Feeds the rack output safely back into the input (<code>0–96%</code>) through dedicated <strong>Recycle LowCut</strong> (<code>20–1500 Hz</code>), <strong>Recycle HighCut</strong> (<code>800–18000 Hz</code>), and <strong>Recycle Shift</strong> (<code>-12..+12 st</code>) conditioning for controlled dub feedback and shimmering spirals.</li>
+          <li><strong>Macro × Recycle XY Dub Pad:</strong> An interactive pad wired directly to Macro Morph (X axis) and Recycle amount (Y axis), with a visual caution band above 80% feedback.</li>
+          <li><strong>Dry-Mid / Wet-Side Split:</strong> Keeps the centre dry and punchy while sending your entire modular chain to the stereo sides.</li>
+          <li><strong>Dynamic PDC:</strong> Latency reported to your DAW updates automatically as you add, remove, or change oversampling/pitch modules in the chain.</li>
+          <li><strong>30 Factory Chains:</strong> Browse curated rack combinations via the preset menu or arrows, then save your own as <code>.toyspreset</code> files.</li>
+        </ul>
+      </section>
+
+      <section id="presets" class="doc-section" tabindex="-1">
+        <h2><span class="sec-num">06</span> User Presets (<code>.toyspreset</code>)</h2>
+        <p>
+          Every native plug-in window and ToyBox Rack provides <strong>Save</strong> and <strong>Load</strong>
+          buttons for cross-platform <code>.toyspreset</code> files on disk. Files are organised automatically
+          by each plug-in's slug so your library stays tidy and portable between macOS, Windows, and Linux.
+        </p>
+        <div class="table-wrap" role="region" aria-label="User preset folders" tabindex="0">
+          <table>
+            <caption>Default user preset folders</caption>
+            <thead>
+              <tr>
+                <th scope="col">Platform</th>
+                <th scope="col">Folder Path</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">macOS &amp; Linux</th>
+                <td><code>~/Documents/Toys/Presets/&lt;slug&gt;/*.toyspreset</code></td>
+              </tr>
+              <tr>
+                <th scope="row">Windows</th>
+                <td><code>Documents\Toys\Presets\&lt;slug&gt;\*.toyspreset</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Example slugs include <code>guillotine</code>, <code>gremlindeluxe</code>, <code>echokid</code>,
+          <code>ultraplate</code>, <code>alterkid</code>, <code>klangq</code>, and <code>toyboxrack</code>.
+        </p>
+      </section>
+
+      <section id="sidechain" class="doc-section" tabindex="-1">
+        <h2><span class="sec-num">07</span> External Sidechain Routing</h2>
+        <p>
+          Five TOYS processors expose an optional stereo <strong>Sidechain</strong> input bus. It is disabled by
+          default for zero CPU overhead; enable and route a trigger track (such as a kick drum, snare, or lead
+          vocal) from your DAW's sidechain menu. When no external bus is connected, detectors follow the main input.
+        </p>
+        <div class="table-wrap" role="region" aria-label="External sidechain plug-ins" tabindex="0">
+          <table>
+            <caption>Plug-ins with an external stereo Sidechain bus</caption>
+            <thead>
+              <tr>
+                <th scope="col">Plug-in</th>
+                <th scope="col">Code</th>
+                <th scope="col">Sidechain Target</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Gremlin Deluxe</th>
+                <td><code>TyGd</code></td>
+                <td>External program limiter / SmashGate detector</td>
+              </tr>
+              <tr>
+                <th scope="row">EchoKid</th>
+                <td><code>TyEk</code></td>
+                <td>Auto-Duck detector (ducks delay tails against dry audio or an external key)</td>
+              </tr>
+              <tr>
+                <th scope="row">UltraPlate</th>
+                <td><code>TyUp</code></td>
+                <td>Auto-Decay detector (tightens plate decay during busy passages)</td>
+              </tr>
+              <tr>
+                <th scope="row">FreakFilter 1</th>
+                <td><code>TyF1</code></td>
+                <td>Envelope follower trigger in <em>Env Up</em> / <em>Env Down</em> modes</td>
+              </tr>
+              <tr>
+                <th scope="row">FreakFilter 2</th>
+                <td><code>TyF2</code></td>
+                <td>Envelope follower trigger in <em>Env Up</em> / <em>Env Down</em> modes</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="midi-harmony" class="doc-section" tabindex="-1">
+        <h2><span class="sec-num">08</span> MIDI Harmony &amp; Pitch Tracking (<code>AlterKid</code>)</h2>
+        <p>
+          <strong>AlterKid</strong> (<code>TyAk</code>) is the only processor in the suite that declares
+          <code>NEEDS_MIDI_INPUT</code>. Route MIDI notes from a keyboard or MIDI track into AlterKid's plug-in
+          slot to drive vocal pitch directly.
+        </p>
+        <ul>
+          <li><strong>Transpose:</strong> Free ±12 st pitch shifting with independent ±12 st Formant control (or <strong>Link</strong> them together for tape-speed character).</li>
+          <li><strong>Quantize:</strong> Hard-tune pitch snapping using the X-MOD <strong>Scale Lock</strong> selector (<code>Chromatic</code>, <code>Major</code>, or <code>Minor</code>).</li>
+          <li><strong>Robot:</strong> Locks the tracked vocal to incoming MIDI notes (monophonic vocoder/talkbox-style harmony) using the decimated YIN pitch tracker and 9-band Bark formant preservation.</li>
+          <li><strong>Twin Harmony:</strong> Adds a second harmony voice (<code>Off</code>, <code>-12 st</code>, <code>+7 st</code>, or <code>+12 st</code>) blended with <strong>Twin Mix</strong>.</li>
+          <li><strong>Latency note:</strong> AlterKid reports ~1104 samples of PDC latency at 48 kHz so your DAW keeps vocals tightly aligned with drums and instruments.</li>
+        </ul>
+      </section>
+
+      <section id="patch-json" class="doc-section" tabindex="-1">
+        <h2><span class="sec-num">09</span> Web Studio Patch JSON</h2>
+        <p>
+          In the browser WebAssembly Studio, click <strong>Patch JSON</strong> in the header bar to export or
+          import patches as plain JSON. The dialog supports both full <strong>ToyBox Rack</strong> chains and
+          <strong>Single Toy Pedestal</strong> presets (<code>"kind": "toys-single-preset"</code>); importing a
+          patch automatically switches to the matching view and clamps out-of-range values safely.
+        </p>
+        <pre role="region" aria-label="Example single-toy Patch JSON structure" tabindex="0"><code>{
+  "kind": "toys-single-preset",
+  "toy": "guillotine",
+  "name": "Beefy Drum Bus",
+  "params": [2, 5.2, 0, 45, 1, 0.1, 14500, 0, 0, 1, 0.65, 0.25, -0.55, 1]
+}</code></pre>
+        <p>
+          Here <code>toy</code> is the plug-in slug (such as <code>guillotine</code>), <code>name</code> is an
+          optional preset label, and <code>params</code> is the positional array of numeric parameter values in
+          catalogue order (values outside a parameter's range are clamped automatically). When sharing a rack
+          chain, export while in <strong>ToyBox Rack</strong> mode to capture global I/O, Conditioned Recycle
+          loop settings, Macro Morph, and all active slot parameters in order.
+        </p>
+      </section>
+
+      <section id="reporting" class="doc-section" tabindex="-1">
+        <h2><span class="sec-num">10</span> Feedback, Bug Reports &amp; Automatic Crash Privacy</h2>
+        <p>
+          Every native TOYS plug-in window and the ToyBox Rack has a one-click <strong>Report</strong> button in
+          its top header bar. Use it whenever something sounds wrong, behaves unexpectedly, or you want to share
+          a suggestion.
+        </p>
+        <ul>
+          <li><strong>What gets attached automatically:</strong> The build line (<code>TOYS v1.0.0-beta  build &lt;N&gt; (&lt;sha&gt;)</code>), plug-in name/slug/code/format (<code>VST3</code>, <code>AU</code>, or <code>CLAP</code>), host/DAW name, OS version, CPU model/cores, RAM, sample rate, block size, channel count, sidechain/bypass/PDC state, active preset or ToyBox Rack state, and the last 16 timestamped UI actions.</li>
+          <li><strong>Privacy &amp; <code>~/</code> scrubbing:</strong> No audio buffers, DAW project files, or credentials are collected. Your home-directory prefix is scrubbed as <code>~/</code> in host paths before anything leaves your computer. Click <strong>Copy Diagnostics</strong> inside the overlay to inspect the exact text before pressing <strong>Send</strong>.</li>
+          <li><strong>Optional Reply-To:</strong> Add your email address only if you would like a reply. Leave it blank to report anonymously.</li>
+          <li><strong>Plain source builds:</strong> Reporting is opt-in (<code>TOYS_REPORT_SERVER=""</code> and <code>TOYS_AUTO_CRASH_REPORT=0</code> by default), so public source forks do not phone home unless explicitly configured.</li>
+        </ul>
+
+        <div class="callout callout--alert">
+          <strong>Automatic crash reporting (beta builds):</strong> If a TOYS plug-in crashes, a lightweight
+          module-scoped handler saves the crash stack and diagnostic snapshot locally and attempts an immediate
+          detached upload in the background — even if you never click <strong>Report</strong>. Home-directory paths
+          are scrubbed as <code>~/</code>. If you are offline when a crash occurs, pending reports wait on disk and
+          retry silently on the next plug-in load (using an atomic claim so multiple simultaneous plug-ins never
+          double-send).
+        </div>
+
+        <p>Local crash report folders:</p>
+        <ul>
+          <li><strong>macOS:</strong> <code>~/Library/Application Support/Toys/CrashReports/</code></li>
+          <li><strong>Windows:</strong> <code>%APPDATA%\Toys\CrashReports\</code></li>
+          <li><strong>Linux:</strong> <code>~/.local/share/Toys/CrashReports/</code></li>
+        </ul>
+        <p>
+          As this is beta software, it comes with no warranty — please keep backups of your sessions.
+        </p>
+      </section>
+
+      <section id="licences" class="doc-section" tabindex="-1">
+        <h2><span class="sec-num">11</span> Licences &amp; Trademarks</h2>
+        <p>
+          TOYS Audio Suite is licensed under the <strong>GNU Affero General Public License v3.0 (AGPL-3.0)</strong>.
+          Full verbatim licence terms and third-party notices (JUCE 9.0.6, Steinberg VST 3.8 SDK,
+          <code>clap-juce-extensions</code>, CLAP, Apple AudioUnitSDK, and Web Studio fonts) are installed right
+          next to this guide in <code>Third-party licences.txt</code>.
+        </p>
+        <p>
+          Source repository: <a href="https://github.com/simon-lowes/Toys" target="_blank" rel="noopener noreferrer">github.com/simon-lowes/Toys</a>.
+        </p>
+        <p>
+          VST is a registered trademark of Steinberg Media Technologies GmbH. Audio Units is a trademark of Apple Inc.
+        </p>
+      </section>
+    </main>
+  </div>
+
+  <footer class="guide-footer">
+    <span>TOYS Audio Suite · Offline Documentation · Keep backups of your sessions during beta testing.</span>
+    <span class="build-line">v1.0.0-beta &nbsp;build &lt;N&gt; (&lt;sha&gt;)</span>
+  </footer>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // Instant offline catalog filter
+      const searchInput = document.getElementById('plugin-search');
+      const countEl = document.getElementById('plugin-count');
+      const cards = Array.from(document.querySelectorAll('.plugin-card'));
+      const groups = Array.from(document.querySelectorAll('.plugin-group'));
+
+      if (searchInput && countEl && cards.length > 0) {
+        const updateFilter = () => {
+          const q = searchInput.value.trim().toLowerCase();
+          let visible = 0;
+
+          cards.forEach((card) => {
+            const match = !q || card.textContent.toLowerCase().includes(q);
+            card.hidden = !match;
+            if (match) visible += 1;
+          });
+
+          groups.forEach((group) => {
+            const anyVisible = group.querySelector('.plugin-card:not([hidden])') !== null;
+            group.hidden = !anyVisible;
+          });
+
+          countEl.textContent = q
+            ? `Showing ${visible} of ${cards.length} plug-ins matching "${searchInput.value.trim()}"`
+            : `Showing ${cards.length} of ${cards.length} plug-ins`;
+        };
+
+        searchInput.addEventListener('input', updateFilter);
+      }
+
+      // Scrollspy: native scroll-target-group + aria-current sync, with IntersectionObserver fallback
+      const navLinks = Array.from(document.querySelectorAll('.toc-list a'));
+      const sections = Array.from(document.querySelectorAll('main section[id]'));
+
+      if (navLinks.length > 0 && sections.length > 0) {
+        const supportsScrollTargetGroup =
+          typeof CSS !== 'undefined' &&
+          typeof CSS.supports === 'function' &&
+          CSS.supports('scroll-target-group: auto');
+
+        if (supportsScrollTargetGroup) {
+          const syncAriaCurrent = () => {
+            const current = document.querySelector('.toc-list a:target-current');
+            navLinks.forEach((link) => {
+              link.setAttribute('aria-current', link === current ? 'true' : 'false');
+            });
+          };
+          syncAriaCurrent();
+          document.addEventListener('scrollend', syncAriaCurrent);
+          window.addEventListener('hashchange', syncAriaCurrent);
+        } else if ('IntersectionObserver' in window) {
+          const observer = new IntersectionObserver(
+            (entries) => {
+              entries.forEach((entry) => {
+                if (!entry.isIntersecting) return;
+                const id = entry.target.getAttribute('id');
+                navLinks.forEach((link) => {
+                  const isActive = link.getAttribute('href') === `#${id}`;
+                  link.classList.toggle('target-current', isActive);
+                  link.setAttribute('aria-current', isActive ? 'true' : 'false');
+                });
+              });
+            },
+            { rootMargin: '-35% 0px -55% 0px', threshold: 0 }
+          );
+          sections.forEach((section) => observer.observe(section));
+        }
+      }
+    })();
+  </script>
+</body>
+</html>

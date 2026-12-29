@@ -1,0 +1,23 @@
+Welcome to TOYS
+===============
+
+This installer adds the TOYS audio plug-in suite to your Mac: 22 individual
+creative processors plus the 8-slot modular ToyBox Rack (23 plug-ins in total).
+
+All plug-ins are universal binaries for Apple Silicon and Intel Macs running
+macOS 11 or later. Formats included in this installer are Audio Unit (AU), VST3
+and CLAP. There is no AAX (Pro Tools) or VST2 build in this release.
+
+Choose Customise (Customize on a US-English Mac) if you would like to leave out
+any format or the offline documentation:
+
+  - Audio Unit (AU):  /Library/Audio/Plug-Ins/Components/
+  - VST3:             /Library/Audio/Plug-Ins/VST3/Toys/
+  - CLAP:             /Library/Audio/Plug-Ins/CLAP/Toys/
+  - Documentation:    /Library/Application Support/Toys/
+
+Any earlier TOYS build installed in those locations will be removed cleanly
+before the new files are copied. Your DAW projects and other plug-in vendors
+are not touched.
+
+As this is a beta, please keep backups of your sessions.
