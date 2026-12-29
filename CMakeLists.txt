@@ -118,6 +118,15 @@ if(TOYS_BUILD_PLUGINS)
     # Category G — Master Multi-Effect Chaining Rack
     toys_add_plugin(TARGET ToysToyBoxRack    ENUM_NAME ToyBoxRack    PRODUCT_NAME "ToyBox Rack"    SLUG toyboxrack    PLUGIN_CODE TyRk VST3_CAT "Fx"             CLAP_FEATURES audio-effect multi-effects)
 
+    if(TOYS_BUILD_TESTS)
+        add_executable(toys_test_telemetry tests/test_telemetry.cpp)
+        target_link_libraries(toys_test_telemetry PRIVATE
+            toys_juce_shared
+            juce::juce_recommended_config_flags
+        )
+        add_test(NAME Telemetry COMMAND toys_test_telemetry)
+    endif()
+
     if(TOYS_BUILD_TESTS AND UNIX AND NOT APPLE)
         add_executable(toys_validate_plugins tests/validate_plugins.cpp)
         target_include_directories(toys_validate_plugins PRIVATE
