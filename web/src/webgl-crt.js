@@ -1,13 +1,15 @@
 /**
- * TOYS WebGL2 GPU CRT Optics & Phosphor Post-Processor
- * Zero-dependency ES module providing subtle optical barrel curvature,
- * 9-tap multi-ring phosphor halation bloom, aperture-grille/scanline texture,
- * cursor-tracking anti-reflective glass coating sheen, inner bezel vignette,
- * and frame-rate-independent phosphor persistence via ping-pong FBOs.
+ * TOYS WebGL2 GPU CRT Optics, Live FFT Spectrum & Oscilloscope Post-Processor
+ * Zero-dependency ES module running on the client GPU (WebGL2 GLSL ES 3.00):
+ *  - Live 64-bin perceptual log-frequency post-FX FFT spectrum (uAccent + warm gold peak caps)
+ *  - Live pre-FX ghost spectrum hairline contour behind post-FX energy
+ *  - Glowing anti-aliased SDF phosphor oscilloscope beam tracking live audio waveform
+ *  - Multi-frame ping-pong FBO phosphor persistence decay
+ *  - Wide 2-ring 9-tap phosphor halation bloom
+ *  - Subtle optical barrel curvature (k = 0.022), RGB aperture grille, scanlines,
+ *    curved convex glass diagonal specular reflection & cursor-tracking sheen
  *
- * Designed to composite cleanly over a live 2D canvas without double-alpha
- * muddiness; on WebGL2 unavailability, shader error, or context loss it removes
- * itself and returns an inert controller so the 2D canvas remains visible.
+ * Gracefully removes itself and returns an inert controller if WebGL2 is unavailable.
  */
 
 const VERT_SRC = `#version 300 es
@@ -22,7 +24,7 @@ void main() {
 }
 `;
 
-// Pass 1: Phosphor persistence decay (bright energy only so dark UI/text stays crisp)
+// Pass 1: Multi-frame phosphor persistence (bright energy only so dark UI stays razor sharp)
 const PERSIST_FRAG_SRC = `#version 300 es
 precision highp float;
 
@@ -45,13 +47,13 @@ void main() {
   }
   vec3 prev = texture(uPrev, vUv).rgb;
   float prevL = luma(prev);
-  float brightMask = smoothstep(0.20, 0.62, prevL);
+  float brightMask = smoothstep(0.14, 0.58, prevL);
   vec3 trail = prev * (uPersist * brightMask);
   fragColor = vec4(max(curr, trail), 1.0);
 }
 `;
 
-// Pass 2: Full optical CRT composite (micro-refraction, 9-tap bloom, grille, sheen, vignette)
+// Pass 2: Full GPU CRT + Live FFT Spectrum + Phosphor Oscilloscope + Wide Halation Bloom
 const CRT_FRAG_SRC = `#version 300 es
 precision highp float;
 
@@ -59,11 +61,13 @@ in vec2 vUv;
 out vec4 fragColor;
 
 uniform sampler2D uFrame;
+uniform sampler2D uAudio; // 256x3 LUMINANCE: row0=outFFT, row1=inFFT, row2=wave
 uniform vec2 uTexelSize;
 uniform vec3 uAccent;
 uniform vec2 uCursor;
 uniform float uDpr;
 uniform float uReducedMotion;
+uniform float uAudioEnergy;
 
 float luma(vec3 c) {
   return dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -71,7 +75,7 @@ float luma(vec3 c) {
 
 vec3 extractBright(vec3 c) {
   float l = luma(c);
-  float w = smoothstep(0.28, 0.88, l);
+  float w = smoothstep(0.22, 0.85, l);
   return c * w;
 }
 
@@ -81,65 +85,125 @@ vec2 barrelUv(vec2 uv, float k) {
   return c * (1.0 + k * r2 * 2.0) + 0.5;
 }
 
-void main() {
-  // Ultra-subtle optical glass curvature micro-refraction (k = 0.012 keeps handles aligned)
-  vec2 uv = barrelUv(vUv, 0.012);
+vec3 renderAudioOverlay(vec2 uv) {
+  if (uAudioEnergy <= 0.003) return vec3(0.0);
 
-  // Clean outer bezel mask when curvature nudges corner pixels slightly outside [0, 1]
+  // Exclude outer left/right meter gutters subtly so LED bars stay crystal clear
+  float hMask = smoothstep(0.03, 0.09, uv.x) * (1.0 - smoothstep(0.91, 0.97, uv.x));
+  float vPlot = clamp((uv.y - 0.06) / 0.86, 0.0, 1.0);
+
+  // 64 discrete glowing phosphor LED spectrum columns mapped to row 0 (post) & row 1 (pre)
+  float colF = uv.x * 64.0;
+  float colFrac = fract(colF);
+  float colCenter = (floor(colF) + 0.5) / 64.0;
+  float barGap = smoothstep(0.09, 0.22, colFrac) * (1.0 - smoothstep(0.78, 0.91, colFrac));
+
+  float outMag = pow(texture(uAudio, vec2(colCenter, 0.1667)).r, 1.25);
+  float inMag = pow(texture(uAudio, vec2(colCenter, 0.5000)).r, 1.25);
+  float barHeight = outMag * 0.62;
+  float inHeight = inMag * 0.62;
+
+  // Segmented phosphor bar body
+  float inBar = step(vPlot, barHeight) * barGap;
+  float segMod = 0.72 + 0.28 * step(0.22, fract(vPlot * 28.0));
+  vec3 warmGold = vec3(0.96, 0.74, 0.34);
+  vec3 ivoryCore = vec3(1.0, 0.95, 0.84);
+  vec3 barTint = mix(uAccent * 0.88, warmGold, smoothstep(0.32, 0.62, vPlot));
+  float barFillAlpha = mix(0.10, 0.30, smoothstep(0.0, max(0.05, barHeight), vPlot));
+  vec3 col = barTint * (inBar * segMod * barFillAlpha);
+
+  // Bright peak tip cap on every active FFT column
+  float peakDist = abs(vPlot - barHeight);
+  float peakCap = smoothstep(0.018, 0.002, peakDist) * barGap * step(0.015, outMag);
+  col += ivoryCore * (peakCap * 0.42);
+
+  // Pre-FX ghost spectrum hairline contour behind post-FX spectrum
+  float inLine = smoothstep(0.012, 0.002, abs(vPlot - inHeight)) * step(0.015, inMag);
+  col += vec3(0.82, 0.86, 0.84) * (inLine * 0.16);
+
+  // Glowing SDF phosphor oscilloscope beam sweeping across CRT centerline
+  float waveSample = texture(uAudio, vec2(uv.x, 0.8333)).r * 2.0 - 1.0;
+  float waveY = 0.50 + waveSample * 0.34;
+  float distW = abs(uv.y - waveY);
+  float beamCore = smoothstep(0.0085, 0.0012, distW);
+  float beamHalo = exp(-distW * 42.0);
+  float energyGain = clamp(0.35 + uAudioEnergy * 1.4, 0.35, 1.0);
+  vec3 beamTint = mix(uAccent, ivoryCore, 0.52);
+  col += beamTint * (beamCore * 0.44 + beamHalo * 0.12) * energyGain;
+
+  return col * hMask;
+}
+
+void main() {
+  // Subtle real optical glass barrel curvature (k = 0.022 keeps handles intuitive & aligned)
+  vec2 uv = barrelUv(vUv, 0.022);
+
   vec2 edge = abs(uv - 0.5) * 2.0;
   float maxEdge = max(edge.x, edge.y);
-  float frameMask = 1.0 - smoothstep(0.992, 1.008, maxEdge);
+  float frameMask = 1.0 - smoothstep(0.988, 1.008, maxEdge);
   vec2 clampedUv = clamp(uv, 0.0, 1.0);
 
   vec3 baseCol = texture(uFrame, clampedUv).rgb;
 
-  // 9-tap multi-ring phosphor halation bloom (center + 4 inner diagonal + 4 outer cardinal)
-  vec2 tIn = uTexelSize * 1.6;
-  vec2 tOut = uTexelSize * 4.2;
+  // Blend GPU FFT spectrum & phosphor oscilloscope behind foreground text/handles so labels stay crisp
+  vec3 audioGpu = renderAudioOverlay(clampedUv);
+  float fgMask = 1.0 - smoothstep(0.28, 0.72, luma(baseCol));
+  vec3 sceneCol = baseCol + audioGpu * mix(0.28, 1.0, fgMask);
 
-  vec3 bloomSum = extractBright(baseCol) * 0.24;
-  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2( tIn.x,  tIn.y), 0.0, 1.0)).rgb) * 0.14;
-  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2(-tIn.x,  tIn.y), 0.0, 1.0)).rgb) * 0.14;
-  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2( tIn.x, -tIn.y), 0.0, 1.0)).rgb) * 0.14;
-  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2(-tIn.x, -tIn.y), 0.0, 1.0)).rgb) * 0.14;
+  // Wide 2-ring 9-tap phosphor halation bloom (tight core + wide optical tube glow)
+  vec2 tIn = uTexelSize * 2.4;
+  vec2 tOut = uTexelSize * 7.2;
 
-  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2( tOut.x,  0.0), 0.0, 1.0)).rgb) * 0.09;
-  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2(-tOut.x,  0.0), 0.0, 1.0)).rgb) * 0.09;
-  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2( 0.0,  tOut.y), 0.0, 1.0)).rgb) * 0.09;
-  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2( 0.0, -tOut.y), 0.0, 1.0)).rgb) * 0.09;
+  vec3 bloomSum = extractBright(sceneCol) * 0.24;
+  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2( tIn.x,  tIn.y), 0.0, 1.0)).rgb) * 0.13;
+  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2(-tIn.x,  tIn.y), 0.0, 1.0)).rgb) * 0.13;
+  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2( tIn.x, -tIn.y), 0.0, 1.0)).rgb) * 0.13;
+  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2(-tIn.x, -tIn.y), 0.0, 1.0)).rgb) * 0.13;
 
-  // Soft accent halation + warm ivory tungsten filament core
+  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2( tOut.x,  0.0), 0.0, 1.0)).rgb) * 0.085;
+  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2(-tOut.x,  0.0), 0.0, 1.0)).rgb) * 0.085;
+  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2( 0.0,  tOut.y), 0.0, 1.0)).rgb) * 0.085;
+  bloomSum += extractBright(texture(uFrame, clamp(clampedUv + vec2( 0.0, -tOut.y), 0.0, 1.0)).rgb) * 0.085;
+
+  // Add subtle bloom bleed from live FFT/waveform energy
+  bloomSum += extractBright(audioGpu) * 0.52;
+
   float bLuma = luma(bloomSum);
   vec3 warmIvory = vec3(1.0, 0.955, 0.855);
-  vec3 tintedBloom = mix(bloomSum, bloomSum * (uAccent * 1.15 + vec3(0.20)), 0.42);
-  tintedBloom += warmIvory * (max(bLuma - 0.32, 0.0) * 0.16);
-  float bloomGain = mix(0.32, 0.22, uReducedMotion);
+  vec3 tintedBloom = mix(bloomSum, bloomSum * (uAccent * 1.18 + vec3(0.20)), 0.45);
+  tintedBloom += warmIvory * (max(bLuma - 0.24, 0.0) * 0.24);
+  float bloomGain = mix(0.62, 0.34, uReducedMotion);
 
   // Fine horizontal scanlines + subtle physical-pixel RGB aperture grille
   float dpr = max(1.0, uDpr);
-  float scanPitch = 3.14159265 / max(1.0, dpr * 0.9);
-  float scan = 1.0 - 0.045 * (0.5 - 0.5 * cos(gl_FragCoord.y * scanPitch));
+  float scanPitch = 3.14159265 / max(1.0, dpr * 0.92);
+  float scan = 1.0 - 0.075 * (0.5 - 0.5 * cos(gl_FragCoord.y * scanPitch));
 
   float sub = mod(floor(gl_FragCoord.x), 3.0);
   vec3 grille = vec3(
-    sub < 0.5 ? 1.016 : 0.992,
-    (sub >= 0.5 && sub < 1.5) ? 1.016 : 0.992,
-    sub >= 1.5 ? 1.016 : 0.992
+    sub < 0.5 ? 1.028 : 0.986,
+    (sub >= 0.5 && sub < 1.5) ? 1.028 : 0.986,
+    sub >= 1.5 ? 1.028 : 0.986
   );
 
-  // Crisp inner CRT bezel vignette
+  // Deep sculpted CRT inner bezel vignette
   vec2 vPos = (vUv - 0.5) * 2.0;
-  float vigDist = dot(vPos * vec2(0.86, 0.94), vPos * vec2(0.86, 0.94));
-  float vignette = 1.0 - smoothstep(0.58, 1.88, vigDist) * 0.24;
+  float vigDist = dot(vPos * vec2(0.84, 0.92), vPos * vec2(0.84, 0.92));
+  float vignette = 1.0 - smoothstep(0.50, 1.85, vigDist) * 0.34;
 
-  // Cursor-tracking anti-reflective glass coating sheen (anchored toward 315 deg studio key light)
-  vec2 sheenCenter = mix(vec2(0.28, 0.78), clamp(uCursor, 0.0, 1.0), 0.28);
-  vec2 dSheen = (vUv - sheenCenter) * vec2(0.75, 1.28);
-  float sheen = exp(-dot(dSheen, dSheen) * 5.2) * 0.048;
+  // Diagonal curved convex glass reflection ribbon + cursor-tracking studio sheen
+  float diag = vUv.x * 0.72 + (1.0 - vUv.y) * 0.95;
+  float glassRibbon = exp(-pow((diag - 0.56) * 4.4, 2.0)) * 0.055;
+  float rimCatch = smoothstep(0.82, 0.99, vUv.y) * (1.0 - smoothstep(0.45, 0.95, vUv.x)) * 0.08;
+  vec2 sheenCenter = mix(vec2(0.24, 0.80), clamp(uCursor, 0.0, 1.0), 0.25);
+  vec2 dSheen = (vUv - sheenCenter) * vec2(0.75, 1.25);
+  float sheen = exp(-dot(dSheen, dSheen) * 4.8) * 0.062;
   vec3 arTint = mix(vec3(1.0, 0.97, 0.90), vec3(0.84, 0.93, 0.95), clamp(vUv.x * 0.55 + (1.0 - vUv.y) * 0.45, 0.0, 1.0));
 
-  vec3 glassCol = (baseCol * grille * scan * vignette) + (tintedBloom * bloomGain) + (arTint * sheen);
-  vec3 bezelCol = vec3(0.028, 0.031, 0.034);
+  vec3 glassCol = (sceneCol * grille * scan * vignette)
+    + (tintedBloom * bloomGain)
+    + (arTint * (sheen + glassRibbon + rimCatch));
+  vec3 bezelCol = vec3(0.024, 0.027, 0.030);
   vec3 outRgb = mix(bezelCol, glassCol, frameMask);
 
   fragColor = vec4(clamp(outRgb, 0.0, 1.0), 1.0);
@@ -151,7 +215,7 @@ function clamp(v, lo, hi) {
 }
 
 function parseHexColor(hex) {
-  if (!hex || typeof hex !== 'string') return [0.831, 0.549, 0.220]; // #d48c38
+  if (!hex || typeof hex !== 'string') return [0.831, 0.549, 0.220];
   const clean = hex.replace('#', '').trim();
   const full = clean.length === 3
     ? clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2]
@@ -168,6 +232,8 @@ function makeInertOverlay() {
     setAccent() {},
     setCursor() {},
     setReducedMotion() {},
+    setAudioData() {},
+    getGpuStats: () => ({ active: false, liveAudioFrames: 0, maxSpectrumEnergy: 0 }),
     compositeFrame() {},
     resize() {},
     destroy() {},
@@ -227,7 +293,7 @@ function createConfiguredTexture(gl, w, h) {
 }
 
 /**
- * Creates a WebGL2 GPU CRT optics & phosphor post-processing overlay over sourceCanvas.
+ * Creates a WebGL2 GPU CRT optics, live FFT spectrum & oscilloscope overlay over sourceCanvas.
  * @param {HTMLCanvasElement} sourceCanvas
  */
 export function createWebGlCrtOverlay(sourceCanvas) {
@@ -246,9 +312,7 @@ export function createWebGlCrtOverlay(sourceCanvas) {
       parent.style.position = 'relative';
       changedParentPosition = true;
     }
-  } catch (_) {
-    // Proceed without forcing position if getComputedStyle fails
-  }
+  } catch (_) { /* noop */ }
 
   const restoreParentPosition = () => {
     if (changedParentPosition && parent) {
@@ -301,33 +365,43 @@ export function createWebGlCrtOverlay(sourceCanvas) {
   let pxW = Math.max(1, Math.round(curW * curDpr));
   let pxH = Math.max(1, Math.round(curH * curDpr));
   let accentRgb = parseHexColor('#d48c38');
-  let cursorNx = 0.35;
-  let cursorNy = 0.72;
+  let cursorNx = 0.28;
+  let cursorNy = 0.76;
   let reducedMotion = window.matchMedia
     ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
     : false;
 
-  // WebGL resources
+  // Live audio GPU texture backing (256x3 LUMINANCE)
+  const audioData = new Uint8Array(256 * 3);
+  audioData.fill(0);
+  audioData.fill(128, 512, 768);
+  let audioDirty = true;
+  let audioEnergy = 0;
+  let liveAudioFrames = 0;
+  let maxSpectrumEnergy = 0;
+
   let vao = null;
   let vbo = null;
   let persistProg = null;
   let crtProg = null;
   let srcTex = null;
+  let audioTex = null;
   let pingTex = [null, null];
   let pingFbo = [null, null];
   let pingIdx = 0;
   let hasPrevFrame = false;
 
-  // Uniform locations
   let uPersistSrc = null;
   let uPersistPrev = null;
   let uPersistAmt = null;
   let uCrtFrame = null;
+  let uCrtAudio = null;
   let uCrtTexel = null;
   let uCrtAccent = null;
   let uCrtCursor = null;
   let uCrtDpr = null;
   let uCrtReduced = null;
+  let uCrtEnergy = null;
 
   const disposeGlResources = () => {
     ready = false;
@@ -337,12 +411,14 @@ export function createWebGlCrtOverlay(sourceCanvas) {
       persistProg = null;
       crtProg = null;
       srcTex = null;
+      audioTex = null;
       pingTex = [null, null];
       pingFbo = [null, null];
       return;
     }
     try {
       if (srcTex) gl.deleteTexture(srcTex);
+      if (audioTex) gl.deleteTexture(audioTex);
       for (let i = 0; i < 2; i += 1) {
         if (pingTex[i]) gl.deleteTexture(pingTex[i]);
         if (pingFbo[i]) gl.deleteFramebuffer(pingFbo[i]);
@@ -351,14 +427,13 @@ export function createWebGlCrtOverlay(sourceCanvas) {
       if (vao) gl.deleteVertexArray(vao);
       if (persistProg) gl.deleteProgram(persistProg);
       if (crtProg) gl.deleteProgram(crtProg);
-    } catch (_) {
-      // Ignore deletion errors during teardown
-    }
+    } catch (_) { /* noop */ }
     vao = null;
     vbo = null;
     persistProg = null;
     crtProg = null;
     srcTex = null;
+    audioTex = null;
     pingTex = [null, null];
     pingFbo = [null, null];
   };
@@ -377,8 +452,7 @@ export function createWebGlCrtOverlay(sourceCanvas) {
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-      const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-      if (status !== gl.FRAMEBUFFER_COMPLETE) {
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
         gl.deleteTexture(tex);
         gl.deleteFramebuffer(fbo);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -411,11 +485,13 @@ export function createWebGlCrtOverlay(sourceCanvas) {
       uPersistAmt = gl.getUniformLocation(persistProg, 'uPersist');
 
       uCrtFrame = gl.getUniformLocation(crtProg, 'uFrame');
+      uCrtAudio = gl.getUniformLocation(crtProg, 'uAudio');
       uCrtTexel = gl.getUniformLocation(crtProg, 'uTexelSize');
       uCrtAccent = gl.getUniformLocation(crtProg, 'uAccent');
       uCrtCursor = gl.getUniformLocation(crtProg, 'uCursor');
       uCrtDpr = gl.getUniformLocation(crtProg, 'uDpr');
       uCrtReduced = gl.getUniformLocation(crtProg, 'uReducedMotion');
+      uCrtEnergy = gl.getUniformLocation(crtProg, 'uAudioEnergy');
 
       vao = gl.createVertexArray();
       vbo = gl.createBuffer();
@@ -425,20 +501,25 @@ export function createWebGlCrtOverlay(sourceCanvas) {
       }
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      gl.bufferData(
-        gl.ARRAY_BUFFER,
-        new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
-        gl.STATIC_DRAW,
-      );
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
       gl.bindVertexArray(null);
 
       srcTex = createConfiguredTexture(gl, 0, 0);
-      if (!srcTex) {
+      audioTex = gl.createTexture();
+      if (!srcTex || !audioTex) {
         disposeGlResources();
         return false;
       }
+      gl.bindTexture(gl.TEXTURE_2D, audioTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 256, 3, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, audioData);
+      audioDirty = false;
 
       overlay.width = pxW;
       overlay.height = pxH;
@@ -487,6 +568,26 @@ export function createWebGlCrtOverlay(sourceCanvas) {
     return makeInertOverlay();
   }
 
+  function setAudioData(outBins64, inBins64, wave256, energy = 0) {
+    if (destroyed) return;
+    if (outBins64 && outBins64.length >= 64) {
+      for (let i = 0; i < 64; i += 1) {
+        const vOut = outBins64[i];
+        const vIn = inBins64 && inBins64.length >= 64 ? inBins64[i] : 0;
+        const base = i * 4;
+        audioData[base] = audioData[base + 1] = audioData[base + 2] = audioData[base + 3] = vOut;
+        audioData[256 + base] = audioData[256 + base + 1] = audioData[256 + base + 2] = audioData[256 + base + 3] = vIn;
+      }
+    }
+    if (wave256 && wave256.length >= 256) {
+      audioData.set(wave256.subarray(0, 256), 512);
+    }
+    audioEnergy = clamp(Number(energy) || 0, 0, 1);
+    if (audioEnergy > maxSpectrumEnergy) maxSpectrumEnergy = audioEnergy;
+    if (audioEnergy > 0.005) liveAudioFrames += 1;
+    audioDirty = true;
+  }
+
   function resize(w, h, dpr = 1) {
     if (destroyed) return;
     const nextW = Math.max(1, Math.round(Number(w) || 1));
@@ -524,17 +625,23 @@ export function createWebGlCrtOverlay(sourceCanvas) {
       const readIdx = pingIdx;
       const writeIdx = 1 - pingIdx;
 
-      // Upload live 2D canvas into source texture (flip Y so UV (0,0) is bottom-left)
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, srcTex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sourceCanvas);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
 
-      // Compute subtle phosphor persistence (disabled under reduced motion or idle/static frames)
+      if (audioDirty && audioTex) {
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, audioTex);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 3, gl.LUMINANCE, gl.UNSIGNED_BYTE, audioData);
+        audioDirty = false;
+      }
+
       const safeDt = Number.isFinite(dt) ? dt : 0;
-      const persist = (!reducedMotion && hasPrevFrame && safeDt > 0.001 && safeDt <= 0.08)
-        ? clamp(Math.exp(-safeDt * 68.0), 0.0, 0.30)
+      const persist = (!reducedMotion && hasPrevFrame && safeDt > 0.001 && safeDt <= 0.12)
+        ? clamp(Math.exp(-safeDt * 24.0), 0.0, 0.68)
         : 0.0;
 
       gl.bindVertexArray(vao);
@@ -555,7 +662,7 @@ export function createWebGlCrtOverlay(sourceCanvas) {
       pingIdx = writeIdx;
       hasPrevFrame = true;
 
-      // Pass 2: Full CRT optical composite to screen
+      // Pass 2: Full CRT optical composite + live GPU FFT spectrum & oscilloscope
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -563,11 +670,15 @@ export function createWebGlCrtOverlay(sourceCanvas) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, pingTex[pingIdx]);
       gl.uniform1i(uCrtFrame, 0);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, audioTex);
+      gl.uniform1i(uCrtAudio, 2);
       gl.uniform2f(uCrtTexel, 1 / pxW, 1 / pxH);
       gl.uniform3f(uCrtAccent, accentRgb[0], accentRgb[1], accentRgb[2]);
       gl.uniform2f(uCrtCursor, cursorNx, cursorNy);
       gl.uniform1f(uCrtDpr, curDpr);
       gl.uniform1f(uCrtReduced, reducedMotion ? 1.0 : 0.0);
+      gl.uniform1f(uCrtEnergy, audioEnergy);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
       gl.bindVertexArray(null);
@@ -593,6 +704,14 @@ export function createWebGlCrtOverlay(sourceCanvas) {
     setReducedMotion(flag) {
       reducedMotion = Boolean(flag);
       if (reducedMotion) hasPrevFrame = false;
+    },
+    setAudioData,
+    getGpuStats() {
+      return {
+        active: !destroyed && ready && !contextLost,
+        liveAudioFrames,
+        maxSpectrumEnergy,
+      };
     },
     compositeFrame,
     resize,

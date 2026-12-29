@@ -80,6 +80,14 @@ expect_header 200 /b/t9k4m/ 'X-Robots-Tag' 'noindex,[[:space:]]*nofollow'
 expect 200 image/webp /assets/textures/walnut.webp
 expect 200 image/webp /assets/textures/wrinkle.webp
 expect 200 image/webp /assets/textures/brushed.webp
+expect 200 image/webp /assets/textures/brushed-silver.webp
+expect 200 image/webp /assets/textures/hammered-olive.webp
+expect 200 image/webp /assets/textures/hammertone-slate.webp
+expect 200 image/webp /assets/textures/putty-bronze.webp
+expect 200 image/webp /assets/hardware/knob-bakelite.webp
+expect 200 image/webp /assets/hardware/switch-toggle.webp
+expect 200 image/webp /assets/hardware/vu-frame.webp
+expect 200 font/woff2 /assets/fonts/space-grotesk-normal.woff2
 expect_header 200 /src/main.js 'Cache-Control' 'no-cache|must-revalidate'
 expect_header 200 /src/wasm/toys_dsp.js 'Cache-Control' 'no-cache|must-revalidate'
 expect_header 200 /b/t9k4m/beta.js 'Cache-Control' 'no-cache|must-revalidate'

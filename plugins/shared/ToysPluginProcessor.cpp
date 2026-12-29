@@ -327,6 +327,18 @@ void ToysPluginProcessor::processInternal(juce::AudioBuffer<float>& buffer, juce
             }
         }
 
+        // Push mono-sum output into lock-free ring buffer for live UI FFT/oscilloscope
+        uint32_t wp = vizScopeWrite_.load(std::memory_order_relaxed);
+        bool sawSignal = false;
+        for (int i = 0; i < n; ++i) {
+            const float mono = (numProcCh > 1) ? 0.5f * (chL[i] + chR[i]) : chL[i];
+            if (std::fabs(mono) > 1.0e-5f) sawSignal = true;
+            vizScopeRing_[wp & (kVizScopeSize - 1u)].store(mono, std::memory_order_relaxed);
+            ++wp;
+        }
+        vizScopeWrite_.store(wp, std::memory_order_release);
+        if (sawSignal) vizScopeHasAudio_.store(true, std::memory_order_relaxed);
+
         offset += n;
     }
 
@@ -335,6 +347,19 @@ void ToysPluginProcessor::processInternal(juce::AudioBuffer<float>& buffer, juce
     if (lock.isLocked()) {
         cachedMeters_ = m;
     }
+}
+
+bool ToysPluginProcessor::copyRecentScopeSamples(float* dst512) const noexcept {
+    if (dst512 == nullptr || !vizScopeHasAudio_.load(std::memory_order_relaxed)) return false;
+    const uint32_t wp = vizScopeWrite_.load(std::memory_order_acquire);
+    const uint32_t start = wp - kVizScopeSize;
+    float energy = 0.0f;
+    for (uint32_t i = 0; i < kVizScopeSize; ++i) {
+        const float s = vizScopeRing_[(start + i) & (kVizScopeSize - 1u)].load(std::memory_order_relaxed);
+        dst512[i] = s;
+        energy += std::fabs(s);
+    }
+    return energy > 1.0e-4f;
 }
 
 MeterSnapshot ToysPluginProcessor::getLatestMeters() const noexcept {

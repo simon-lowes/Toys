@@ -4,105 +4,117 @@
    Unified 315° overhead studio key light; strictly zero purple-on-dark.
    ===================================================================== */
 
-/* Shared Surface Base — never clobbered by inline background! */
+/* Shared Surface Base — crisp photoreal 512px texture under translucent studio light */
 .fp-surface {
   --fp-ink: var(--ink-primary);
   --fp-ink-sub: var(--ink-secondary);
   --fp-ink-dim: var(--ink-muted);
-  --fp-rule: rgba(236, 230, 216, 0.14);
-  --fp-well: rgba(8, 9, 11, 0.36);
+  --fp-rule: rgba(236, 230, 216, 0.16);
+  --fp-well: rgba(8, 9, 11, 0.48);
   --fp-accent: var(--accent-warm);
   --panel-top: #2b2f35;
   --panel-bot: #181a1e;
+  --spot-x: 18%;
+  --spot-y: 12%;
   position: relative;
   isolation: isolate;
   color: var(--fp-ink);
   background-color: var(--panel-bot);
   background-image:
-    radial-gradient(125% 95% at 12% 0%, rgba(255, 248, 232, 0.085) 0%, transparent 56%),
-    radial-gradient(100% 80% at 95% 100%, rgba(0, 0, 0, 0.36) 0%, transparent 62%),
-    url("../assets/textures/brushed.webp"),
-    linear-gradient(180deg var(--in-oklab), var(--panel-top) 0%, var(--panel-bot) 100%);
-  background-size: 100% 100%, 100% 100%, 320px 320px, 100% 100%;
-  background-blend-mode: normal, normal, soft-light, normal;
-  box-shadow: var(--bevel-frame);
+    radial-gradient(520px circle at var(--spot-x) var(--spot-y), rgba(255, 246, 224, 0.14) 0%, transparent 62%),
+    radial-gradient(120% 85% at 10% 0%, rgba(255, 248, 232, 0.10) 0%, transparent 55%),
+    radial-gradient(100% 80% at 95% 100%, rgba(0, 0, 0, 0.48) 0%, transparent 62%),
+    linear-gradient(180deg var(--in-oklab), rgba(34, 38, 44, 0.44) 0%, rgba(16, 18, 22, 0.68) 100%),
+    url("../assets/textures/brushed.webp?v=1.0.0-b19");
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 512px 512px;
+  background-blend-mode: normal, normal, normal, normal, normal;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 232, 0.22),
+    inset 1px 0 0 rgba(255, 248, 232, 0.08),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.72),
+    0 2px 6px rgba(0, 0, 0, 0.46);
 }
 
 /* ---------------------------------------------------------------------
-   7 Authentic Industrial Material Recipes
+   7 Authentic Industrial Material Recipes (Seamless 512px Macro Photos)
    --------------------------------------------------------------------- */
 
-/* 1. wrinkle-black — Matte wrinkle-enamel hardware chassis */
+/* 1. wrinkle-black — Matte crinkle-enamel powdercoat chassis */
 .fp-surface[data-finish="wrinkle-black"] {
-  --panel-top: #25272b;
-  --panel-bot: #111215;
+  --panel-top: #26282c;
+  --panel-bot: #101114;
   background-image:
-    radial-gradient(115% 88% at 10% 0%, rgba(255, 246, 228, 0.08) 0%, transparent 54%),
-    radial-gradient(100% 85% at 92% 100%, rgba(0, 0, 0, 0.48) 0%, transparent 65%),
-    url("../assets/textures/wrinkle.webp"),
-    linear-gradient(180deg var(--in-oklab), var(--panel-top) 0%, var(--panel-bot) 100%);
-  background-size: 100% 100%, 100% 100%, 320px 320px, 100% 100%;
-  background-blend-mode: normal, normal, soft-light, normal;
+    radial-gradient(520px circle at var(--spot-x) var(--spot-y), rgba(255, 244, 222, 0.13) 0%, transparent 60%),
+    radial-gradient(115% 88% at 10% 0%, rgba(255, 246, 228, 0.09) 0%, transparent 52%),
+    radial-gradient(100% 85% at 92% 100%, rgba(0, 0, 0, 0.56) 0%, transparent 66%),
+    linear-gradient(180deg var(--in-oklab), rgba(26, 28, 32, 0.36) 0%, rgba(10, 11, 13, 0.62) 100%),
+    url("../assets/textures/wrinkle.webp?v=1.0.0-b19");
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 512px 512px;
 }
 
 /* 2. brushed-anodized-dark — Brushed dark anodized aluminum */
 .fp-surface[data-finish="brushed-anodized-dark"] {
-  --panel-top: #292e34;
+  --panel-top: #2c3138;
   --panel-bot: #15181c;
   background-image:
-    radial-gradient(125% 92% at 15% 0%, rgba(255, 248, 232, 0.1) 0%, transparent 52%),
-    radial-gradient(90% 70% at 88% 100%, rgba(0, 0, 0, 0.34) 0%, transparent 62%),
-    url("../assets/textures/brushed.webp"),
-    linear-gradient(180deg var(--in-oklab), var(--panel-top) 0%, var(--panel-bot) 100%);
-  background-size: 100% 100%, 100% 100%, 320px 320px, 100% 100%;
-  background-blend-mode: normal, normal, overlay, normal;
+    radial-gradient(560px circle at var(--spot-x) var(--spot-y), rgba(255, 248, 232, 0.16) 0%, transparent 60%),
+    radial-gradient(125% 92% at 15% 0%, rgba(255, 248, 232, 0.11) 0%, transparent 52%),
+    radial-gradient(90% 70% at 88% 100%, rgba(0, 0, 0, 0.42) 0%, transparent 62%),
+    linear-gradient(180deg var(--in-oklab), rgba(34, 40, 48, 0.40) 0%, rgba(14, 17, 21, 0.64) 100%),
+    url("../assets/textures/brushed.webp?v=1.0.0-b19");
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 512px 512px;
 }
 
 /* 3. brushed-anodized-silver — Brushed silver pewter (dark etched ink!) */
 .fp-surface[data-finish="brushed-anodized-silver"] {
-  --panel-top: #b8bcc0;
-  --panel-bot: #8c9298;
-  --fp-ink: #17191c;
-  --fp-ink-sub: #2d3136;
-  --fp-ink-dim: #3d4248;
-  --ink-primary: #17191c;
-  --ink-secondary: #2d3136;
-  --ink-muted: #3d4248;
-  --fp-rule: rgba(20, 22, 26, 0.24);
-  --fp-well: rgba(20, 24, 28, 0.14);
-  --hw-ink: #17191c;
-  --hw-ink-muted: #2e3238;
+  --panel-top: #c2c6ca;
+  --panel-bot: #90969c;
+  --fp-ink: #141619;
+  --fp-ink-sub: #262a2f;
+  --fp-ink-dim: #363b42;
+  --ink-primary: #141619;
+  --ink-secondary: #262a2f;
+  --ink-muted: #363b42;
+  --fp-rule: rgba(16, 18, 22, 0.28);
+  --fp-well: rgba(16, 20, 24, 0.18);
+  --hw-ink: #141619;
+  --hw-ink-muted: #262a2f;
   background-image:
-    radial-gradient(120% 80% at 12% 0%, rgba(255, 252, 242, 0.34) 0%, transparent 52%),
-    radial-gradient(90% 80% at 92% 100%, rgba(20, 22, 26, 0.24) 0%, transparent 60%),
-    url("../assets/textures/brushed.webp"),
-    linear-gradient(180deg var(--in-oklab), var(--panel-top) 0%, var(--panel-bot) 100%);
-  background-size: 100% 100%, 100% 100%, 320px 320px, 100% 100%;
-  background-blend-mode: normal, normal, soft-light, normal;
+    radial-gradient(560px circle at var(--spot-x) var(--spot-y), rgba(255, 253, 246, 0.34) 0%, transparent 58%),
+    radial-gradient(120% 80% at 12% 0%, rgba(255, 252, 242, 0.28) 0%, transparent 52%),
+    radial-gradient(90% 80% at 92% 100%, rgba(20, 22, 26, 0.28) 0%, transparent 60%),
+    linear-gradient(180deg var(--in-oklab), rgba(208, 212, 216, 0.32) 0%, rgba(132, 138, 144, 0.44) 100%),
+    url("../assets/textures/brushed-silver.webp?v=1.0.0-b19");
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 512px 512px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 252, 244, 0.5),
-    inset 1px 0 0 rgba(255, 252, 244, 0.24),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.56);
+    inset 0 1px 0 rgba(255, 252, 244, 0.65),
+    inset 1px 0 0 rgba(255, 252, 244, 0.32),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.62);
 }
 
 /* Gold 240 / Gold Foil warm tint variant (Valhalla-inspired model surface shift) */
 .fp-surface[data-finish="brushed-anodized-silver"][data-model-tint="gold"] {
-  --panel-top: #b8a577;
-  --panel-bot: #917f54;
-  --fp-ink: #19150d;
-  --fp-ink-sub: #322a1b;
-  --fp-ink-dim: #443a25;
-  --ink-primary: #19150d;
-  --ink-secondary: #322a1b;
-  --ink-muted: #443a25;
+  --panel-top: #c0ab78;
+  --panel-bot: #917d4f;
+  --fp-ink: #17130b;
+  --fp-ink-sub: #2d2517;
+  --fp-ink-dim: #3d3320;
+  --ink-primary: #17130b;
+  --ink-secondary: #2d2517;
+  --ink-muted: #3d3320;
+  background-image:
+    radial-gradient(560px circle at var(--spot-x) var(--spot-y), rgba(255, 244, 210, 0.28) 0%, transparent 58%),
+    linear-gradient(180deg var(--in-oklab), rgba(196, 174, 118, 0.54) 0%, rgba(142, 120, 72, 0.62) 100%),
+    url("../assets/textures/brushed-silver.webp?v=1.0.0-b19");
+  background-size: 100% 100%, 100% 100%, 512px 512px;
 }
 
 .fp-surface[data-finish="brushed-anodized-silver"] .rack-unit-name {
-  text-shadow: 0 1px 0 rgba(255, 252, 244, 0.34);
+  text-shadow: 0 1px 0 rgba(255, 252, 244, 0.42);
 }
 
 .fp-surface[data-finish="brushed-anodized-silver"] .fp-section-head {
-  color: #2c2f34;
+  color: #26292e;
 }
 
 .fp-surface[data-finish="brushed-anodized-silver"] :is(select, input, textarea) {
@@ -119,9 +131,9 @@
 .fp-surface[data-finish="brushed-anodized-silver"] .hw-knob-readout,
 .fp-surface[data-finish="brushed-anodized-silver"] .hw-knob-readout:hover,
 .fp-surface[data-finish="brushed-anodized-silver"] .hw-knob-readout:focus-visible {
-  background: rgba(14, 15, 18, 0.84);
+  background: rgba(14, 15, 18, 0.88);
   color: #f2eee6;
-  border-color: rgba(20, 22, 26, 0.45);
+  border-color: rgba(20, 22, 26, 0.52);
 }
 
 .fp-surface[data-finish="brushed-anodized-silver"] :is(.fp-zone-header, .preset-popover, .fp-meter-wing, .fp-viz-frame, .readout-bar) {
@@ -135,7 +147,7 @@
 }
 
 .fp-surface[data-finish="brushed-anodized-silver"] .fp-zone-header {
-  background: rgba(18, 20, 24, 0.82);
+  background: rgba(18, 20, 24, 0.86);
 }
 
 .fp-surface[data-finish="brushed-anodized-silver"] .fp-zone-header .fp-lineage {
@@ -147,9 +159,9 @@
 }
 
 .fp-surface[data-finish="brushed-anodized-silver"] :is(.rack-unit-code, .rack-drag-handle) {
-  background: rgba(18, 20, 24, 0.82);
+  background: rgba(18, 20, 24, 0.84);
   color: #ece6d8;
-  border-color: rgba(20, 22, 26, 0.52);
+  border-color: rgba(20, 22, 26, 0.55);
 }
 
 .fp-surface[data-finish="brushed-anodized-silver"] .rack-drag-handle:is(:hover, :focus-visible) {
@@ -159,66 +171,66 @@
 
 /* 4. hammertone-blue-grey — Hammertone steel-blue studio chassis */
 .fp-surface[data-finish="hammertone-blue-grey"] {
-  --panel-top: #465865;
-  --panel-bot: #293640;
+  --panel-top: #465a6a;
+  --panel-bot: #25333f;
   background-image:
+    radial-gradient(520px circle at var(--spot-x) var(--spot-y), rgba(244, 248, 255, 0.14) 0%, transparent 60%),
     radial-gradient(120% 85% at 12% 0%, rgba(255, 248, 232, 0.08) 0%, transparent 50%),
-    repeating-radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.035) 0px, rgba(0, 0, 0, 0.04) 6px, transparent 13px),
-    repeating-radial-gradient(circle at 68% 72%, rgba(255, 255, 255, 0.025) 0px, rgba(0, 0, 0, 0.05) 8px, transparent 16px),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='h'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.14' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23h)' opacity='0.11'/%3E%3C/svg%3E"),
-    linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
+    linear-gradient(180deg var(--in-oklab), rgba(46, 66, 84, 0.44) 0%, rgba(22, 34, 44, 0.66) 100%),
+    url("../assets/textures/hammertone-slate.webp?v=1.0.0-b19");
+  background-size: 100% 100%, 100% 100%, 100% 100%, 512px 512px;
 }
 
 /* 5. hammered-olive — Hammered olive enamel chassis */
 .fp-surface[data-finish="hammered-olive"] {
-  --panel-top: #3e5040;
-  --panel-bot: #253127;
+  --panel-top: #3e5240;
+  --panel-bot: #202d22;
   --fp-ink: #efe7d2;
   --fp-ink-sub: #c6bea8;
-  --fp-rule: rgba(234, 225, 201, 0.2);
+  --fp-rule: rgba(234, 225, 201, 0.24);
   background-image:
-    radial-gradient(120% 85% at 12% 0%, rgba(255, 244, 214, 0.08) 0%, transparent 50%),
-    repeating-radial-gradient(circle at 26% 35%, rgba(255, 236, 185, 0.028) 0px, rgba(0, 0, 0, 0.05) 5px, transparent 11px),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='o'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.18' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23o)' opacity='0.10'/%3E%3C/svg%3E"),
-    linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
+    radial-gradient(520px circle at var(--spot-x) var(--spot-y), rgba(255, 244, 210, 0.14) 0%, transparent 60%),
+    radial-gradient(120% 85% at 12% 0%, rgba(255, 244, 214, 0.09) 0%, transparent 50%),
+    linear-gradient(180deg var(--in-oklab), rgba(42, 58, 42, 0.48) 0%, rgba(20, 30, 22, 0.72) 100%),
+    url("../assets/textures/hammered-olive.webp?v=1.0.0-b19");
+  background-size: 100% 100%, 100% 100%, 100% 100%, 512px 512px;
 }
 
 .fp-surface[data-finish="hammered-olive"][data-toy="echokid"],
 .fp-surface[data-finish="hammered-olive"][data-toy="echokidjr"] {
-  --panel-top: #2c3e33;
-  --panel-bot: #19241d;
+  background-image:
+    radial-gradient(520px circle at var(--spot-x) var(--spot-y), rgba(255, 242, 206, 0.13) 0%, transparent 60%),
+    linear-gradient(180deg var(--in-oklab), rgba(32, 50, 38, 0.56) 0%, rgba(16, 26, 20, 0.76) 100%),
+    url("../assets/textures/hammered-olive.webp?v=1.0.0-b19");
+  background-size: 100% 100%, 100% 100%, 512px 512px;
 }
 
 /* 6. bbc-grey — BS 381C 633 Broadcast Steel */
 .fp-surface[data-finish="bbc-grey"] {
-  --panel-top: #4d555c;
+  --panel-top: #525a62;
   --panel-bot: #33393e;
   --fp-ink: #efeae0;
   --fp-ink-sub: #c6c1b6;
   --fp-rule: rgba(239, 234, 224, 0.34);
   background-image:
-    radial-gradient(120% 85% at 10% 0%, rgba(255, 250, 240, 0.07) 0%, transparent 50%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23s)' opacity='0.055'/%3E%3C/svg%3E"),
-    linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
+    radial-gradient(520px circle at var(--spot-x) var(--spot-y), rgba(255, 250, 240, 0.14) 0%, transparent 58%),
+    linear-gradient(180deg var(--in-oklab), rgba(66, 74, 82, 0.56) 0%, rgba(36, 42, 48, 0.72) 100%),
+    url("../assets/textures/brushed-silver.webp?v=1.0.0-b19");
+  background-size: 100% 100%, 100% 100%, 512px 512px;
 }
 
 /* 7. industrial-putty-tan — Warm putty-tan / antique bronze enamel */
 .fp-surface[data-finish="industrial-putty-tan"] {
-  --panel-top: #5e5546;
-  --panel-bot: #3b352c;
+  --panel-top: #645946;
+  --panel-bot: #3b3428;
   --fp-ink: #f4eee0;
   --fp-ink-sub: #cfc7b4;
-  --fp-rule: rgba(244, 238, 224, 0.22);
+  --fp-rule: rgba(244, 238, 224, 0.24);
   background-image:
-    radial-gradient(120% 85% at 12% 0%, rgba(255, 245, 220, 0.085) 0%, transparent 50%),
-    repeating-linear-gradient(
-      0deg,
-      rgba(255, 255, 255, 0.018) 0px,
-      transparent 1px,
-      rgba(0, 0, 0, 0.03) 2px
-    ),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.52' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23p)' opacity='0.075'/%3E%3C/svg%3E"),
-    linear-gradient(180deg, var(--panel-top) 0%, var(--panel-bot) 100%);
+    radial-gradient(520px circle at var(--spot-x) var(--spot-y), rgba(255, 242, 212, 0.15) 0%, transparent 60%),
+    linear-gradient(180deg var(--in-oklab), rgba(84, 72, 54, 0.44) 0%, rgba(44, 38, 28, 0.68) 100%),
+    url("../assets/textures/putty-bronze.webp?v=1.0.0-b19");
+  background-size: 100% 100%, 100% 100%, 512px 512px;
 }
 
 /* Subtle warm per-toy character undertones (Valhalla era-shift restraint) */
@@ -290,31 +302,27 @@
   background-image:
     linear-gradient(
       90deg,
-      rgba(255, 228, 190, 0.22) 0px,
-      rgba(255, 224, 184, 0.05) 5px,
-      transparent 12px,
-      rgba(0, 0, 0, 0.58) 100%
+      rgba(255, 224, 184, 0.24) 0px,
+      rgba(255, 220, 178, 0.05) 6px,
+      rgba(20, 11, 5, 0.14) 14px,
+      rgba(12, 6, 2, 0.62) 100%
     ),
-    url("../assets/textures/walnut.webp"),
-    linear-gradient(180deg var(--in-oklab), var(--walnut-light) 0%, var(--walnut-mid) 45%, var(--walnut-dark) 100%);
-  background-size: 100% 100%, 256px 256px, 100% 100%;
-  background-blend-mode: normal, multiply, normal;
-  box-shadow: inset 0 1px 0 rgba(255, 232, 198, 0.26);
+    url("../assets/textures/walnut.webp?v=1.0.0-b19");
+  background-size: 100% 100%, 512px 512px;
+  box-shadow: inset 0 1px 0 rgba(255, 232, 198, 0.30);
 }
 
 .rack-walnut--right {
   background-image:
     linear-gradient(
       270deg,
-      rgba(255, 228, 190, 0.16) 0px,
-      rgba(255, 224, 184, 0.04) 5px,
-      transparent 12px,
-      rgba(0, 0, 0, 0.62) 100%
+      rgba(255, 224, 184, 0.20) 0px,
+      rgba(255, 220, 178, 0.04) 6px,
+      rgba(20, 11, 5, 0.16) 14px,
+      rgba(12, 6, 2, 0.64) 100%
     ),
-    url("../assets/textures/walnut.webp"),
-    linear-gradient(180deg var(--in-oklab), var(--walnut-light) 0%, var(--walnut-mid) 45%, var(--walnut-dark) 100%);
-  background-size: 100% 100%, 256px 256px, 100% 100%;
-  background-blend-mode: normal, multiply, normal;
+    url("../assets/textures/walnut.webp?v=1.0.0-b19");
+  background-size: 100% 100%, 512px 512px;
 }
 
 /* Punched Anodized Aluminum Vertical Rack Rails (EIA-310 oval slots) */
@@ -510,9 +518,25 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  min-width: 185px;
-  max-width: 230px;
+  min-width: 248px;
+  max-width: 312px;
   flex: 0 0 auto;
+  padding: 6px 10px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(14, 16, 20, 0.56), rgba(8, 9, 11, 0.72));
+  border: 1px solid var(--fp-rule);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 232, 0.10), 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] .rack-unit-id {
+  --fp-ink: #ece6d8;
+  --fp-ink-sub: #c6bfb1;
+  background: rgba(18, 20, 24, 0.86);
+  border-color: rgba(20, 22, 26, 0.62);
+}
+
+.fp-surface[data-finish="brushed-anodized-silver"] .rack-unit-id .rack-unit-name {
+  text-shadow: none;
 }
 
 .rack-drag-handle {
@@ -567,10 +591,10 @@ html.is-dragging-slot * {
 .rack-unit-name {
   margin: 0;
   font-family: var(--font-condensed);
-  font-size: 19px;
+  font-size: 16.5px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.06em;
   line-height: 1.05;
   color: var(--fp-ink);
   white-space: nowrap;
@@ -604,15 +628,32 @@ html.is-dragging-slot * {
 .rack-unit-controls-inline {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex: 1 1 auto;
   justify-content: center;
   min-width: 0;
-  padding: 4px 10px;
+  padding: 5px 12px;
   border-radius: 4px;
   background: var(--fp-well);
   border: 1px solid var(--fp-rule);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.36);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.48);
+}
+
+.rack-mini-scope {
+  width: 148px;
+  height: 50px;
+  flex: 0 0 148px;
+  border-radius: 4px;
+  background: #07090b;
+  border: 1px solid rgba(0, 0, 0, 0.88);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 248, 232, 0.10);
+  display: block;
+}
+
+@media (max-width: 1020px) {
+  .rack-mini-scope {
+    display: none;
+  }
 }
 
 .rack-unit-meter {
@@ -779,11 +820,10 @@ html.is-dragging-slot * {
   background-color: #191b1f;
   isolation: isolate;
   background-image:
-    radial-gradient(115% 92% at 10% 0%, rgba(255, 248, 232, 0.095) 0%, transparent 52%),
-    url("../assets/textures/brushed.webp"),
-    linear-gradient(180deg var(--in-oklab), #292d34 0%, #14161a 100%);
-  background-size: 100% 100%, 320px 320px, 100% 100%;
-  background-blend-mode: normal, soft-light, normal;
+    radial-gradient(115% 92% at 10% 0%, rgba(255, 248, 232, 0.11) 0%, transparent 52%),
+    linear-gradient(180deg var(--in-oklab), rgba(34, 38, 44, 0.44) 0%, rgba(16, 18, 22, 0.72) 100%),
+    url("../assets/textures/brushed.webp?v=1.0.0-b19");
+  background-size: 100% 100%, 100% 100%, 512px 512px;
 }
 
 .master-body {

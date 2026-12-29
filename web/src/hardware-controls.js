@@ -679,11 +679,43 @@ export function openParamContextMenu(triggerEl, clientX, clientY, spec, currentV
 }
 
 // ---------------------------------------------------------------------------
+// 1c. 3D Raytraced Hardware Sprite Preloader (Blender Cycles WebP Strips)
+// ---------------------------------------------------------------------------
+
+const HW_ASSET_VER = 'v=1.0.0-b19';
+let spritesPreloaded = false;
+const SPRITE_ASSETS = Object.freeze({
+  bakelite: `./assets/hardware/knob-bakelite.webp?${HW_ASSET_VER}`,
+  collet: `./assets/hardware/knob-collet.webp?${HW_ASSET_VER}`,
+  fluted: `./assets/hardware/knob-fluted.webp?${HW_ASSET_VER}`,
+  chickenhead: `./assets/hardware/knob-chickenhead.webp?${HW_ASSET_VER}`,
+  toggle: `./assets/hardware/switch-toggle.webp?${HW_ASSET_VER}`,
+  vu: `./assets/hardware/vu-frame.webp?${HW_ASSET_VER}`,
+});
+
+function preload3dSprites() {
+  if (spritesPreloaded || typeof document === 'undefined' || typeof Image === 'undefined') return;
+  spritesPreloaded = true;
+  for (const [key, url] of Object.entries(SPRITE_ASSETS)) {
+    const img = new Image();
+    img.decoding = 'async';
+    img.onload = () => {
+      document.documentElement.dataset[`hw3d${key[0].toUpperCase()}${key.slice(1)}`] = '1';
+    };
+    img.onerror = () => {
+      /* SVG fallback stays visible if asset is unavailable */
+    };
+    img.src = url;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // 2. Singleton Stylesheet Injection (.hw-* prefix, CSS var themed)
 // ---------------------------------------------------------------------------
 
 function ensureStyles() {
   if (typeof document === 'undefined') return;
+  preload3dSprites();
   if (document.getElementById(STYLE_ID)) return;
 
   const style = document.createElement('style');
@@ -788,6 +820,40 @@ function ensureStyles() {
   display: block;
   overflow: visible;
   pointer-events: none;
+  position: relative;
+  z-index: 1;
+}
+
+.hw-knob-sprite {
+  position: absolute;
+  inset: -2%;
+  background-repeat: no-repeat;
+  background-size: 4900% 100%;
+  background-position: 0% 0%;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+html[data-hw3d-bakelite="1"] .hw-style-bakelite .hw-knob-sprite,
+html[data-hw3d-collet="1"] .hw-style-collet .hw-knob-sprite,
+html[data-hw3d-collet="1"] .hw-style-mini .hw-knob-sprite,
+html[data-hw3d-fluted="1"] .hw-style-fluted .hw-knob-sprite,
+html[data-hw3d-chickenhead="1"] .hw-style-chickenhead .hw-knob-sprite {
+  opacity: 1;
+}
+
+html[data-hw3d-bakelite="1"] .hw-style-bakelite :is(.hw-knob-rotor, .hw-knob-shadow-wrap, .hw-knob-aniso),
+html[data-hw3d-collet="1"] .hw-style-collet :is(.hw-knob-rotor, .hw-knob-shadow-wrap, .hw-knob-aniso),
+html[data-hw3d-collet="1"] .hw-style-mini :is(.hw-knob-rotor, .hw-knob-shadow-wrap, .hw-knob-aniso),
+html[data-hw3d-fluted="1"] .hw-style-fluted :is(.hw-knob-rotor, .hw-knob-shadow-wrap, .hw-knob-aniso),
+html[data-hw3d-chickenhead="1"] .hw-style-chickenhead :is(.hw-knob-rotor, .hw-knob-shadow-wrap, .hw-knob-aniso) {
+  opacity: 0;
+}
+
+.hw-knob-lock-badge {
+  z-index: 4;
 }
 
 .hw-knob-readout {
@@ -878,6 +944,22 @@ function ensureStyles() {
 
 .hw-vu-svg {
   display: block;
+}
+
+.hw-vu-3d-frame {
+  position: absolute;
+  inset: -2px;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-position: center;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+html[data-hw3d-vu="1"] .hw-vu-3d-frame {
+  opacity: 1;
 }
 
 .hw-vu-label {
@@ -1123,6 +1205,29 @@ function ensureStyles() {
   display: block;
   overflow: visible;
   pointer-events: none;
+  position: relative;
+  z-index: 2;
+}
+
+.hw-toggle-sprite {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  background-size: 200% 100%;
+  background-position: 0% 0%;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 140ms ease;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55));
+}
+
+html[data-hw3d-toggle="1"] .hw-toggle-sprite {
+  opacity: 1;
+}
+
+html[data-hw3d-toggle="1"] .hw-sw-toggle svg .hw-toggle-svg-body {
+  opacity: 0;
 }
 
 /* Interlocked Ratio / Selector Bank */
@@ -1971,6 +2076,18 @@ export function createRotaryKnob(spec, value, opts = {}) {
   }
 
   dial.appendChild(svg);
+  const spriteKey = style === 'bakelite'
+    ? 'bakelite'
+    : style === 'fluted'
+      ? 'fluted'
+      : style === 'chickenhead'
+        ? 'chickenhead'
+        : 'collet';
+  const spriteEl = document.createElement('div');
+  spriteEl.className = 'hw-knob-sprite';
+  spriteEl.setAttribute('aria-hidden', 'true');
+  spriteEl.style.backgroundImage = `url("${SPRITE_ASSETS[spriteKey]}")`;
+  dial.appendChild(spriteEl);
   const lockBadge = createLockBadge();
   dial.appendChild(lockBadge);
   el.appendChild(dial);
@@ -1991,6 +2108,8 @@ export function createRotaryKnob(spec, value, opts = {}) {
   function updateVisuals() {
     const norm = toNorm(currentVal, spec, skew);
     const angle = -135 + norm * 270;
+    const frameIdx = clamp(Math.round(norm * 48), 0, 48);
+    spriteEl.style.backgroundPosition = `${((frameIdx / 48) * 100).toFixed(4)}% 0%`;
     rotor.setAttribute('transform', `rotate(${angle.toFixed(2)} 50 50)`);
     if (shadowRotor) shadowRotor.setAttribute('transform', `rotate(${angle.toFixed(2)} 50 50)`);
 
@@ -2671,6 +2790,11 @@ export function createVuMeter(opts = {}) {
 
   screen.appendChild(svg);
   bezel.appendChild(screen);
+  const vuFrameEl = document.createElement('div');
+  vuFrameEl.className = 'hw-vu-3d-frame';
+  vuFrameEl.setAttribute('aria-hidden', 'true');
+  vuFrameEl.style.backgroundImage = `url("${SPRITE_ASSETS.vu}")`;
+  bezel.appendChild(vuFrameEl);
   el.appendChild(bezel);
 
   if (labelText) {
@@ -3277,28 +3401,35 @@ export function createHardwareSwitch(spec, value, opts = {}) {
     defs.appendChild(shaftGrad);
     svg.appendChild(defs);
 
-    // Chrome hex nut & dark threaded bushing
-    svg.appendChild(svgEl('polygon', {
+    // Chrome hex nut & dark threaded bushing (hidden when 3D sprite loaded)
+    const toggleSvgBody = svgEl('g', { class: 'hw-toggle-svg-body' });
+    toggleSvgBody.appendChild(svgEl('polygon', {
       points: '19,12 29,17.5 29,28.5 19,34 9,28.5 9,17.5',
       fill: '#8b9198', stroke: '#151719', 'stroke-width': 1.2,
     }));
-    svg.appendChild(svgEl('circle', { cx: 19, cy: 23, r: 7.4, fill: '#202226', stroke: 'rgba(255,248,232,0.2)', 'stroke-width': 0.8 }));
-    svg.appendChild(svgEl('circle', { cx: 19, cy: 23, r: 4.5, fill: '#0b0c0e' }));
+    toggleSvgBody.appendChild(svgEl('circle', { cx: 19, cy: 23, r: 7.4, fill: '#202226', stroke: 'rgba(255,248,232,0.2)', 'stroke-width': 0.8 }));
+    toggleSvgBody.appendChild(svgEl('circle', { cx: 19, cy: 23, r: 4.5, fill: '#0b0c0e' }));
 
     const shadowShaft = svgEl('path', { fill: 'rgba(0,0,0,0.45)' });
     const shaft = svgEl('path', {
       fill: `url(#${uid}-bat)`,
       stroke: 'rgba(0,0,0,0.52)', 'stroke-width': 0.7,
     });
+    toggleSvgBody.append(shadowShaft, shaft);
     const led = svgEl('circle', { cx: 19, cy: 3.8, r: 2.3, stroke: '#0c0d0e', 'stroke-width': 0.8 });
-    svg.append(led, shadowShaft, shaft);
-    btn.appendChild(svg);
+    svg.append(led, toggleSvgBody);
+    const toggleSprite = document.createElement('span');
+    toggleSprite.className = 'hw-toggle-sprite';
+    toggleSprite.setAttribute('aria-hidden', 'true');
+    toggleSprite.style.backgroundImage = `url("${SPRITE_ASSETS.toggle}")`;
+    btn.append(toggleSprite, svg);
 
     const lamp = resolveLampPreset(opts.color, label) || resolveLampPreset(opts.accent, label);
     const paint = () => {
       btn.setAttribute('aria-checked', checked ? 'true' : 'false');
       onText.classList.toggle('is-active', checked);
       offText.classList.toggle('is-active', !checked);
+      toggleSprite.style.backgroundPosition = checked ? '100% 0%' : '0% 0%';
       if (checked) {
         shadowShaft.setAttribute('d', 'M 19 23 L 22 25 L 25.2 9 L 20.4 7 Z');
         shaft.setAttribute('d', 'M 16.5 23 L 15.1 7.6 A 3.9 3.9 0 0 1 22.9 7.6 L 21.5 23 Z');

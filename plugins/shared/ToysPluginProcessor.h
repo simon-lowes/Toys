@@ -55,6 +55,7 @@ public:
     ToyBoxRackProcessor* getRackDsp() noexcept;
 
     MeterSnapshot getLatestMeters() const noexcept;
+    bool copyRecentScopeSamples(float* dst512) const noexcept;
     double getCurrentBpm() const noexcept { return lastBpm_.load(std::memory_order_relaxed); }
 
     bool isParamLocked(const juce::String& paramId) const;
@@ -104,6 +105,11 @@ private:
     int bypassDelayMask_ = 16383;
     int bypassWriteIdx_ = 0;
     dsp::SmoothedValue bypassGain_{};
+
+    static constexpr uint32_t kVizScopeSize = 512u;
+    std::atomic<float> vizScopeRing_[kVizScopeSize]{};
+    std::atomic<uint32_t> vizScopeWrite_{0u};
+    std::atomic<bool> vizScopeHasAudio_{false};
 
     juce::MemoryBlock snapshotA_, snapshotB_;
     MeterSnapshot cachedMeters_{};

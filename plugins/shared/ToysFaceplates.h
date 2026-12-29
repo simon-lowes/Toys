@@ -138,10 +138,14 @@ inline void drawFaceplateBackground(juce::Graphics& g, juce::Rectangle<float> bo
             ToysLookAndFeel::drawBroadcastPanel(g, bounds, topCol, accent, radius);
             break;
         case PanelFinish::HammertoneBlueGrey:
-            ToysLookAndFeel::drawOlivePanel(g, bounds, topCol, accent, radius);
+            ToysLookAndFeel::drawHammertonePanel(g, bounds, topCol, accent, radius);
             break;
         case PanelFinish::BrushedSilver:
+            ToysLookAndFeel::drawBrushedSilverPanel(g, bounds, topCol, botCol, accent, radius);
+            break;
         case PanelFinish::PuttyBronze:
+            ToysLookAndFeel::drawPuttyPanel(g, bounds, topCol, accent, radius);
+            break;
         case PanelFinish::BrushedDark:
         default:
             ToysLookAndFeel::drawBrushedFaceplate(g, bounds, topCol, botCol, accent, radius, true);

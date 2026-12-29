@@ -1,6 +1,6 @@
-import { ToysAudioEngine } from './audio-engine.js?v=1.0.0-b17';
-import { StudioVisualizer } from './visualizer.js?v=1.0.0-b17';
-import { createWebTelemetry } from './telemetry.js?v=1.0.0-b17';
+import { ToysAudioEngine } from './audio-engine.js?v=1.0.0-b19';
+import { StudioVisualizer } from './visualizer.js?v=1.0.0-b19';
+import { createWebTelemetry } from './telemetry.js?v=1.0.0-b19';
 import {
   getParamSkew,
   isBipolarParam,
@@ -10,7 +10,7 @@ import {
   createLedLadder,
   createHardwareSwitch,
   openParamContextMenu,
-} from './hardware-controls.js?v=1.0.0-b17';
+} from './hardware-controls.js?v=1.0.0-b19';
 
 // ---------------------------------------------------------------------------
 // Hardware Material, Layout & Silkscreen Label Specs (All 22 Individual Toys)
@@ -115,6 +115,7 @@ const rackLiveRegion = document.getElementById('rack-live-region');
 const statusEl = document.getElementById('audio-status');
 
 const visualizer = new StudioVisualizer(scopeCanvas, scopeReadout);
+visualizer.setAudioSampler?.((outB, inB, wave) => engine.sampleAudioVisuals(outB, inB, wave));
 
 const modeRackBtn = document.getElementById('mode-rack-btn');
 const modeSingleBtn = document.getElementById('mode-single-btn');
@@ -185,6 +186,8 @@ let rackGlobalWidgets = [];
 let rackGlobalByIdx = new Map();
 let rackSlotCleanups = [];
 let rackSlotLadders = [];
+let rackSlotMiniScopes = [];
+let rackSlotLevels = [];
 let rackSlotJewels = [];
 let rackSlotParamSync = []; // Array<Map<paramIdx, Array<ctrl>>>
 
@@ -577,8 +580,8 @@ function makeHardwareControl(spec, value, opts) {
     id,
     toySlug,
     accent,
-    size: compact ? 36 : size,
-    style: compact ? 'mini' : style,
+    size: compact ? 46 : size,
+    style: style || 'collet',
     capColor: resolvedCap,
     label: lbl,
     compact,
@@ -616,7 +619,7 @@ function renderRackGlobals() {
       id: `rack-global-${spec.id}`,
       toySlug: 'toyboxrack',
       accent: idx === 5 ? '#d95d39' : rackMeta.accent,
-      size: isHero ? 50 : 42,
+      size: isHero ? 56 : 48,
       style: 'collet',
       allowLock: true,
       readoutTarget: rackReadoutText,
@@ -848,10 +851,138 @@ function wireRackDragHandle(handle, moduleEl, slotIdx, slotName) {
   });
 }
 
+function paintRackMiniScope(canvas, meta, slotParams, level = 0, bypassed = false) {
+  if (!canvas || !meta) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const w = canvas.width;
+  const h = canvas.height;
+  const accent = bypassed ? '#6e7378' : (meta.accent || '#d48c38');
+  const lv = bypassed ? 0 : Math.max(0, Math.min(1.2, level || 0));
+
+  ctx.clearRect(0, 0, w, h);
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#070a0d');
+  bg.addColorStop(1, '#0d1216');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Graticule lines
+  ctx.strokeStyle = 'rgba(236, 230, 216, 0.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.5);
+  ctx.lineTo(w, h * 0.5);
+  for (let gx = 24; gx < w; gx += 24) {
+    ctx.moveTo(gx, 0);
+    ctx.lineTo(gx, h);
+  }
+  ctx.stroke();
+
+  // Normalized parameter preview drivers
+  const pNorm = (idx, fallback = 0.5) => {
+    const spec = meta.params?.[idx];
+    if (!spec) return fallback;
+    const raw = Number.isFinite(slotParams?.[idx]) ? slotParams[idx] : spec.def;
+    const span = (spec.max - spec.min) || 1;
+    return Math.max(0, Math.min(1, (raw - spec.min) / span));
+  };
+  const a0 = pNorm(0, 0.5);
+  const a1 = pNorm(1, 0.5);
+  const a2 = pNorm(2, 0.5);
+  const padX = 8;
+  const padY = 8;
+  const pw = w - padX * 2;
+  const ph = h - padY * 2;
+
+  // Live energy wash beneath trace
+  if (lv > 0.01) {
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = Math.min(0.24, lv * 0.22);
+    const barW = pw * Math.min(1, lv);
+    ctx.fillRect(padX, h - 5, barW, 3);
+    ctx.globalAlpha = 1;
+  }
+
+  // Category-specific phosphor curve
+  ctx.save();
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.9;
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = bypassed ? 0 : (5 + lv * 8);
+  ctx.beginPath();
+  const slug = meta.slug || '';
+  if (meta.categoryId === 0 || /guillotine|glow|gremlin/.test(slug)) {
+    // Nonlinear saturation transfer curve
+    const drive = 1.0 + a1 * 4.5 + a0 * 2.0;
+    for (let i = 0; i <= 40; i += 1) {
+      const t = i / 40;
+      const x = (t - 0.5) * 2;
+      const y = Math.tanh(x * drive) / Math.tanh(drive * 0.85);
+      const px = padX + t * pw;
+      const py = padY + ph * (0.5 - y * 0.44);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+  } else if (/echo|timewarp|pockettap|prism/.test(slug)) {
+    // Multi-tap echo impulse decay
+    const fb = 0.25 + a1 * 0.65;
+    const taps = 6;
+    ctx.moveTo(padX, padY + ph);
+    for (let i = 0; i < taps; i += 1) {
+      const x = padX + ((i + 0.35) / taps) * pw * (0.68 + a0 * 0.32);
+      const amp = Math.pow(fb, i) * (0.85 + lv * 0.15);
+      ctx.moveTo(x, padY + ph);
+      ctx.lineTo(x, padY + ph * (1 - amp));
+    }
+  } else if (/plate|nebula/.test(slug)) {
+    // Reverb decay envelope
+    const decay = 0.35 + a1 * 0.62;
+    for (let i = 0; i <= 44; i += 1) {
+      const t = i / 44;
+      const env = Math.exp(-t * (4.2 - decay * 2.9));
+      const rip = 0.82 + 0.18 * Math.sin(t * 28 + lv * 8);
+      const px = padX + t * pw;
+      const py = padY + ph * (1 - env * rip * 0.9);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+  } else {
+    // Filter / EQ / Modulation response curve
+    const freq = 0.15 + a1 * 0.72;
+    const q = 0.12 + a2 * 0.14;
+    for (let i = 0; i <= 44; i += 1) {
+      const t = i / 44;
+      const d = (t - freq) / q;
+      const bump = Math.exp(-d * d) * (0.55 + a0 * 0.45);
+      const wob = 0.08 * Math.sin(t * 14 + lv * 10);
+      const px = padX + t * pw;
+      const py = padY + ph * (0.76 - bump * 0.72 - wob);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+  }
+  ctx.stroke();
+
+  // Crisp bright filament pass
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = bypassed ? 'rgba(200,200,200,0.45)' : 'rgba(255, 248, 232, 0.72)';
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+  ctx.restore();
+
+  // Tiny corner label
+  ctx.fillStyle = 'rgba(236, 230, 216, 0.46)';
+  ctx.font = '600 8px "JetBrains Mono", monospace';
+  ctx.fillText(bypassed ? 'BYP' : 'LIVE', 6, 11);
+}
+
 function renderRackSlots() {
   for (const fn of rackSlotCleanups) fn();
   rackSlotCleanups = [];
   rackSlotLadders = [];
+  rackSlotMiniScopes = [];
+  rackSlotLevels = [];
   rackSlotJewels = [];
   rackSlotParamSync = [];
   rackSlotsEl.replaceChildren();
@@ -925,8 +1056,8 @@ function renderRackSlots() {
         id: `rack-slot-${idx}-inline-${spec.id}`,
         toySlug: meta.slug,
         accent: meta.accent,
-        size: 36,
-        style: 'mini',
+        size: 46,
+        style: hw.style || 'collet',
         capColor: hw.capColor,
         compact: true,
         preferSelectForChoice: true,
@@ -936,6 +1067,7 @@ function renderRackSlots() {
           if (meta.slug === 'guillotine' && pi === 0) moduleEl.dataset.styleIdx = String(Math.round(nv));
           if (meta.slug === 'ultraplate' && pi === 0) moduleEl.dataset.modelTint = Math.round(nv) === 1 ? 'gold' : '';
           if (meta.slug === 'pocketplate' && pi === 4) moduleEl.dataset.modelTint = nv >= 0.5 ? 'gold' : '';
+          paintRackMiniScope(rackSlotMiniScopes[idx], meta, slot.params, rackSlotLevels[idx] || 0, slot.bypass);
         },
       });
       registerSlotParamCtrl(idx, pi, ctrl);
@@ -943,14 +1075,14 @@ function renderRackSlots() {
       inlineBay.appendChild(ctrl.el);
     }
 
-    // Inline Mix mini rotary encoder
+    // Inline Mix 3D rotary encoder
     const mixSpec = { id: 'slotmix', name: 'Mix', unit: '', kind: 0, min: 0, max: 1, def: 1, step: 0, xmod: false, choices: [] };
     const mixKnob = createRotaryKnob(mixSpec, slot.mix ?? 1, {
       id: `rack-slot-${idx}-mix`,
       toySlug: meta.slug,
       accent: meta.accent,
-      size: 36,
-      style: 'mini',
+      size: 46,
+      style: hw.style || 'collet',
       label: 'MIX',
       compact: true,
       onChange: (mv) => {
@@ -962,6 +1094,16 @@ function renderRackSlots() {
     });
     rackSlotCleanups.push(() => mixKnob.destroy?.());
     inlineBay.appendChild(mixKnob.el);
+
+    // Live per-slot CRT mini-scope
+    const miniScope = document.createElement('canvas');
+    miniScope.className = 'rack-mini-scope';
+    miniScope.width = 148;
+    miniScope.height = 50;
+    miniScope.setAttribute('aria-hidden', 'true');
+    rackSlotMiniScopes.push(miniScope);
+    rackSlotLevels.push(0);
+    paintRackMiniScope(miniScope, meta, slot.params, 0, slot.bypass);
 
     // Segmented live LED level ladder
     const meterWrap = el('div', 'rack-unit-meter');
@@ -984,6 +1126,7 @@ function renderRackSlots() {
       pwrBtn.textContent = slot.bypass ? 'BYP' : 'ON';
       moduleEl.classList.toggle('is-bypassed', slot.bypass);
       jewel.setLit(!slot.bypass);
+      paintRackMiniScope(miniScope, meta, slot.params, rackSlotLevels[idx] || 0, slot.bypass);
       engine.send({ type: 'rackSlotBypass', slotIdx: idx, bypassed: slot.bypass });
     });
 
@@ -1034,7 +1177,7 @@ function renderRackSlots() {
     rowBot.append(upBtn, dnBtn, expBtn);
     actions.append(rowTop, rowBot);
 
-    strip.append(idGroup, inlineBay, meterWrap, actions);
+    strip.append(idGroup, inlineBay, miniScope, meterWrap, actions);
     body.appendChild(strip);
 
     // Inline Hinged Expanded Full Controls Drawer (never floating over knobs!)
@@ -1052,7 +1195,7 @@ function renderRackSlots() {
           id: `rack-slot-${idx}-full-${p.id}`,
           toySlug: meta.slug,
           accent: meta.accent,
-          size: p.xmod ? 40 : 48,
+          size: p.xmod ? 48 : 54,
           style: hw.style || 'collet',
           capColor: hw.capColor,
           readoutTarget: rackReadoutText,
@@ -1061,6 +1204,7 @@ function renderRackSlots() {
             if (meta.slug === 'guillotine' && pi === 0) moduleEl.dataset.styleIdx = String(Math.round(nv));
             if (meta.slug === 'ultraplate' && pi === 0) moduleEl.dataset.modelTint = Math.round(nv) === 1 ? 'gold' : '';
             if (meta.slug === 'pocketplate' && pi === 4) moduleEl.dataset.modelTint = nv >= 0.5 ? 'gold' : '';
+            paintRackMiniScope(miniScope, meta, slot.params, rackSlotLevels[idx] || 0, slot.bypass);
           },
         });
         registerSlotParamCtrl(idx, pi, ctrl);
@@ -1672,7 +1816,7 @@ function renderPedestalFaceplate(meta) {
       bayEl.appendChild(el('span', 'fp-eq-bay-label', b.title));
       for (const pid of b.ids) {
         const entry = coreParams.find((c) => c.p.id === pid);
-        if (entry) bayEl.appendChild(makePedestalCtrl(entry.p, entry.idx, entry.p.id === 'midfreq' ? 48 : 62).el);
+        if (entry) bayEl.appendChild(makePedestalCtrl(entry.p, entry.idx, entry.p.id === 'midfreq' ? 56 : 72).el);
       }
       stage.appendChild(bayEl);
     }
@@ -1684,17 +1828,17 @@ function renderPedestalFaceplate(meta) {
 
     const heroItems = coreParams.filter((c) => heroSet.has(c.p.id));
     if (heroItems.length === 2) {
-      dualRow.appendChild(makePedestalCtrl(heroItems[0].p, heroItems[0].idx, 72).el);
+      dualRow.appendChild(makePedestalCtrl(heroItems[0].p, heroItems[0].idx, 86).el);
       for (const sw of coreParams.filter((c) => heroSwSet.has(c.p.id))) {
-        dualRow.appendChild(makePedestalCtrl(sw.p, sw.idx, 56).el);
+        dualRow.appendChild(makePedestalCtrl(sw.p, sw.idx, 60).el);
       }
-      dualRow.appendChild(makePedestalCtrl(heroItems[1].p, heroItems[1].idx, 72).el);
+      dualRow.appendChild(makePedestalCtrl(heroItems[1].p, heroItems[1].idx, 86).el);
     } else {
-      for (const c of heroItems) dualRow.appendChild(makePedestalCtrl(c.p, c.idx, 72).el);
+      for (const c of heroItems) dualRow.appendChild(makePedestalCtrl(c.p, c.idx, 86).el);
     }
     for (const c of coreParams) {
       if (heroSet.has(c.p.id) || heroSwSet.has(c.p.id)) continue;
-      secondaryRow.appendChild(makePedestalCtrl(c.p, c.idx, c.p.id === 'mix' ? 54 : 46).el);
+      secondaryRow.appendChild(makePedestalCtrl(c.p, c.idx, c.p.id === 'mix' ? 62 : 58).el);
     }
     stage.append(dualRow);
     if (secondaryRow.childElementCount > 0) stage.append(secondaryRow);
@@ -1710,14 +1854,14 @@ function renderPedestalFaceplate(meta) {
     const others = coreParams.filter((c) => !heroSet.has(c.p.id) && !heroSwSet.has(c.p.id));
     const heroes = coreParams.filter((c) => heroSet.has(c.p.id) || heroSwSet.has(c.p.id));
     for (const h of heroes) {
-      heroRow.appendChild(makePedestalCtrl(h.p, h.idx, heroSet.has(h.p.id) ? 72 : 52).el);
+      heroRow.appendChild(makePedestalCtrl(h.p, h.idx, heroSet.has(h.p.id) ? 86 : 58).el);
     }
     bankH.appendChild(heroRow);
 
     const midSplit = Math.ceil(others.length / 2);
     others.forEach((c, i) => {
       const target = i < midSplit ? bankL : bankR;
-      target.appendChild(makePedestalCtrl(c.p, c.idx, c.p.id === 'mix' ? 54 : 46).el);
+      target.appendChild(makePedestalCtrl(c.p, c.idx, c.p.id === 'mix' ? 62 : 58).el);
     });
     stage.append(bankL, bankH, bankR);
   }
@@ -1737,7 +1881,7 @@ function renderPedestalFaceplate(meta) {
 
     const xBody = el('div', `fp-xmod-body${xmodOpen ? '' : ' is-collapsed'}`);
     for (const c of xmodParams) {
-      xBody.appendChild(makePedestalCtrl(c.p, c.idx, 44).el);
+      xBody.appendChild(makePedestalCtrl(c.p, c.idx, 52).el);
     }
 
     toggleBtn.addEventListener('click', () => {
@@ -2125,9 +2269,17 @@ document.getElementById('btn-install-modal').addEventListener('click', () => {
 // ---------------------------------------------------------------------------
 visualizer.onSlotLevels = (levels) => {
   if (modeSingle) return;
+  const slots = rackState.slots || [];
   rackSlotLadders.forEach((ladder, i) => {
     const lv = Math.max(0, Math.min(1.5, levels[i] || 0));
     ladder.setLevel(lv);
+    rackSlotLevels[i] = lv;
+    const sc = rackSlotMiniScopes[i];
+    const slot = slots[i];
+    if (sc && slot) {
+      const meta = catalogBySlug.get(slot.toy);
+      if (meta) paintRackMiniScope(sc, meta, slot.params, lv, slot.bypass);
+    }
   });
 };
 
@@ -2207,6 +2359,27 @@ engine.onError = (err) => {
   void telemetry.sendAutoCrash('AudioWorklet Wasm error', err);
 };
 
+// Dynamic studio overhead spotlight tracking across hardware faceplates
+let spotRaf = 0;
+let spotEvent = null;
+document.addEventListener('pointermove', (e) => {
+  spotEvent = e;
+  if (spotRaf) return;
+  spotRaf = requestAnimationFrame(() => {
+    spotRaf = 0;
+    const ev = spotEvent;
+    if (!ev) return;
+    const surface = ev.target?.closest?.('.fp-surface');
+    if (!surface) return;
+    const rect = surface.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return;
+    const xPct = Math.max(0, Math.min(100, ((ev.clientX - rect.left) / rect.width) * 100));
+    const yPct = Math.max(0, Math.min(100, ((ev.clientY - rect.top) / rect.height) * 100));
+    surface.style.setProperty('--spot-x', `${xPct.toFixed(1)}%`);
+    surface.style.setProperty('--spot-y', `${yPct.toFixed(1)}%`);
+  });
+}, { passive: true });
+
 Object.defineProperty(window, '__toysDebug', {
   enumerable: false,
   configurable: false,
@@ -2217,6 +2390,7 @@ Object.defineProperty(window, '__toysDebug', {
     modeSingle,
     selectedToyId,
     gpuCrtActive: Boolean(visualizer.isGpuAccelerated?.()),
+    gpuStats: visualizer.getGpuStats ? visualizer.getGpuStats() : null,
     lastMeters: lastMeters ? Object.freeze({ ...lastMeters }) : null,
     hasFatalError: engine.hasFatalError,
     statusText: statusEl.textContent?.trim() || '',

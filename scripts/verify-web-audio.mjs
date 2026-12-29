@@ -224,7 +224,7 @@ async function run() {
       ],
     });
 
-    const context = await browser.newContext();
+    const context = await browser.newContext({ viewport: { width: 1440, height: 960 } });
     const page = await context.newPage();
 
     await page.addInitScript(() => {
@@ -368,6 +368,55 @@ async function run() {
       pass(`Real destination PCM active in Rack mode (ctxState=${rackStats.lastCtxState}, destPeak=${rackStats.maxDestPeak.toFixed(4)}, destRms=${rackStats.maxDestRms.toFixed(4)})`);
     } else {
       fail(`Expected real destination PCM in Rack mode (running, peak>0.05, rms>0.01), got ctxState=${rackStats.lastCtxState}, destPeak=${rackStats.maxDestPeak.toFixed(4)}, destRms=${rackStats.maxDestRms.toFixed(4)}`);
+    }
+
+    // --- 3D Hardware Sprites, Seamless Textures, Mini-Scopes, Title Truncation & Live GPU Audio ---
+    const hwCheck = await page.evaluate(async () => {
+      await new Promise((r) => setTimeout(r, 250));
+      const names = [...document.querySelectorAll('.rack-unit-name')];
+      const truncated = names
+        .filter((el) => el.scrollWidth > el.clientWidth + 1)
+        .map((el) => `${el.textContent?.trim()}(${el.scrollWidth}>${el.clientWidth})`);
+      const scopes = [...document.querySelectorAll('.rack-mini-scope')];
+      const visibleScopes = scopes.filter((el) => el.getBoundingClientRect().width >= 140).length;
+      const ds = document.documentElement.dataset;
+      const sampleSprites = [...document.querySelectorAll('.hw-knob-sprite')].slice(0, 6);
+      const visibleSprites = sampleSprites.filter((el) => getComputedStyle(el).opacity === '1').length;
+      const dbgNow = window.__toysDebug || {};
+      return {
+        nameCount: names.length,
+        truncated,
+        scopeCount: scopes.length,
+        visibleScopes,
+        hw3dBakelite: ds.hw3dBakelite || '0',
+        hw3dCollet: ds.hw3dCollet || '0',
+        hw3dVu: ds.hw3dVu || '0',
+        hw3dToggle: ds.hw3dToggle || '0',
+        visibleSprites,
+        sampleSpriteCount: sampleSprites.length,
+        gpuCrtActive: Boolean(dbgNow.gpuCrtActive),
+        liveAudioFrames: Number(dbgNow.gpuStats?.liveAudioFrames ?? 0),
+      };
+    });
+    if (hwCheck.nameCount > 0 && hwCheck.truncated.length === 0) {
+      pass(`Zero truncated .rack-unit-name titles at 1440px (${hwCheck.nameCount} checked)`);
+    } else {
+      fail(`Truncated .rack-unit-name titles: ${hwCheck.truncated.join(', ') || 'none found'}`);
+    }
+    if (hwCheck.visibleScopes >= Math.min(1, hwCheck.nameCount) && hwCheck.visibleScopes === hwCheck.scopeCount) {
+      pass(`Live .rack-mini-scope canvases visible (${hwCheck.visibleScopes}/${hwCheck.scopeCount})`);
+    } else {
+      fail(`Expected visible .rack-mini-scope canvases, got ${hwCheck.visibleScopes}/${hwCheck.scopeCount}`);
+    }
+    if (hwCheck.hw3dBakelite === '1' && hwCheck.hw3dCollet === '1' && hwCheck.hw3dVu === '1' && hwCheck.visibleSprites > 0) {
+      pass(`3D raytraced hardware sprites loaded (bakelite=${hwCheck.hw3dBakelite}, collet=${hwCheck.hw3dCollet}, vu=${hwCheck.hw3dVu}, toggle=${hwCheck.hw3dToggle}, visibleSprites=${hwCheck.visibleSprites}/${hwCheck.sampleSpriteCount})`);
+    } else {
+      fail(`3D sprites check failed: ${JSON.stringify(hwCheck)}`);
+    }
+    if (hwCheck.gpuCrtActive && hwCheck.liveAudioFrames > 0) {
+      pass(`WebGL2 GPU CRT live audio active (liveAudioFrames=${hwCheck.liveAudioFrames})`);
+    } else {
+      fail(`Expected gpuCrtActive && liveAudioFrames>0, got gpuCrtActive=${hwCheck.gpuCrtActive}, liveAudioFrames=${hwCheck.liveAudioFrames}`);
     }
 
     // --- Phase B: Switching #rack-preset-select and #source-select after unlock keeps playing real PCM ---
@@ -726,10 +775,10 @@ async function run() {
     if (finalStatus.isError && /Wasm error/i.test(finalStatus.text)) {
       fail(`Final #audio-status shows Wasm error: "${finalStatus.text}"`);
     }
-    if (consoleErrors.length > 0) {
-      fail(`Detected ${consoleErrors.length} console.error message(s)`);
+    if (consoleErrors.length > 0 || filteredFontErrors.length > 0) {
+      fail(`Detected ${consoleErrors.length} console.error message(s) and ${filteredFontErrors.length} external font error(s)`);
     } else {
-      pass(`Zero app/Wasm/same-origin console.error messages${filteredFontErrors.length ? ` (filtered ${filteredFontErrors.length} external Google Fonts PNA/net error(s))` : ''}`);
+      pass('Zero console.error messages and zero external font errors (fonts self-hosted)');
     }
     if (pageErrors.length > 0) {
       fail(`Detected ${pageErrors.length} pageerror event(s)`);

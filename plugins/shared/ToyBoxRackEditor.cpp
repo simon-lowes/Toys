@@ -267,6 +267,7 @@ struct ToyBoxRackEditor::SlotCardComponent final : public juce::Component,
                 }
             };
             drawerViz->onHoverHint = [this](const juce::String& t) { owner.updateHint(t); };
+            drawerViz->getScopeSamplesFn = [this](float* dst512) { return owner.processor_.copyRecentScopeSamples(dst512); };
             addAndMakeVisible(*drawerViz);
 
             for (size_t pi = 0; pi < meta.params.size(); ++pi) {
@@ -678,6 +679,7 @@ ToyBoxRackEditor::ToyBoxRackEditor(ToysPluginProcessor& proc)
     xyPad_->onSelectSlot = [this](int sIdx) { scrollToSlot(sIdx); };
     xyPad_->onHoverHint = [this](const juce::String& t) { updateHint(t); };
     xyPad_->getBpmFn = [this] { return processor_.getCurrentBpm(); };
+    xyPad_->getScopeSamplesFn = [this](float* dst512) { return processor_.copyRecentScopeSamples(dst512); };
     addAndMakeVisible(*xyPad_);
 
     // Global Rack & Conditioned Recycle Loop controls (all HardwareKnobs/HardwareToggleButtons w/ locks & BPM)
