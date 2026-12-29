@@ -1,4 +1,5 @@
-import initToysWasm from './wasm/toys_dsp.js';
+const ASSET_VER = 'v=1.0.0-b15';
+import initToysWasm from './wasm/toys_dsp.js?v=1.0.0-b15';
 
 function formatSampleRate(sr) {
   const khz = Number(sr) / 1000;
@@ -30,6 +31,7 @@ export class ToysAudioEngine {
     this.engineTier = 'none';
     this.hasFatalError = false;
     this.audioUnlocked = false;
+    this.metadataPromise = null;
     this.startPromise = null;
     this.onEngineReady = null;
     this.onMeters = null;
@@ -40,16 +42,25 @@ export class ToysAudioEngine {
   }
 
   async loadMetadata() {
-    const resp = await fetch('./src/wasm/toys_dsp.wasm');
-    if (!resp.ok) throw new Error(`Failed to fetch toys_dsp.wasm (${resp.status})`);
-    this.wasmBytes = await resp.arrayBuffer();
-    // Main-thread instance used for catalog metadata, offline WAV bounce, and ScriptProcessor fallback
-    this.mainWasm = await initToysWasm({ wasmBinary: this.wasmBytes.slice(0) });
-    this.mainWasm._toys_init(48000, 512);
-    const catalog = JSON.parse(this.mainWasm.UTF8ToString(this.mainWasm._toys_get_catalog_json()));
-    const rackPresets = JSON.parse(this.mainWasm.UTF8ToString(this.mainWasm._toys_get_rack_presets_json()));
-    const initialRackState = JSON.parse(this.mainWasm.UTF8ToString(this.mainWasm._toys_rack_get_state_json()));
-    return { catalog, rackPresets, initialRackState };
+    if (this.metadataPromise) return this.metadataPromise;
+    this.metadataPromise = (async () => {
+      const resp = await fetch(`./src/wasm/toys_dsp.wasm?${ASSET_VER}`);
+      if (!resp.ok) throw new Error(`Failed to fetch toys_dsp.wasm (${resp.status})`);
+      this.wasmBytes = await resp.arrayBuffer();
+      // Main-thread instance used for catalog metadata, offline WAV bounce, and ScriptProcessor fallback
+      this.mainWasm = await initToysWasm({ wasmBinary: this.wasmBytes.slice(0) });
+      this.mainWasm._toys_init(48000, 512);
+      const catalog = JSON.parse(this.mainWasm.UTF8ToString(this.mainWasm._toys_get_catalog_json()));
+      const rackPresets = JSON.parse(this.mainWasm.UTF8ToString(this.mainWasm._toys_get_rack_presets_json()));
+      const initialRackState = JSON.parse(this.mainWasm.UTF8ToString(this.mainWasm._toys_rack_get_state_json()));
+      return { catalog, rackPresets, initialRackState };
+    })();
+    try {
+      return await this.metadataPromise;
+    } catch (err) {
+      this.metadataPromise = null;
+      throw err;
+    }
   }
 
   wireWorkletNode() {
@@ -192,25 +203,41 @@ export class ToysAudioEngine {
   }
 
   async ensureStarted() {
-    if (this.startPromise) return this.startPromise;
-    if (this.ctx && this.getActiveNode()) {
-      if (this.ctx.state === 'suspended') await this.ctx.resume();
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!this.ctx) {
+      try {
+        this.ctx = new AudioCtx({ sampleRate: 48000 });
+      } catch {
+        this.ctx = new AudioCtx();
+      }
+    }
+    const unlockPromise =
+      this.ctx.state === 'suspended' || this.ctx.state === 'interrupted'
+        ? this.ctx.resume().catch(() => {})
+        : Promise.resolve();
+
+    if (this.startPromise) {
+      await this.startPromise;
+      await unlockPromise;
+      this.audioUnlocked = this.ctx.state === 'running';
+      return;
+    }
+    if (this.getActiveNode()) {
+      await unlockPromise;
       this.audioUnlocked = this.ctx.state === 'running';
       return;
     }
     this.startPromise = (async () => {
+      await unlockPromise;
       if (!this.wasmBytes) {
         await this.loadMetadata();
       }
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new AudioCtx({ sampleRate: 48000 });
-      if (this.ctx.state === 'suspended') await this.ctx.resume();
 
       // Tier 1: Direct AudioWorklet module
       if (this.ctx.audioWorklet) {
         let moduleLoaded = false;
         try {
-          await this.ctx.audioWorklet.addModule('./src/worklet-processor.js');
+          await this.ctx.audioWorklet.addModule(`./src/worklet-processor.js?${ASSET_VER}`);
           moduleLoaded = true;
           this.engineTier = 'AudioWorklet';
           await this.wireWorkletNode();
@@ -222,15 +249,15 @@ export class ToysAudioEngine {
             // Tier 2: Inline Blob AudioWorklet (works around restricted webview worklet fetch policies)
             try {
               const [wasmJsResp, workletResp] = await Promise.all([
-                fetch('./src/wasm/toys_dsp.js'),
-                fetch('./src/worklet-processor.js')
+                fetch(`./src/wasm/toys_dsp.js?${ASSET_VER}`),
+                fetch(`./src/worklet-processor.js?${ASSET_VER}`)
               ]);
               if (!wasmJsResp.ok || !workletResp.ok) throw new Error('Could not fetch worklet assets');
               let wasmJs = await wasmJsResp.text();
               wasmJs = wasmJs.replace(/export\s+default\s+Module\s*;?/g, 'const initToysWasm = Module;');
               wasmJs = wasmJs.replace(/import\.meta\.url/g, '""');
               let workletJs = await workletResp.text();
-              workletJs = workletJs.replace(/import\s+initToysWasm\s+from\s+['"]\.\/wasm\/toys_dsp\.js['"];?/g, '');
+              workletJs = workletJs.replace(/import\s+initToysWasm\s+from\s+['"]\.\/wasm\/toys_dsp\.js(?:\?[^'"]*)?['"];?/g, '');
               const blob = new Blob([`${wasmJs}\n${workletJs}`], { type: 'text/javascript' });
               const blobUrl = URL.createObjectURL(blob);
               try {
@@ -251,7 +278,9 @@ export class ToysAudioEngine {
         this.setupScriptProcessorFallback();
       }
 
-      if (this.ctx.state === 'suspended') await this.ctx.resume();
+      if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
+        await this.ctx.resume().catch(() => {});
+      }
       this.audioUnlocked = this.ctx.state === 'running';
       this.hasFatalError = false;
       this.onEngineReady?.();

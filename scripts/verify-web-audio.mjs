@@ -77,17 +77,22 @@ async function sampleTelemetry(page, durationMs, intervalMs = 100, baselineTrans
   let meterSamples = 0;
   let maxNeedleDelta = 0;
   let maxLitLeds = 0;
+  let maxDestPeak = 0;
+  let maxDestRms = 0;
+  let lastCtxState = 'no-tap';
   let lastDebug = null;
 
   while (Date.now() - start < durationMs) {
     const snap = await page.evaluate((base) => {
       const dbg = window.__toysDebug || null;
+      const destAudio = window.__readDestinationAudio ? window.__readDestinationAudio() : { ctxState: 'no-tap', destPeak: 0, destRms: 0 };
       const statusEl = document.getElementById('audio-status');
       const transforms = [...document.querySelectorAll('#master-vu-pair svg g[transform*="rotate("]')]
         .map((g) => g.getAttribute('transform') || '');
       const litLeds = document.querySelectorAll('#transport-out-leds .hw-led.is-lit').length;
       return {
         dbg,
+        destAudio,
         statusText: statusEl?.textContent?.trim() || '',
         statusError: Boolean(statusEl?.classList.contains('is-error')),
         transforms,
@@ -96,6 +101,11 @@ async function sampleTelemetry(page, durationMs, intervalMs = 100, baselineTrans
     }, baselineTransforms);
 
     lastDebug = snap.dbg;
+    if (snap.destAudio) {
+      lastCtxState = snap.destAudio.ctxState;
+      maxDestPeak = Math.max(maxDestPeak, Number(snap.destAudio.destPeak ?? 0));
+      maxDestRms = Math.max(maxDestRms, Number(snap.destAudio.destRms ?? 0));
+    }
     const m = snap.dbg?.lastMeters;
     if (m) {
       const inPeak = Number(m.inPeak ?? 0);
@@ -136,6 +146,9 @@ async function sampleTelemetry(page, durationMs, intervalMs = 100, baselineTrans
     avgGrDb: meterSamples > 0 ? sumGrDb / meterSamples : 0,
     maxNeedleDelta,
     maxLitLeds,
+    maxDestPeak,
+    maxDestRms,
+    lastCtxState,
   };
 }
 
@@ -207,13 +220,48 @@ async function run() {
       executablePath,
       args: [
         '--no-sandbox',
-        '--autoplay-policy=no-user-gesture-required',
         '--use-fake-device-for-media-stream',
       ],
     });
 
     const context = await browser.newContext();
     const page = await context.newPage();
+
+    await page.addInitScript(() => {
+      const origConnect = AudioNode.prototype.connect;
+      const taps = [];
+      AudioNode.prototype.connect = function patchedConnect(dest, ...rest) {
+        if (dest && this.context && dest === this.context.destination && !this.__toysTapped) {
+          const analyser = this.context.createAnalyser();
+          analyser.fftSize = 2048;
+          this.__toysTapped = true;
+          origConnect.call(this, analyser);
+          origConnect.call(analyser, dest);
+          taps.push({ ctx: this.context, analyser });
+          return dest;
+        }
+        return origConnect.call(this, dest, ...rest);
+      };
+      window.__readDestinationAudio = () => {
+        if (taps.length === 0) return { ctxState: 'no-tap', destPeak: 0, destRms: 0 };
+        const latest = taps[taps.length - 1];
+        const buf = new Float32Array(latest.analyser.fftSize);
+        latest.analyser.getFloatTimeDomainData(buf);
+        let peak = 0;
+        let sumSq = 0;
+        for (let i = 0; i < buf.length; i += 1) {
+          const v = buf[i];
+          const a = Math.abs(v);
+          if (a > peak) peak = a;
+          sumSq += v * v;
+        }
+        return {
+          ctxState: latest.ctx.state,
+          destPeak: peak,
+          destRms: Math.sqrt(sumSq / buf.length),
+        };
+      };
+    });
 
     await page.route('**/v1/report', async (route) => {
       const req = route.request();
@@ -316,7 +364,38 @@ async function run() {
       fail(`Expected #transport-out-leds lit LED count > 0, got ${rackStats.maxLitLeds}`);
     }
 
-    // --- Phase B: Switching #source-select after unlock keeps playing ---
+    if (rackStats.lastCtxState === 'running' && rackStats.maxDestPeak > 0.05 && rackStats.maxDestRms > 0.01) {
+      pass(`Real destination PCM active in Rack mode (ctxState=${rackStats.lastCtxState}, destPeak=${rackStats.maxDestPeak.toFixed(4)}, destRms=${rackStats.maxDestRms.toFixed(4)})`);
+    } else {
+      fail(`Expected real destination PCM in Rack mode (running, peak>0.05, rms>0.01), got ctxState=${rackStats.lastCtxState}, destPeak=${rackStats.maxDestPeak.toFixed(4)}, destRms=${rackStats.maxDestRms.toFixed(4)}`);
+    }
+
+    // --- Phase B: Switching #rack-preset-select and #source-select after unlock keeps playing real PCM ---
+    const presetSwitchCheck = await page.evaluate(() => {
+      const sel = document.getElementById('rack-preset-select');
+      const beforeSlots = document.getElementById('slot-count-label')?.textContent?.trim() || '';
+      const beforeText = document.getElementById('rack-slots')?.textContent?.trim() || '';
+      const nextVal = sel && sel.options.length > 1 ? sel.options[1].value : null;
+      return { beforeSlots, beforeText, nextVal, prevVal: sel?.value ?? null };
+    });
+    if (presetSwitchCheck.nextVal !== null && presetSwitchCheck.nextVal !== presetSwitchCheck.prevVal) {
+      await page.selectOption('#rack-preset-select', presetSwitchCheck.nextVal);
+      await page.waitForTimeout(300);
+      const afterPresetStats = await sampleTelemetry(page, 900, 100, baselineTransforms);
+      const afterPresetDom = await page.evaluate(() => ({
+        afterSlots: document.getElementById('slot-count-label')?.textContent?.trim() || '',
+        afterText: document.getElementById('rack-slots')?.textContent?.trim() || '',
+      }));
+      const changedDom =
+        afterPresetDom.afterSlots !== presetSwitchCheck.beforeSlots ||
+        afterPresetDom.afterText !== presetSwitchCheck.beforeText;
+      if (changedDom && afterPresetStats.maxDestPeak > 0.05) {
+        pass(`Rack preset switch updated chain (${presetSwitchCheck.beforeSlots} -> ${afterPresetDom.afterSlots}, destPeak=${afterPresetStats.maxDestPeak.toFixed(4)})`);
+      } else {
+        fail(`Rack preset switch failed: changedDom=${changedDom}, slots=${presetSwitchCheck.beforeSlots}->${afterPresetDom.afterSlots}, destPeak=${afterPresetStats.maxDestPeak.toFixed(4)}`);
+      }
+    }
+
     await page.selectOption('#source-select', 'acid');
     await page.waitForTimeout(400);
     const afterSwitchPlay = await readPlayButton(page);
@@ -328,11 +407,12 @@ async function run() {
       afterSwitchDbg?.playing === true &&
       /acid/i.test(afterSwitchDbg?.statusText || '') &&
       afterSwitchStats.maxInPeak > 0.05 &&
-      afterSwitchStats.maxOutPeak > 0.05
+      afterSwitchStats.maxOutPeak > 0.05 &&
+      afterSwitchStats.maxDestPeak > 0.05
     ) {
-      pass(`Stem switch to 'acid' stayed active without extra Start click (status="${afterSwitchDbg.statusText}", outPeak=${afterSwitchStats.maxOutPeak.toFixed(4)})`);
+      pass(`Stem switch to 'acid' stayed active without extra Start click (status="${afterSwitchDbg.statusText}", outPeak=${afterSwitchStats.maxOutPeak.toFixed(4)}, destPeak=${afterSwitchStats.maxDestPeak.toFixed(4)})`);
     } else {
-      fail(`Stem switch to 'acid' failed: ariaPressed=${afterSwitchPlay.ariaPressed}, isRunning=${afterSwitchPlay.isRunning}, playing=${afterSwitchDbg?.playing}, status="${afterSwitchDbg?.statusText}", inPeak=${afterSwitchStats.maxInPeak.toFixed(4)}, outPeak=${afterSwitchStats.maxOutPeak.toFixed(4)}`);
+      fail(`Stem switch to 'acid' failed: ariaPressed=${afterSwitchPlay.ariaPressed}, isRunning=${afterSwitchPlay.isRunning}, playing=${afterSwitchDbg?.playing}, status="${afterSwitchDbg?.statusText}", inPeak=${afterSwitchStats.maxInPeak.toFixed(4)}, outPeak=${afterSwitchStats.maxOutPeak.toFixed(4)}, destPeak=${afterSwitchStats.maxDestPeak.toFixed(4)}`);
     }
 
     // --- Phase C: Review Focus #1 — Pre-Start Single Toy Pedestal (Guillotine) State Sync ---
@@ -375,6 +455,12 @@ async function run() {
       fail('window.__toysDebug missing during Guillotine pre-start check');
     }
 
+    if (hotStats.lastCtxState === 'running' && hotStats.maxDestPeak > 0.05) {
+      pass(`Real destination PCM active in Single Toy mode (ctxState=${hotStats.lastCtxState}, destPeak=${hotStats.maxDestPeak.toFixed(4)}, destRms=${hotStats.maxDestRms.toFixed(4)})`);
+    } else {
+      fail(`Expected real destination PCM in Single Toy mode (running, peak>0.05), got ctxState=${hotStats.lastCtxState}, destPeak=${hotStats.maxDestPeak.toFixed(4)}`);
+    }
+
     const singleStatus = await readStatus(page);
     if (singleStatus.isError && /Wasm error/i.test(singleStatus.text)) {
       fail(`Single mode #audio-status shows Wasm error: "${singleStatus.text}"`);
@@ -396,7 +482,7 @@ async function run() {
     const grDelta = Math.abs(hotStats.maxGrDb - cleanStats.maxGrDb);
     const maxDelta = Math.max(peakDelta, rmsDelta, grDelta);
 
-    if (maxDelta > 0.02) {
+    if (maxDelta > 0.05) {
       pass(
         `Guillotine hot vs clean delta verified (maxDelta=${maxDelta.toFixed(4)}: ` +
         `peak ${hotStats.maxOutPeak.toFixed(4)} vs ${cleanStats.maxOutPeak.toFixed(4)}, ` +
@@ -405,7 +491,7 @@ async function run() {
       );
     } else {
       fail(
-        `Expected Guillotine hot (drive=9, punish=ON) vs clean (drive=0, punish=OFF) delta > 0.02, ` +
+        `Expected Guillotine hot (drive=9, punish=ON) vs clean (drive=0, punish=OFF) delta > 0.05, ` +
         `got peakDelta=${peakDelta.toFixed(4)}, rmsDelta=${rmsDelta.toFixed(4)}, grDelta=${grDelta.toFixed(4)} ` +
         `(hot peak=${hotStats.maxOutPeak.toFixed(4)}, rms=${hotStats.maxOutRms.toFixed(4)}, grDb=${hotStats.maxGrDb.toFixed(2)}; ` +
         `clean peak=${cleanStats.maxOutPeak.toFixed(4)}, rms=${cleanStats.maxOutRms.toFixed(4)}, grDb=${cleanStats.maxGrDb.toFixed(2)})`

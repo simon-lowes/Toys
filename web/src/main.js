@@ -1,6 +1,6 @@
-import { ToysAudioEngine } from './audio-engine.js';
-import { StudioVisualizer } from './visualizer.js';
-import { createWebTelemetry } from './telemetry.js';
+import { ToysAudioEngine } from './audio-engine.js?v=1.0.0-b15';
+import { StudioVisualizer } from './visualizer.js?v=1.0.0-b15';
+import { createWebTelemetry } from './telemetry.js?v=1.0.0-b15';
 import {
   getParamSkew,
   isBipolarParam,
@@ -9,7 +9,7 @@ import {
   createVuMeter,
   createLedLadder,
   createHardwareSwitch,
-} from './hardware-controls.js';
+} from './hardware-controls.js?v=1.0.0-b15';
 
 // ---------------------------------------------------------------------------
 // Hardware Material, Layout & Silkscreen Label Specs (All 22 Individual Toys)
@@ -1737,6 +1737,9 @@ btnPlay.addEventListener('click', async () => {
       syncPlayButton(false);
       telemetry.step('Stopped audio');
     } else {
+      btnPlay.disabled = true;
+      btnPlay.textContent = 'Starting DSP…';
+      setStatus('Starting WebAssembly audio engine…');
       await engine.start(sourceSelect.value);
       syncPlayButton(engine.playing);
       telemetry.step(`Started audio (${engine.currentStem} @ ${getCurrentBpm()} BPM, ${engine.engineTier})`);
@@ -1746,6 +1749,8 @@ btnPlay.addEventListener('click', async () => {
     setStatus(`Audio start failed: ${err.message}`, true);
     telemetry.step(`Audio start failed: ${err.message}`);
     console.error(err);
+  } finally {
+    btnPlay.disabled = false;
   }
 });
 
@@ -2081,7 +2086,7 @@ async function boot() {
     renderRackGlobals();
     renderRackSlots();
     renderCatalogSidebar();
-    setStatus(`Loaded ${catalog.length - 1} processors + ToyBox Rack (${rackPresets.length} chains)`);
+    setStatus(`Loaded ${catalog.length - 1} processors + ToyBox Rack (${rackPresets.length} chains) — press Start Audio`);
     telemetry.step(`Studio ready (${catalog.length - 1} processors, ${rackPresets.length} rack chains)`);
   } catch (err) {
     setStatus(`Failed to load WebAssembly DSP: ${err.message}`, true);

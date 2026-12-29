@@ -44,6 +44,10 @@ PUBLIC_FILES_BASE_URL = "https://toys.simonlowes.cloud/b/t9k4m/files"
 DEFAULT_VERSION = "1.0.0-beta"
 DEFAULT_MANIFEST_PATH = Path("web/beta/release-manifest.json")
 KEEP_BUILD_COUNT = 2
+MAX_DROP_CHUNK_BYTES = 45 * 1024 * 1024  # 45 MiB (safely under Cloudflare 100 MB proxy limit)
+TRANSIENT_HTTP_CODES = frozenset({502, 503, 504})
+HTTP_RETRY_ATTEMPTS = 3
+HTTP_RETRY_SLEEP_S = 3.0
 TERMINAL_FAILURE_STATUSES = frozenset({"error", "failed", "cancelled"})
 
 ARTIFACTS: tuple[tuple[str, str, str], ...] = (
@@ -64,64 +68,105 @@ set -eu
 
 DATA_DIR="${DATA_DIR:-/data}"
 INCOMING_DIR="${INCOMING_DIR:-/incoming}"
+BATCH_TSV="${BATCH_TSV:-/batch.tsv}"
+BATCH_META_ENV="${BATCH_META_ENV:-/batch_meta.env}"
 EXPECTED_TSV="${EXPECTED_TSV:-/expected.tsv}"
 SYNC_SLEEP_SECONDS="${SYNC_SLEEP_SECONDS:-600}"
 
-mkdir -p "$DATA_DIR"
+# shellcheck disable=SC1090
+. "$BATCH_META_ENV"
 
-# 1. Atomically copy each staged beta zip into the mounted volume and verify size + SHA-256.
-while IFS="$(printf '\\t')" read -r fname expected_bytes expected_sha; do
-  [ -n "$fname" ] || continue
-  src="${INCOMING_DIR}/${fname}"
-  tmp="${DATA_DIR}/.${fname}.tmp.$$"
-  dst="${DATA_DIR}/${fname}"
+mkdir -p "$DATA_DIR"
+STAGING_DIR="${DATA_DIR}/.staging"
+
+if [ "${IS_FIRST:-0}" = "1" ]; then
+  rm -rf "$STAGING_DIR"
+fi
+mkdir -p "$STAGING_DIR"
+
+# 1. Stage every chunk in this batch and verify its exact byte length.
+while IFS="$(printf '\\t')" read -r part_name expected_part_bytes; do
+  [ -n "$part_name" ] || continue
+  src="${INCOMING_DIR}/parts/${part_name}"
+  tmp="${STAGING_DIR}/.${part_name}.tmp.$$"
+  dst="${STAGING_DIR}/${part_name}"
   cp -f "$src" "$tmp"
   actual_bytes="$(wc -c < "$tmp" | tr -d ' ')"
-  if [ "$actual_bytes" != "$expected_bytes" ]; then
+  if [ "$actual_bytes" != "$expected_part_bytes" ]; then
     rm -f "$tmp"
-    echo "SYNC_FAIL size mismatch for ${fname}: got ${actual_bytes}, expected ${expected_bytes}" >&2
+    echo "SYNC_FAIL part size mismatch for ${part_name}: got ${actual_bytes}, expected ${expected_part_bytes}" >&2
     exit 1
   fi
-  actual_sha="$(sha256sum "$tmp" | awk '{print $1}')"
-  if [ "$actual_sha" != "$expected_sha" ]; then
-    rm -f "$tmp"
-    echo "SYNC_FAIL sha256 mismatch for ${fname}" >&2
-    exit 1
-  fi
-  chmod 0644 "$tmp"
   mv -f "$tmp" "$dst"
-  echo "SYNC_FILE_OK ${fname} ${actual_bytes}"
-done < "$EXPECTED_TSV"
+done < "$BATCH_TSV"
 
-# 2. Prune Toys-*-build-<old>-*.zip older than the latest 2 distinct numeric build numbers.
-keep_builds="$(
-  find "$DATA_DIR" -maxdepth 1 -type f -name 'Toys-*-build-*-*.zip' -exec basename {} \\; \\
-    | sed -nE 's/^Toys-.*-build-([0-9]+)-[^/]+\\.zip$/\\1/p' \\
-    | sort -n -r \\
-    | uniq \\
-    | head -n 2
-)"
-for f in "$DATA_DIR"/Toys-*-build-*-*.zip; do
-  [ -e "$f" ] || continue
-  base="$(basename "$f")"
-  bnum="$(printf '%s\\n' "$base" | sed -nE 's/^Toys-.*-build-([0-9]+)-[^/]+\\.zip$/\\1/p')"
-  [ -n "$bnum" ] || continue
-  keep=0
-  for kb in $keep_builds; do
-    if [ "$bnum" = "$kb" ]; then
-      keep=1
-      break
+# 2. On the final batch, reassemble each zip in order, verify size + SHA-256, and prune older builds.
+if [ "${IS_FINAL:-0}" = "1" ]; then
+  while IFS="$(printf '\\t')" read -r rec_prefix fname expected_bytes expected_sha part_count; do
+    [ -n "$fname" ] || continue
+    tmp="${DATA_DIR}/.${fname}.tmp.$$"
+    dst="${DATA_DIR}/${fname}"
+    : > "$tmp"
+    idx=0
+    while [ "$idx" -lt "$part_count" ]; do
+      part_file="${STAGING_DIR}/$(printf '%s_%04d.part' "$rec_prefix" "$idx")"
+      if [ ! -f "$part_file" ]; then
+        rm -f "$tmp"
+        echo "SYNC_FAIL missing staged part ${part_file} for ${fname}" >&2
+        exit 1
+      fi
+      cat "$part_file" >> "$tmp"
+      idx=$((idx + 1))
+    done
+    actual_bytes="$(wc -c < "$tmp" | tr -d ' ')"
+    if [ "$actual_bytes" != "$expected_bytes" ]; then
+      rm -f "$tmp"
+      echo "SYNC_FAIL size mismatch for ${fname}: got ${actual_bytes}, expected ${expected_bytes}" >&2
+      exit 1
+    fi
+    actual_sha="$(sha256sum "$tmp" | awk '{print $1}')"
+    if [ "$actual_sha" != "$expected_sha" ]; then
+      rm -f "$tmp"
+      echo "SYNC_FAIL sha256 mismatch for ${fname}" >&2
+      exit 1
+    fi
+    chmod 0644 "$tmp"
+    mv -f "$tmp" "$dst"
+    echo "SYNC_FILE_OK ${fname} ${actual_bytes}"
+  done < "$EXPECTED_TSV"
+
+  # Prune Toys-*-build-<old>-*.zip older than the latest 2 distinct numeric build numbers.
+  keep_builds="$(
+    find "$DATA_DIR" -maxdepth 1 -type f -name 'Toys-*-build-*-*.zip' -exec basename {} \\; \\
+      | sed -nE 's/^Toys-.*-build-([0-9]+)-[^/]+\\.zip$/\\1/p' \\
+      | sort -n -r \\
+      | uniq \\
+      | head -n 2
+  )"
+  for f in "$DATA_DIR"/Toys-*-build-*-*.zip; do
+    [ -e "$f" ] || continue
+    base="$(basename "$f")"
+    bnum="$(printf '%s\\n' "$base" | sed -nE 's/^Toys-.*-build-([0-9]+)-[^/]+\\.zip$/\\1/p')"
+    [ -n "$bnum" ] || continue
+    keep=0
+    for kb in $keep_builds; do
+      if [ "$bnum" = "$kb" ]; then
+        keep=1
+        break
+      fi
+    done
+    if [ "$keep" -eq 0 ]; then
+      rm -f "$f"
+      echo "PRUNED ${base}"
     fi
   done
-  if [ "$keep" -eq 0 ]; then
-    rm -f "$f"
-    echo "PRUNED ${base}"
-  fi
-done
 
-# 3. Remove any leftover temporary upload files and emit completion marker.
-rm -f "$DATA_DIR"/.*.tmp.*
-echo "SYNC_OK"
+  rm -rf "$STAGING_DIR"
+  rm -f "$DATA_DIR"/.*.tmp.*
+  echo "SYNC_OK"
+fi
+
+echo "BATCH_OK_${BATCH_INDEX}_OF_${TOTAL_BATCHES}"
 
 if [ "$SYNC_SLEEP_SECONDS" -gt 0 ]; then
   exec sleep "$SYNC_SLEEP_SECONDS"
@@ -130,7 +175,9 @@ fi
 
 HELPER_DOCKERFILE = """FROM alpine:3.20
 WORKDIR /incoming
-COPY incoming/ /incoming/
+COPY parts/ /incoming/parts/
+COPY batch.tsv /batch.tsv
+COPY batch_meta.env /batch_meta.env
 COPY expected.tsv /expected.tsv
 COPY sync.sh /sync.sh
 RUN chmod +x /sync.sh
@@ -240,13 +287,13 @@ def write_manifest(manifest_path: Path, manifest: dict[str, Any]) -> None:
 
 def make_mount_create_payload(application_id: str, mount_path: str) -> dict[str, Any]:
     if not _SAFE_ID_RE.fullmatch(application_id):
-        raise SyncError("invalid applicationId format for mount.create")
+        raise SyncError("invalid applicationId format for mounts.create")
     return {
         "type": "volume",
         "volumeName": VOLUME_NAME,
         "mountPath": mount_path,
         "serviceType": "application",
-        "applicationId": application_id,
+        "serviceId": application_id,
     }
 
 
@@ -278,29 +325,109 @@ def make_delete_payload(application_id: str) -> dict[str, Any]:
     return {"applicationId": application_id}
 
 
-def build_helper_drop_zip(records: list[ZipRecord], out_zip: Path) -> None:
-    """Create a ZIP_STORED drop bundle containing Dockerfile, sync.sh, expected.tsv, and incoming zips."""
-    expected_lines = [
-        f"{rec.filename}\t{rec.size_bytes}\t{rec.sha256}"
-        for rec in records
-    ]
-    expected_tsv = ("\n".join(expected_lines) + "\n").encode("utf-8")
+@dataclass(frozen=True)
+class PartSlice:
+    rec_prefix: str
+    part_name: str
+    source_path: Path
+    offset: int
+    length: int
+
+
+def plan_chunk_batches(
+    records: list[ZipRecord],
+    max_chunk_bytes: int = MAX_DROP_CHUNK_BYTES,
+) -> tuple[list[list[PartSlice]], list[tuple[str, ZipRecord, int]]]:
+    """Split records into sequential slices <= max_chunk_bytes and pack greedily into batches."""
+    if max_chunk_bytes < 1:
+        raise SyncError("max_chunk_bytes must be >= 1")
+    all_slices: list[PartSlice] = []
+    manifest_rows: list[tuple[str, ZipRecord, int]] = []
+    for rec_idx, rec in enumerate(records):
+        rec_prefix = f"{rec_idx:02d}"
+        offset = 0
+        part_idx = 0
+        while offset < rec.size_bytes:
+            length = min(max_chunk_bytes, rec.size_bytes - offset)
+            all_slices.append(
+                PartSlice(
+                    rec_prefix=rec_prefix,
+                    part_name=f"{rec_prefix}_{part_idx:04d}.part",
+                    source_path=rec.path,
+                    offset=offset,
+                    length=length,
+                )
+            )
+            offset += length
+            part_idx += 1
+        manifest_rows.append((rec_prefix, rec, part_idx))
+
+    batches: list[list[PartSlice]] = []
+    current: list[PartSlice] = []
+    current_bytes = 0
+    for sl in all_slices:
+        if current and current_bytes + sl.length > max_chunk_bytes:
+            batches.append(current)
+            current = []
+            current_bytes = 0
+        current.append(sl)
+        current_bytes += sl.length
+    if current:
+        batches.append(current)
+    return batches, manifest_rows
+
+
+def build_batch_drop_zip(
+    batch_slices: list[PartSlice],
+    batch_index: int,
+    total_batches: int,
+    manifest_rows: list[tuple[str, ZipRecord, int]],
+    out_zip: Path,
+) -> None:
+    """Stream one ZIP_STORED drop batch (Dockerfile, sync.sh, batch metadata, and part slices)."""
+    is_first = 1 if batch_index == 0 else 0
+    is_final = 1 if batch_index == total_batches - 1 else 0
+    batch_tsv = "".join(f"{sl.part_name}\t{sl.length}\n" for sl in batch_slices).encode("utf-8")
+    batch_meta = (
+        f"BATCH_INDEX={batch_index}\n"
+        f"TOTAL_BATCHES={total_batches}\n"
+        f"IS_FIRST={is_first}\n"
+        f"IS_FINAL={is_final}\n"
+    ).encode("utf-8")
+    expected_tsv = (
+        "".join(
+            f"{rec_prefix}\t{rec.filename}\t{rec.size_bytes}\t{rec.sha256}\t{part_count}\n"
+            for rec_prefix, rec, part_count in manifest_rows
+        ).encode("utf-8")
+        if is_final
+        else b""
+    )
 
     with zipfile.ZipFile(out_zip, mode="w", compression=zipfile.ZIP_STORED) as zf:
-        df_info = zipfile.ZipInfo("Dockerfile", date_time=(2026, 1, 1, 0, 0, 0))
-        df_info.external_attr = 0o644 << 16
-        zf.writestr(df_info, HELPER_DOCKERFILE.encode("utf-8"))
+        for name, data, mode in (
+            ("Dockerfile", HELPER_DOCKERFILE.encode("utf-8"), 0o644),
+            ("sync.sh", SYNC_SHELL_SCRIPT.encode("utf-8"), 0o755),
+            ("batch.tsv", batch_tsv, 0o644),
+            ("batch_meta.env", batch_meta, 0o644),
+            ("expected.tsv", expected_tsv, 0o644),
+        ):
+            info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            info.external_attr = mode << 16
+            zf.writestr(info, data)
 
-        sh_info = zipfile.ZipInfo("sync.sh", date_time=(2026, 1, 1, 0, 0, 0))
-        sh_info.external_attr = 0o755 << 16
-        zf.writestr(sh_info, SYNC_SHELL_SCRIPT.encode("utf-8"))
-
-        tsv_info = zipfile.ZipInfo("expected.tsv", date_time=(2026, 1, 1, 0, 0, 0))
-        tsv_info.external_attr = 0o644 << 16
-        zf.writestr(tsv_info, expected_tsv)
-
-        for rec in records:
-            zf.write(rec.path, arcname=f"incoming/{rec.filename}", compress_type=zipfile.ZIP_STORED)
+        for sl in batch_slices:
+            info = zipfile.ZipInfo(f"parts/{sl.part_name}", date_time=(2026, 1, 1, 0, 0, 0))
+            info.external_attr = 0o644 << 16
+            info.compress_type = zipfile.ZIP_STORED
+            with zf.open(info, mode="w") as dest, sl.source_path.open("rb") as src:
+                src.seek(sl.offset)
+                remaining = sl.length
+                while remaining > 0:
+                    chunk = src.read(min(1024 * 1024, remaining))
+                    if not chunk:
+                        raise SyncError(f"unexpected EOF while slicing {sl.source_path.name} for {sl.part_name}")
+                    dest.write(chunk)
+                    remaining -= len(chunk)
 
 
 def _parse_safe_error_code(raw: bytes) -> str:
@@ -342,19 +469,32 @@ class DokployClient:
         headers = {"Accept": "application/json" if not allow_text else "text/plain, application/json"}
         if content_type:
             headers["Content-Type"] = content_type
-        req = urllib.request.Request(url, data=data, headers=headers, method=method)
-        req.add_unredirected_header("x-api-key", self._api_key)
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                raw = resp.read()
-        except urllib.error.HTTPError as exc:
-            err_code = _parse_safe_error_code(exc.read(4096))
-            suffix = f" (code={err_code})" if err_code else ""
-            raise SyncError(f"Dokploy {method} {endpoint} failed with HTTP {exc.code}{suffix}") from None
-        except urllib.error.URLError as exc:
-            raise SyncError(f"Dokploy {method} {endpoint} network error ({type(exc.reason).__name__})") from None
-        except OSError as exc:
-            raise SyncError(f"Dokploy {method} {endpoint} transport error ({type(exc).__name__})") from None
+
+        raw = b""
+        for attempt in range(1, HTTP_RETRY_ATTEMPTS + 1):
+            req = urllib.request.Request(url, data=data, headers=headers, method=method)
+            req.add_unredirected_header("x-api-key", self._api_key)
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    raw = resp.read()
+                break
+            except urllib.error.HTTPError as exc:
+                err_code = _parse_safe_error_code(exc.read(4096))
+                if exc.code in TRANSIENT_HTTP_CODES and attempt < HTTP_RETRY_ATTEMPTS:
+                    time.sleep(HTTP_RETRY_SLEEP_S)
+                    continue
+                suffix = f" (code={err_code})" if err_code else ""
+                raise SyncError(f"Dokploy {method} {endpoint} failed with HTTP {exc.code}{suffix}") from None
+            except urllib.error.URLError as exc:
+                if attempt < HTTP_RETRY_ATTEMPTS:
+                    time.sleep(HTTP_RETRY_SLEEP_S)
+                    continue
+                raise SyncError(f"Dokploy {method} {endpoint} network error ({type(exc.reason).__name__})") from None
+            except OSError as exc:
+                if attempt < HTTP_RETRY_ATTEMPTS:
+                    time.sleep(HTTP_RETRY_SLEEP_S)
+                    continue
+                raise SyncError(f"Dokploy {method} {endpoint} transport error ({type(exc).__name__})") from None
 
         if allow_text:
             return raw.decode("utf-8", errors="ignore")
@@ -386,48 +526,60 @@ class DokployClient:
         )
 
     def upload_drop_zip(self, application_id: str, zip_path: Path) -> None:
-        """Stream a large drop zip via curl with the API key passed on stdin config (never argv)."""
+        """Stream a drop zip via curl with the API key passed on stdin config (never argv), with retries."""
         if not _SAFE_ID_RE.fullmatch(application_id):
             raise SyncError("invalid applicationId format for dropDeployment")
         url = f"{self._base_url}/application.dropDeployment"
         escaped_key = self._api_key.replace("\\", "\\\\").replace('"', '\\"')
         curl_cfg = f'header = "x-api-key: {escaped_key}"\n'
 
-        with tempfile.NamedTemporaryFile(delete=False) as resp_file:
-            resp_path = Path(resp_file.name)
-        try:
-            proc = subprocess.run(
-                [
-                    "curl",
-                    "-sS",
-                    "--max-time",
-                    "600",
-                    "--config",
-                    "-",
-                    "-o",
-                    str(resp_path),
-                    "-w",
-                    "%{http_code}",
-                    "-F",
-                    f"applicationId={application_id}",
-                    "-F",
-                    f"zip=@{zip_path};type=application/zip;filename=beta-sync.zip",
-                    url,
-                ],
-                input=curl_cfg.encode("utf-8"),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                check=False,
-            )
-            http_code = proc.stdout.decode("ascii", errors="ignore").strip()
-            if proc.returncode != 0:
-                raise SyncError(f"curl dropDeployment failed (exit={proc.returncode}, http={http_code or 'unknown'})")
-            if not http_code.startswith("2"):
+        last_err = ""
+        for attempt in range(1, HTTP_RETRY_ATTEMPTS + 1):
+            with tempfile.NamedTemporaryFile(delete=False) as resp_file:
+                resp_path = Path(resp_file.name)
+            try:
+                proc = subprocess.run(
+                    [
+                        "curl",
+                        "-sS",
+                        "--max-time",
+                        "300",
+                        "--config",
+                        "-",
+                        "-o",
+                        str(resp_path),
+                        "-w",
+                        "%{http_code}",
+                        "-F",
+                        f"applicationId={application_id}",
+                        "-F",
+                        f"zip=@{zip_path};type=application/zip;filename=beta-sync.zip",
+                        url,
+                    ],
+                    input=curl_cfg.encode("utf-8"),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                )
+                http_code = proc.stdout.decode("ascii", errors="ignore").strip()
+                if proc.returncode == 0 and http_code.startswith("2"):
+                    return
+                if proc.returncode != 0:
+                    last_err = f"curl dropDeployment failed (exit={proc.returncode}, http={http_code or 'unknown'})"
+                    if attempt < HTTP_RETRY_ATTEMPTS:
+                        time.sleep(HTTP_RETRY_SLEEP_S)
+                        continue
+                    raise SyncError(last_err)
+                code_int = int(http_code) if http_code.isdigit() else 0
+                if code_int in TRANSIENT_HTTP_CODES and attempt < HTTP_RETRY_ATTEMPTS:
+                    time.sleep(HTTP_RETRY_SLEEP_S)
+                    continue
                 err_code = _parse_safe_error_code(resp_path.read_bytes()[:4096])
                 suffix = f" (code={err_code})" if err_code else ""
                 raise SyncError(f"Dokploy POST application.dropDeployment failed with HTTP {http_code}{suffix}")
-        finally:
-            resp_path.unlink(missing_ok=True)
+            finally:
+                resp_path.unlink(missing_ok=True)
+        raise SyncError(last_err or "Dokploy POST application.dropDeployment failed after retries")
 
 
 def _find_existing_app_id(project: Any, environment_id: str, app_name: str) -> str | None:
@@ -462,7 +614,7 @@ def _ensure_volume_mount(client: DokployClient, app_id: str, mount_path: str) ->
             and mount.get("mountPath") == mount_path
         ):
             return False
-    client.post_json("mount.create", make_mount_create_payload(app_id, mount_path), allow_empty_json=True)
+    client.post_json("mounts.create", make_mount_create_payload(app_id, mount_path), allow_empty_json=True)
     return True
 
 
@@ -482,6 +634,7 @@ def _wait_for_deployment(
     app_id: str,
     timeout_s: int = 300,
     exclude_ids: set[str] | None = None,
+    app_label: str = HELPER_APP_NAME,
 ) -> str:
     deadline = time.monotonic() + timeout_s
     last_status = "pending"
@@ -498,18 +651,21 @@ def _wait_for_deployment(
             if status == "done":
                 return status
             if status in TERMINAL_FAILURE_STATUSES:
-                raise SyncError(f"Dokploy deployment for {HELPER_APP_NAME} finished with status={status}")
+                raise SyncError(f"Dokploy deployment for {app_label} finished with status={status}")
         time.sleep(5)
-    raise SyncError(f"Timed out waiting for {HELPER_APP_NAME} deployment (last_status={last_status})")
+    raise SyncError(f"Timed out waiting for {app_label} deployment (last_status={last_status})")
 
 
-def _wait_for_sync_verification(
+def _wait_for_batch_verification(
     client: DokployClient,
     helper_id: str,
     records: list[ZipRecord],
-    timeout_s: int = 120,
+    expected_marker: str,
+    *,
+    verify_final_files: bool,
+    timeout_s: int = 180,
 ) -> str:
-    """Wait for SYNC_OK markers in container logs (preferred) or verify via public HEAD."""
+    """Wait for BATCH_OK_<i>_OF_<N> (and on final batch SYNC_OK + SYNC_FILE_OK) in container logs."""
     expected_sizes = {rec.filename: rec.size_bytes for rec in records}
     deadline = time.monotonic() + timeout_s
     logs_supported = True
@@ -517,14 +673,13 @@ def _wait_for_sync_verification(
     while time.monotonic() < deadline:
         if logs_supported:
             try:
-                log_text = client.get_text("application.readLogs", {"applicationId": helper_id})
+                log_text = client.get_text("application.readLogs", {"applicationId": helper_id, "tail": "400"})
             except SyncError as exc:
                 if "HTTP 404" in str(exc) or "HTTP 405" in str(exc) or "HTTP 400" in str(exc):
                     logs_supported = False
                 else:
                     log_text = ""
             else:
-                # Handle plain text, JSON string, or JSON object wrappers cleanly.
                 raw_logs = log_text
                 try:
                     decoded = json.loads(log_text)
@@ -538,22 +693,29 @@ def _wait_for_sync_verification(
                 except (json.JSONDecodeError, TypeError):
                     pass
                 if "SYNC_FAIL" in raw_logs:
-                    raise SyncError("beta-sync container reported SYNC_FAIL during copy/verify")
-                if "SYNC_OK" in raw_logs:
-                    seen: dict[str, int] = {}
-                    for line in raw_logs.splitlines():
-                        parts = line.strip().split()
-                        if len(parts) == 3 and parts[0] == "SYNC_FILE_OK" and parts[2].isdigit():
-                            seen[parts[1]] = int(parts[2])
-                    for fname, exp_size in expected_sizes.items():
-                        if seen.get(fname) != exp_size:
-                            raise SyncError(
-                                f"beta-sync size verification mismatch for {fname}: "
-                                f"got={seen.get(fname)}, expected={exp_size}"
-                            )
+                    raise SyncError(f"beta-sync container reported SYNC_FAIL while waiting for {expected_marker}")
+                if expected_marker in raw_logs:
+                    if verify_final_files:
+                        if "SYNC_OK" not in raw_logs:
+                            time.sleep(2)
+                            continue
+                        seen: dict[str, int] = {}
+                        for line in raw_logs.splitlines():
+                            parts = line.strip().split()
+                            if len(parts) == 3 and parts[0] == "SYNC_FILE_OK" and parts[2].isdigit():
+                                seen[parts[1]] = int(parts[2])
+                            elif "SYNC_FILE_OK" in parts:
+                                idx = parts.index("SYNC_FILE_OK")
+                                if idx + 2 < len(parts) and parts[idx + 2].isdigit():
+                                    seen[parts[idx + 1]] = int(parts[idx + 2])
+                        for fname, exp_size in expected_sizes.items():
+                            if seen.get(fname) != exp_size:
+                                raise SyncError(
+                                    f"beta-sync size verification mismatch for {fname}: "
+                                    f"got={seen.get(fname)}, expected={exp_size}"
+                                )
                     return "logs"
-        else:
-            # Fallback if Dokploy readLogs endpoint is unavailable: wait briefly for copy + check public HEAD.
+        elif verify_final_files:
             all_ok = True
             for rec in records:
                 req = urllib.request.Request(f"{PUBLIC_FILES_BASE_URL}/{rec.filename}", method="HEAD")
@@ -566,14 +728,16 @@ def _wait_for_sync_verification(
                     all_ok = False
             if all_ok:
                 return "public-head"
-        time.sleep(4)
+        else:
+            raise SyncError("beta-sync readLogs endpoint unavailable; cannot verify intermediate staged batch")
+        time.sleep(3)
 
     if not logs_supported:
         raise SyncError(
             "beta-sync readLogs endpoint unavailable and public HEAD check did not yet match expected sizes; "
             "if toys-beta-files was just mounted on the web app, redeploy the web app first and re-run."
         )
-    raise SyncError("Timed out waiting for SYNC_OK from beta-sync container logs")
+    raise SyncError(f"Timed out waiting for {expected_marker} from beta-sync container logs")
 
 
 def fetch_run_metadata(run_id: int) -> tuple[int, str, str]:
@@ -669,6 +833,7 @@ def run_dry_run(version: str) -> int:
     helper_mount = make_mount_create_payload("sample_helper_id", HELPER_MOUNT_PATH)
     assert web_mount["volumeName"] == VOLUME_NAME and web_mount["mountPath"] == WEB_MOUNT_PATH
     assert helper_mount["volumeName"] == VOLUME_NAME and helper_mount["mountPath"] == HELPER_MOUNT_PATH
+    assert web_mount["serviceId"] == TOYS_WEB_APP_ID and helper_mount["serviceId"] == "sample_helper_id"
     assert make_helper_create_payload()["name"] == HELPER_APP_NAME
     assert make_helper_update_payload("sample_helper_id")["buildType"] == "dockerfile"
     assert make_delete_payload("sample_helper_id") == {"applicationId": "sample_helper_id"}
@@ -708,37 +873,54 @@ def run_dry_run(version: str) -> int:
                 )
             )
 
-        drop_zip = tmp_path / "beta-sync.zip"
-        build_helper_drop_zip(records, drop_zip)
-        with zipfile.ZipFile(drop_zip, "r") as zf:
-            names = set(zf.namelist())
-            assert {"Dockerfile", "sync.sh", "expected.tsv"}.issubset(names)
-            for rec in records:
-                assert f"incoming/{rec.filename}" in names
-        print(f"ok  helper drop zip built ({drop_zip.stat().st_size} bytes, ZIP_STORED)")
-
-        expected_tsv = tmp_path / "expected.tsv"
-        expected_tsv.write_text(
-            "\n".join(f"{r.filename}\t{r.size_bytes}\t{r.sha256}" for r in records) + "\n",
-            encoding="utf-8",
-        )
+        batches, manifest_rows = plan_chunk_batches(records, max_chunk_bytes=12)
+        assert len(batches) >= 3, f"expected multiple batches, got {len(batches)}"
         sync_sh = tmp_path / "sync.sh"
         sync_sh.write_text(SYNC_SHELL_SCRIPT, encoding="utf-8")
         sync_sh.chmod(0o755)
-        env = os.environ.copy()
-        env.update(
-            {
-                "DATA_DIR": str(data_dir),
-                "INCOMING_DIR": str(incoming_dir),
-                "EXPECTED_TSV": str(expected_tsv),
-                "SYNC_SLEEP_SECONDS": "0",
-            }
-        )
-        proc = subprocess.run(["sh", str(sync_sh)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        if proc.returncode != 0:
-            raise SyncError(f"sync.sh dry-run execution failed: {proc.stderr.strip()}")
-        if "SYNC_OK" not in proc.stdout:
-            raise SyncError("sync.sh dry-run output missing SYNC_OK marker")
+
+        total_batches = len(batches)
+        for b_idx, batch_slices in enumerate(batches):
+            drop_zip = tmp_path / f"beta-sync-{b_idx}.zip"
+            build_batch_drop_zip(batch_slices, b_idx, total_batches, manifest_rows, drop_zip)
+            extract_dir = tmp_path / f"extract-{b_idx}"
+            extract_dir.mkdir()
+            with zipfile.ZipFile(drop_zip, "r") as zf:
+                names = set(zf.namelist())
+                assert {"Dockerfile", "sync.sh", "batch.tsv", "batch_meta.env", "expected.tsv"}.issubset(names)
+                for sl in batch_slices:
+                    assert f"parts/{sl.part_name}" in names
+                zf.extractall(extract_dir)
+            drop_zip.unlink()
+
+            env = os.environ.copy()
+            env.update(
+                {
+                    "DATA_DIR": str(data_dir),
+                    "INCOMING_DIR": str(extract_dir),
+                    "BATCH_TSV": str(extract_dir / "batch.tsv"),
+                    "BATCH_META_ENV": str(extract_dir / "batch_meta.env"),
+                    "EXPECTED_TSV": str(extract_dir / "expected.tsv"),
+                    "SYNC_SLEEP_SECONDS": "0",
+                }
+            )
+            proc = subprocess.run(["sh", str(sync_sh)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            if proc.returncode != 0:
+                raise SyncError(f"sync.sh dry-run batch {b_idx} failed: {proc.stderr.strip()}")
+            marker = f"BATCH_OK_{b_idx}_OF_{total_batches}"
+            if marker not in proc.stdout:
+                raise SyncError(f"sync.sh dry-run batch {b_idx} missing {marker}")
+            if b_idx == total_batches - 1 and "SYNC_OK" not in proc.stdout:
+                raise SyncError("sync.sh dry-run final batch missing SYNC_OK marker")
+
+        print(f"ok  chunked batch builder verified ({total_batches} batches, max_chunk_bytes=12)")
+        for rec in records:
+            out_file = data_dir / rec.filename
+            assert out_file.is_file(), f"missing reassembled file {rec.filename}"
+            assert out_file.read_bytes() == rec.path.read_bytes(), f"byte mismatch for {rec.filename}"
+            assert sha256_file(out_file) == rec.sha256, f"sha256 mismatch for {rec.filename}"
+        assert not (data_dir / ".staging").exists(), ".staging dir was not cleaned up"
+
         remaining = sorted(p.name for p in data_dir.iterdir() if p.is_file())
         expected_remaining = sorted(
             [
@@ -748,7 +930,7 @@ def run_dry_run(version: str) -> int:
         )
         if remaining != expected_remaining:
             raise SyncError(f"sync.sh volume state mismatch: got={remaining}, expected={expected_remaining}")
-        print(f"ok  sync.sh verified copy/SHA-256/prune (remaining={remaining})")
+        print(f"ok  sync.sh verified chunked stage/assemble/SHA-256/prune (remaining={remaining})")
 
         manifest_out = tmp_path / "release-manifest.json"
         manifest = build_manifest(version, 11, "abc1234", "2026-12-29", records)
@@ -787,9 +969,9 @@ def run_live(run_id: int, version: str, manifest_path: Path) -> int:
         for rec in records:
             print(f"Downloaded {rec.filename}: {rec.size_bytes} bytes, sha256={rec.sha256}")
 
-        drop_zip = tmp_path / "beta-sync.zip"
-        build_helper_drop_zip(records, drop_zip)
-        print(f"Packaged helper drop zip: {drop_zip.stat().st_size} bytes")
+        batches, manifest_rows = plan_chunk_batches(records, max_chunk_bytes=MAX_DROP_CHUNK_BYTES)
+        total_batches = len(batches)
+        print(f"Planned {total_batches} chunked drop batch(es) (max payload {MAX_DROP_CHUNK_BYTES} bytes each)")
 
         project = client.get_json("project.one", {"projectId": TOYS_PROJECT_ID})
         helper_id = _find_existing_app_id(project, TOYS_ENV_ID, HELPER_APP_NAME)
@@ -803,15 +985,31 @@ def run_live(run_id: int, version: str, manifest_path: Path) -> int:
             print(f"Created temporary helper app {HELPER_APP_NAME} ({helper_id})")
 
         try:
-            prior_deps = _extract_deployment_list(client.get_json("deployment.all", {"applicationId": helper_id}))
-            prior_dep_ids = {str(d.get("deploymentId") or "") for d in prior_deps if d.get("deploymentId")}
             client.post_json("application.update", make_helper_update_payload(helper_id), allow_empty_json=True)
             _ensure_volume_mount(client, helper_id, HELPER_MOUNT_PATH)
-            client.upload_drop_zip(helper_id, drop_zip)
-            dep_status = _wait_for_deployment(client, helper_id, exclude_ids=prior_dep_ids)
-            print(f"Helper deployment finished: status={dep_status}")
-            verify_mode = _wait_for_sync_verification(client, helper_id, records)
-            print(f"Volume sync verified via {verify_mode}")
+
+            for b_idx, batch_slices in enumerate(batches):
+                is_final = b_idx == total_batches - 1
+                batch_zip = tmp_path / f"beta-sync-{b_idx}.zip"
+                build_batch_drop_zip(batch_slices, b_idx, total_batches, manifest_rows, batch_zip)
+                zip_size = batch_zip.stat().st_size
+                prior_deps = _extract_deployment_list(client.get_json("deployment.all", {"applicationId": helper_id}))
+                prior_dep_ids = {str(d.get("deploymentId") or "") for d in prior_deps if d.get("deploymentId")}
+                print(f"Uploading batch {b_idx + 1}/{total_batches} ({zip_size} bytes, {len(batch_slices)} part(s))...")
+                try:
+                    client.upload_drop_zip(helper_id, batch_zip)
+                finally:
+                    batch_zip.unlink(missing_ok=True)
+                dep_status = _wait_for_deployment(client, helper_id, exclude_ids=prior_dep_ids)
+                marker = f"BATCH_OK_{b_idx}_OF_{total_batches}"
+                verify_mode = _wait_for_batch_verification(
+                    client,
+                    helper_id,
+                    records,
+                    marker,
+                    verify_final_files=is_final,
+                )
+                print(f"Batch {b_idx + 1}/{total_batches} verified (deploy={dep_status}, via={verify_mode})")
         finally:
             try:
                 client.post_json("application.delete", make_delete_payload(helper_id), allow_empty_json=True)

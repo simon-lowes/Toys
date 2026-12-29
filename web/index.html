@@ -8,10 +8,11 @@
   <meta name="description" content="WebAssembly browser studio and 19-inch modular effect rack hosting all 22 TOYS real-time C++20 audio processors plus ToyBox Rack.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles/tokens.css">
-  <link rel="stylesheet" href="./styles/faceplates.css">
-  <link rel="stylesheet" href="./styles/studio.css">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
+  <link rel="stylesheet" href="./styles/tokens.css?v=1.0.0-b15">
+  <link rel="stylesheet" href="./styles/faceplates.css?v=1.0.0-b15">
+  <link rel="stylesheet" href="./styles/studio.css?v=1.0.0-b15">
 </head>
 <body>
   <div class="studio-shell">
@@ -64,7 +65,7 @@
         </label>
 
         <button id="btn-bounce" type="button" class="btn">Bounce WAV</button>
-        <span id="audio-status" class="status-toast" aria-live="polite">Engine ready — press Start Audio</span>
+        <span id="audio-status" class="status-toast" aria-live="polite">Loading WebAssembly DSP…</span>
       </div>
 
       <div class="transport-meters" aria-label="Live stereo output telemetry">
@@ -278,6 +279,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="./src/main.js"></script>
+  <script type="module" src="./src/main.js?v=1.0.0-b15"></script>
 </body>
 </html>
