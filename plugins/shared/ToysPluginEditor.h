@@ -11,6 +11,8 @@
 
 namespace toys::plugin {
 
+class ToysReportOverlay;
+
 class ToysPluginEditor final : public juce::AudioProcessorEditor,
                                private juce::Timer {
 public:
@@ -39,6 +41,7 @@ private:
     void refreshPresetList(int selectUserIdx = -1);
     void savePresetAsync();
     void loadPresetAsync();
+    void openReportOverlay();
     void switchAB(bool targetB);
     void updateHint(const juce::String& text);
     void layoutSection(std::vector<ParamControl*>& ctrls, juce::Rectangle<int> rect, bool isCore);
@@ -59,6 +62,8 @@ private:
     juce::TextButton btnA_{"A"};
     juce::TextButton btnB_{"B"};
     juce::TextButton copyAbBtn_{"A>B"};
+    juce::TextButton reportBtn_{"Report"};
+    std::unique_ptr<ToysReportOverlay> reportOverlay_;
     bool viewingB_ = false;
 
     // Zone 2: Hero Interactive Visualizer + Analog VU / LED Ladder bay

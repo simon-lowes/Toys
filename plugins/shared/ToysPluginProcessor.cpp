@@ -1,8 +1,34 @@
 #include "ToysPluginProcessor.h"
+#include "ToysBuildInfo.h"
 #include "ToysPluginEditor.h"
+#include "ToysReportSender.h"
 #include "ToyBoxRackEditor.h"
 
 namespace toys::plugin {
+
+namespace {
+
+juce::String wrapperFormatLabel(juce::AudioProcessor::WrapperType wt) {
+    if (wt == juce::AudioProcessor::wrapperType_Undefined)
+        return "CLAP/Host";
+    return juce::AudioProcessor::getWrapperTypeDescription(wt);
+}
+
+juce::String cpuArchLabel() {
+#if defined(__aarch64__) || defined(_M_ARM64)
+    return "arm64";
+#elif defined(__x86_64__) || defined(_M_X64)
+    return "x86_64";
+#elif defined(__i386__) || defined(_M_IX86)
+    return "x86";
+#elif defined(__arm__) || defined(_M_ARM)
+    return "arm";
+#else
+    return "unknown";
+#endif
+}
+
+} // namespace
 
 ToysPluginProcessor::ToysPluginProcessor(ToyId id)
     : AudioProcessor(BusesProperties()
@@ -22,9 +48,37 @@ ToysPluginProcessor::ToysPluginProcessor(ToyId id)
     bypassDelayR_.assign(16384, 0.0f);
     bypassDelayMask_ = 16383;
     bypassGain_.setCurrentAndTarget(0.0f);
+
+    if (toys::buildInfo::autoCrashReportEnabled()) {
+        const juce::String about = toys::buildInfo::diagnosticHeader()
+                                 + "\nPlugin: " + juce::String(meta_.name)
+                                 + " (" + juce::String(meta_.slug) + ", " + juce::String(meta_.code) + ")"
+                                 + "\nFormat: " + wrapperFormatLabel(wrapperType);
+        toys::crashReports::install(toys::crashReports::defaultFolder(), about);
+    }
+
+    recordStep("Loaded " + juce::String(meta_.name) + " (" + wrapperFormatLabel(wrapperType) + ")");
+    updateCrashSnapshot();
+
+    if (toys::buildInfo::autoCrashReportEnabled()
+        && toys::ReportSender::server().isNotEmpty()
+        && juce::MessageManager::getInstanceWithoutCreating() != nullptr) {
+        const auto alive = alive_;
+        juce::MessageManager::callAsync([this, alive] {
+            if (alive->load(std::memory_order_acquire))
+                drainPendingCrashReports();
+        });
+    }
 }
 
-ToysPluginProcessor::~ToysPluginProcessor() = default;
+ToysPluginProcessor::~ToysPluginProcessor() {
+    alive_->store(false, std::memory_order_release);
+    crashDrainSender_.reset();
+    if (inFlightCrash_.has_value()) {
+        toys::crashReports::completeClaim(*inFlightCrash_, false);
+        inFlightCrash_.reset();
+    }
+}
 
 juce::AudioProcessorValueTreeState::ParameterLayout ToysPluginProcessor::createLayout(const ToyMetadata& meta) {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
@@ -93,17 +147,19 @@ bool ToysPluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) con
 }
 
 void ToysPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-    sampleRate_ = juce::jmax(8000.0, sampleRate);
-    maxBlock_ = juce::jmax(64, samplesPerBlock);
-    scBufL_.assign(static_cast<size_t>(maxBlock_), 0.0f);
-    scBufR_.assign(static_cast<size_t>(maxBlock_), 0.0f);
-    dryCopyL_.assign(static_cast<size_t>(maxBlock_), 0.0f);
-    dryCopyR_.assign(static_cast<size_t>(maxBlock_), 0.0f);
+    const double sr = juce::jmax(8000.0, sampleRate);
+    const int blk = juce::jmax(64, samplesPerBlock);
+    sampleRate_.store(sr, std::memory_order_relaxed);
+    maxBlock_.store(blk, std::memory_order_relaxed);
+    scBufL_.assign(static_cast<size_t>(blk), 0.0f);
+    scBufR_.assign(static_cast<size_t>(blk), 0.0f);
+    dryCopyL_.assign(static_cast<size_t>(blk), 0.0f);
+    dryCopyR_.assign(static_cast<size_t>(blk), 0.0f);
     std::fill(bypassDelayL_.begin(), bypassDelayL_.end(), 0.0f);
     std::fill(bypassDelayR_.begin(), bypassDelayR_.end(), 0.0f);
     bypassWriteIdx_ = 0;
 
-    bypassGain_.prepare(sampleRate_, 5.0f);
+    bypassGain_.prepare(sr, 5.0f);
     const bool isByp = bypassParam_ != nullptr && bypassParam_->get();
     bypassGain_.setCurrentAndTarget(isByp ? 1.0f : 0.0f);
 
@@ -114,10 +170,14 @@ void ToysPluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) 
                 dsp_->setParam(static_cast<int>(i), ptr->load(std::memory_order_relaxed));
             }
         }
-        dsp_->prepare(sampleRate_, maxBlock_);
-        reportedLatency_ = dsp_->getLatencySamples();
-        setLatencySamples(reportedLatency_);
+        dsp_->prepare(sr, blk);
+        const int lat = dsp_->getLatencySamples();
+        reportedLatency_.store(lat, std::memory_order_relaxed);
+        setLatencySamples(lat);
     }
+
+    recordStep("prepareToPlay " + juce::String(sr, 0) + " Hz / " + juce::String(blk) + " blk");
+    updateCrashSnapshot();
 }
 
 void ToysPluginProcessor::releaseResources() {
@@ -174,9 +234,9 @@ void ToysPluginProcessor::processInternal(juce::AudioBuffer<float>& buffer, juce
     }
 
     const int curLat = dsp_->getLatencySamples();
-    if (curLat != reportedLatency_) {
-        reportedLatency_ = curLat;
-        setLatencySamples(reportedLatency_);
+    if (curLat != reportedLatency_.load(std::memory_order_relaxed)) {
+        reportedLatency_.store(curLat, std::memory_order_relaxed);
+        setLatencySamples(curLat);
     }
 
     const bool bypassed = forceBypass || (bypassParam_ != nullptr && bypassParam_->get());
@@ -206,7 +266,8 @@ void ToysPluginProcessor::processInternal(juce::AudioBuffer<float>& buffer, juce
 
     const int chunkCap = juce::jmax(1, static_cast<int>(dryCopyL_.size()));
     const int numProcCh = juce::jmin(2, outCh);
-    const int lag = juce::jlimit(0, bypassDelayMask_ - 2, reportedLatency_);
+    const int lag = juce::jlimit(0, bypassDelayMask_ - 2, reportedLatency_.load(std::memory_order_relaxed));
+    const double sr = sampleRate_.load(std::memory_order_relaxed);
 
     int offset = 0;
     while (offset < numSamples) {
@@ -238,7 +299,7 @@ void ToysPluginProcessor::processInternal(juce::AudioBuffer<float>& buffer, juce
 
         TransportInfo chunkTr = baseTr;
         if (chunkTr.isPlaying && chunkTr.bpm > 1.0 && offset > 0) {
-            chunkTr.ppqPosition += (static_cast<double>(offset) / sampleRate_) * (std::clamp(chunkTr.bpm, 30.0, 300.0) / 60.0);
+            chunkTr.ppqPosition += (static_cast<double>(offset) / sr) * (std::clamp(chunkTr.bpm, 30.0, 300.0) / 60.0);
         }
         if (hasSc) {
             const float* scInL = scBus.getReadPointer(0) + offset;
@@ -317,6 +378,8 @@ void ToysPluginProcessor::loadPresetByIndex(int index) {
                 }
             }
         }
+        recordStep("Loaded rack preset #" + juce::String(index) + " (" + getProgramName(index) + ")");
+        updateCrashSnapshot();
         return;
     }
     if (index < 0 || index >= static_cast<int>(meta_.presets.size())) return;
@@ -326,6 +389,8 @@ void ToysPluginProcessor::loadPresetByIndex(int index) {
             param->setValueNotifyingHost(param->convertTo0to1(preset.values[i]));
         }
     }
+    recordStep("Loaded preset #" + juce::String(index) + " (" + juce::String(preset.name) + ")");
+    updateCrashSnapshot();
 }
 
 void ToysPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
@@ -347,6 +412,8 @@ void ToysPluginProcessor::setStateInformation(const void* data, int sizeInBytes)
         dsp_->setStateJson(xml->getStringAttribute("rackJson").toStdString());
     }
     apvts_.replaceState(juce::ValueTree::fromXml(*xml));
+    recordStep("Restored state (" + juce::String(sizeInBytes) + " bytes)");
+    updateCrashSnapshot();
 }
 
 void ToysPluginProcessor::saveSnapshotAB(bool slotB) {
@@ -358,6 +425,125 @@ void ToysPluginProcessor::recallSnapshotAB(bool slotB) {
     if (blk.getSize() > 0) {
         setStateInformation(blk.getData(), static_cast<int>(blk.getSize()));
     }
+}
+
+juce::String ToysPluginProcessor::buildDiagnosticDetails() const {
+    const juce::PluginHostType hostType;
+    const juce::String hostDesc = toys::crashReports::scrubHomePath(juce::String(hostType.getHostDescription()));
+    juce::String hostPath = juce::PluginHostType::getHostPath();
+    if (hostPath.isEmpty()) {
+        hostPath = juce::File::getSpecialLocation(juce::File::currentExecutableFile).getFullPathName();
+    }
+    hostPath = toys::crashReports::scrubHomePath(hostPath);
+
+    const juce::String osName = juce::SystemStats::getOperatingSystemName().trim();
+    const juce::String cpuModel = juce::SystemStats::getCpuModel().trim();
+    const juce::String cpuVendor = juce::SystemStats::getCpuVendor().trim();
+    const int cores = juce::SystemStats::getNumCpus();
+    const int ramMb = juce::SystemStats::getMemorySizeInMegabytes();
+
+    const int inCh = getTotalNumInputChannels();
+    const int outCh = getTotalNumOutputChannels();
+    const bool sidechainEnabled = (getBusCount(true) > 1
+                                   && getBus(true, 1) != nullptr
+                                   && getBus(true, 1)->isEnabled());
+    const bool bypassed = (bypassParam_ != nullptr && bypassParam_->get());
+    const int progIdx = currentProgram_.load(std::memory_order_relaxed);
+    juce::String presetName = "Default";
+    if (toyId_ == ToyId::ToyBoxRack) {
+        const auto& rackPresets = ToyBoxRackProcessor::getRackPresets();
+        presetName = (progIdx >= 0 && progIdx < static_cast<int>(rackPresets.size()))
+                         ? juce::String(rackPresets[static_cast<size_t>(progIdx)].name)
+                         : juce::String("Init Rack");
+    } else if (progIdx >= 0 && progIdx < static_cast<int>(meta_.presets.size())) {
+        presetName = juce::String(meta_.presets[static_cast<size_t>(progIdx)].name);
+    }
+
+    juce::String out;
+    out.preallocateBytes(2048);
+    out << toys::buildInfo::diagnosticHeader() << "\n";
+    out << "Plugin: " << meta_.name << " (slug: " << meta_.slug << ", code: " << meta_.code
+        << ", format: " << wrapperFormatLabel(wrapperType) << ")\n";
+    out << "Host: " << (hostDesc.isNotEmpty() ? hostDesc : juce::String("Unknown"))
+        << " (" << hostPath << ")\n";
+    out << "System: " << osName
+        << ", " << (cpuModel.isNotEmpty() ? cpuModel : juce::String("Unknown CPU"))
+        << " (" << (cpuVendor.isNotEmpty() ? cpuVendor : juce::String("unknown")) << ")"
+        << ", " << cpuArchLabel()
+        << ", " << cores << " cores"
+        << ", " << ramMb << " MB RAM\n";
+    out << "Sample rate: " << juce::String(sampleRate_.load(std::memory_order_relaxed), 0) << " Hz"
+        << ", Block size: " << maxBlock_.load(std::memory_order_relaxed)
+        << ", In: " << inCh << " ch"
+        << ", Out: " << outCh << " ch"
+        << ", Sidechain: " << (sidechainEnabled ? "on" : "off")
+        << ", Bypass: " << (bypassed ? "on" : "off")
+        << ", PDC latency: " << reportedLatency_.load(std::memory_order_relaxed) << " samples\n";
+    out << "Preset: " << presetName << " (#" << progIdx << ")\n";
+
+    if (toyId_ == ToyId::ToyBoxRack && dsp_) {
+        const auto rackJson = dsp_->getStateJson();
+        out << "Rack state: " << (rackJson.empty() ? juce::String("{}") : juce::String(rackJson));
+    } else {
+        out << "Parameters: ";
+        for (size_t i = 0; i < meta_.params.size(); ++i) {
+            if (i > 0) out << ", ";
+            const auto& p = meta_.params[i];
+            const float v = (i < paramPtrs_.size() && paramPtrs_[i] != nullptr)
+                                ? paramPtrs_[i]->load(std::memory_order_relaxed)
+                                : p.defaultVal;
+            out << p.id << "=";
+            if (p.kind == ParamKind::Bool) {
+                out << (v >= 0.5f ? "1" : "0");
+            } else if (p.kind == ParamKind::Choice) {
+                out << static_cast<int>(std::round(v));
+            } else {
+                out << juce::String(v, 3);
+            }
+        }
+    }
+    return out;
+}
+
+void ToysPluginProcessor::recordStep(const juce::String& what) {
+    toys::crashReports::step(what);
+}
+
+void ToysPluginProcessor::updateCrashSnapshot() {
+    toys::crashReports::updateStateSnapshot(buildDiagnosticDetails());
+}
+
+void ToysPluginProcessor::drainPendingCrashReports() {
+    if (!toys::buildInfo::autoCrashReportEnabled() || toys::ReportSender::server().isEmpty())
+        return;
+    if (alive_ == nullptr || !alive_->load(std::memory_order_acquire))
+        return;
+    if (crashDrainSender_ && crashDrainSender_->isSending())
+        return;
+
+    auto claim = toys::crashReports::claimPending(toys::crashReports::defaultFolder());
+    if (!claim.has_value())
+        return;
+
+    if (!crashDrainSender_)
+        crashDrainSender_ = std::make_unique<toys::ReportSender>();
+
+    inFlightCrash_ = *claim;
+    const auto alive = alive_;
+    const auto claimedCopy = *claim;
+    crashDrainSender_->sendRawJson(claimedCopy.jsonText, [this, alive, claimedCopy](int status) {
+        const bool delivered = (status == 200);
+        toys::crashReports::completeClaim(claimedCopy, delivered);
+        if (!alive->load(std::memory_order_acquire))
+            return;
+        inFlightCrash_.reset();
+        if (delivered && juce::MessageManager::getInstanceWithoutCreating() != nullptr) {
+            juce::MessageManager::callAsync([this, alive] {
+                if (alive->load(std::memory_order_acquire))
+                    drainPendingCrashReports();
+            });
+        }
+    });
 }
 
 juce::File ToysPluginProcessor::getUserPresetDirectory() const {
@@ -394,7 +580,12 @@ bool ToysPluginProcessor::saveUserPreset(const juce::File& file) {
     if (toyId_ == ToyId::ToyBoxRack && dsp_) {
         root->setAttribute("rackJson", juce::String(dsp_->getStateJson()));
     }
-    return root->writeTo(target);
+    const bool ok = root->writeTo(target);
+    if (ok) {
+        recordStep("Saved user preset " + target.getFileName());
+        updateCrashSnapshot();
+    }
+    return ok;
 }
 
 bool ToysPluginProcessor::loadUserPreset(const juce::File& file) {
@@ -409,6 +600,8 @@ bool ToysPluginProcessor::loadUserPreset(const juce::File& file) {
     }
     if (auto* paramsXml = root->getChildByName(apvts_.state.getType())) {
         apvts_.replaceState(juce::ValueTree::fromXml(*paramsXml));
+        recordStep("Loaded user preset " + file.getFileName());
+        updateCrashSnapshot();
         return true;
     }
     return false;

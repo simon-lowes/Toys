@@ -1,12 +1,18 @@
 #pragma once
 
+#include "ToysCrashReports.h"
 #include "toys/ToyBoxRackProcessor.h"
 #include "toys/ToyProcessor.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <vector>
+
+namespace toys {
+class ReportSender;
+}
 
 namespace toys::plugin {
 
@@ -52,6 +58,12 @@ public:
     void saveSnapshotAB(bool slotB);
     void recallSnapshotAB(bool slotB);
 
+    // Diagnostics, breadcrumbs & offline crash report drain (non-realtime only)
+    juce::String buildDiagnosticDetails() const;
+    void recordStep(const juce::String& what);
+    void updateCrashSnapshot();
+    void drainPendingCrashReports();
+
     // Cross-platform user preset disk management (~/Documents/Toys/Presets/<slug>/*.toyspreset)
     juce::File getUserPresetDirectory() const;
     std::vector<juce::File> scanUserPresets() const;
@@ -72,11 +84,11 @@ private:
     std::atomic<int> currentProgram_{0};
     int activeMidiNote_ = -1;
     float activeMidiVel_ = 0.0f;
-    int reportedLatency_ = 0;
+    std::atomic<int> reportedLatency_{0};
 
     // Pre-allocated real-time safe scratch buffers for sidechain, chunked processing, & smooth latency-aligned bypass
-    double sampleRate_ = 48000.0;
-    int maxBlock_ = 512;
+    std::atomic<double> sampleRate_{48000.0};
+    std::atomic<int> maxBlock_{512};
     std::vector<float> scBufL_, scBufR_;
     std::vector<float> dryCopyL_, dryCopyR_;
     std::vector<float> bypassDelayL_, bypassDelayR_;
@@ -87,6 +99,10 @@ private:
     juce::MemoryBlock snapshotA_, snapshotB_;
     MeterSnapshot cachedMeters_{};
     mutable juce::SpinLock meterLock_;
+
+    std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
+    std::unique_ptr<toys::ReportSender> crashDrainSender_;
+    std::optional<toys::crashReports::PendingCrash> inFlightCrash_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ToysPluginProcessor)
 };

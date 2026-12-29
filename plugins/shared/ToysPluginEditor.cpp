@@ -1,4 +1,6 @@
 #include "ToysPluginEditor.h"
+#include "ToysBuildInfo.h"
+#include "ToysReportOverlay.h"
 
 #include <algorithm>
 #include <cmath>
@@ -74,6 +76,10 @@ ToysPluginEditor::ToysPluginEditor(ToysPluginProcessor& proc)
         updateHint(viewingB_ ? "COPIED STATE B  →  STATE A" : "COPIED STATE A  →  STATE B");
     };
     addAndMakeVisible(copyAbBtn_);
+
+    reportBtn_.setTooltip("Report a bug or copy setup diagnostics");
+    reportBtn_.onClick = [this] { openReportOverlay(); };
+    addAndMakeVisible(reportBtn_);
 
     // Zone 2: Interactive Direct-Manipulation Display + Ballistic VU & LED Ladders
     inMeterL_ = std::make_unique<LedLadderComponent>(LedLadderComponent::Mode::Level, LedLadderComponent::Orientation::Vertical, 12, "IL");
@@ -200,15 +206,27 @@ ToysPluginEditor::ToysPluginEditor(ToysPluginProcessor& proc)
     activeHint_ = meta.upgradeNote;
     lastTickSec_ = juce::Time::getMillisecondCounterHiRes() * 0.001;
 
+    reportOverlay_ = std::make_unique<ToysReportOverlay>(processor_);
+    addChildComponent(*reportOverlay_);
+
     setResizable(true, true);
     setResizeLimits(720, 500, 1280, 820);
     setSize(920, 620);
+    processor_.recordStep("Opened editor " + juce::String(meta.name));
     startTimerHz(30);
 }
 
 ToysPluginEditor::~ToysPluginEditor() {
+    processor_.recordStep("Closed editor " + juce::String(processor_.getMetadata().name));
     stopTimer();
+    reportOverlay_.reset();
     setLookAndFeel(nullptr);
+}
+
+void ToysPluginEditor::openReportOverlay() {
+    if (reportOverlay_) {
+        reportOverlay_->open();
+    }
 }
 
 void ToysPluginEditor::selectPresetOffset(int delta) {
@@ -362,14 +380,17 @@ void ToysPluginEditor::paint(juce::Graphics& g) {
     ToysLookAndFeel::drawJewelLamp(g, {28.0f, static_cast<float>(headerRect_.getCentreY() - 9), 18.0f, 18.0f},
                                    accent, true, outGlow);
 
+    const int titleMaxW = juce::jmax(100, (prevPresetBtn_.getX() - 8) - 54);
     g.setColour(juce::Colour(0xFFF2EEE6));
     g.setFont(juce::FontOptions(22.0f, juce::Font::bold));
-    g.drawText(juce::String(meta.name).toUpperCase(), 54, headerRect_.getY() + 4, 300, 26, juce::Justification::centredLeft);
+    g.drawFittedText(juce::String(meta.name).toUpperCase(), 54, headerRect_.getY() + 4, titleMaxW, 26,
+                     juce::Justification::centredLeft, 1, 0.72f);
 
     g.setColour(accent.brighter(0.28f));
     g.setFont(juce::FontOptions(9.5f, juce::Font::bold));
-    g.drawText(juce::String(meta.lineage).toUpperCase() + "  //  " + juce::String(meta.code),
-               55, headerRect_.getY() + 29, 320, 14, juce::Justification::centredLeft);
+    g.drawFittedText(juce::String(meta.lineage).toUpperCase() + "  //  " + juce::String(meta.code),
+                     55, headerRect_.getY() + 29, titleMaxW, 14,
+                     juce::Justification::centredLeft, 1, 0.72f);
 
     // Zone 2: Recessed meter bay frame
     if (!vizBayRect_.isEmpty()) {
@@ -407,9 +428,14 @@ void ToysPluginEditor::paint(juce::Graphics& g) {
         g.fillRoundedRectangle(hintBarRect_.toFloat(), 4.0f);
         g.setColour(juce::Colour(0xFFFFF8E8).withAlpha(0.07f));
         g.drawRoundedRectangle(hintBarRect_.toFloat(), 4.0f, 0.8f);
+        const auto hintInner = hintBarRect_.reduced(10, 1);
         g.setColour(juce::Colour(0xFFD0C9BC));
         g.setFont(juce::FontOptions(10.5f));
-        g.drawFittedText(activeHint_, hintBarRect_.reduced(10, 1), juce::Justification::centredLeft, 1, 0.85f);
+        g.drawFittedText(activeHint_, hintInner.withTrimmedRight(180), juce::Justification::centredLeft, 1, 0.85f);
+        g.setColour(juce::Colour(0xFF8A8376));
+        g.setFont(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 9.5f, juce::Font::plain));
+        g.drawFittedText(toys::buildInfo::buildLine(), hintInner.withTrimmedLeft(juce::jmax(0, hintInner.getWidth() - 176)),
+                         juce::Justification::centredRight, 1, 0.8f);
     }
 }
 
@@ -462,19 +488,25 @@ void ToysPluginEditor::resized() {
     headerRect_ = b.removeFromTop(48);
     {
         auto hr = headerRect_;
-        auto right = hr.removeFromRight(juce::jmin(520, hr.getWidth() - 250));
-        copyAbBtn_.setBounds(right.removeFromRight(42).reduced(1, 10));
-        right.removeFromRight(4);
-        btnB_.setBounds(right.removeFromRight(30).reduced(1, 10));
-        btnA_.setBounds(right.removeFromRight(30).reduced(1, 10));
-        right.removeFromRight(8);
-        loadPresetBtn_.setBounds(right.removeFromRight(44).reduced(1, 10));
-        right.removeFromRight(2);
-        savePresetBtn_.setBounds(right.removeFromRight(44).reduced(1, 10));
+        auto right = hr.removeFromRight(juce::jmin(578, juce::jmax(360, hr.getWidth() - 230)));
+        reportBtn_.setBounds(right.removeFromRight(52).reduced(1, 10));
         right.removeFromRight(6);
-        nextPresetBtn_.setBounds(right.removeFromRight(24).reduced(1, 10));
-        prevPresetBtn_.setBounds(right.removeFromLeft(24).reduced(1, 10));
+        copyAbBtn_.setBounds(right.removeFromRight(38).reduced(1, 10));
+        right.removeFromRight(3);
+        btnB_.setBounds(right.removeFromRight(26).reduced(1, 10));
+        btnA_.setBounds(right.removeFromRight(26).reduced(1, 10));
+        right.removeFromRight(6);
+        loadPresetBtn_.setBounds(right.removeFromRight(40).reduced(1, 10));
+        right.removeFromRight(2);
+        savePresetBtn_.setBounds(right.removeFromRight(40).reduced(1, 10));
+        right.removeFromRight(4);
+        nextPresetBtn_.setBounds(right.removeFromRight(22).reduced(1, 10));
+        prevPresetBtn_.setBounds(right.removeFromLeft(22).reduced(1, 10));
         presetBox_.setBounds(right.reduced(2, 10));
+    }
+
+    if (reportOverlay_) {
+        reportOverlay_->setBounds(getLocalBounds());
     }
 
     b.removeFromTop(6);
