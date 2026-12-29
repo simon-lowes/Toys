@@ -309,6 +309,11 @@ async function run() {
     await page.click('#pick-toy-guillotine');
     await page.waitForSelector('#pedestal-faceplate .hw-knob[data-param="drive"] .hw-knob-readout', { state: 'visible', timeout: 10000 });
 
+    // Set #bpm-input directly without firing change (reproduces boot/preset sync path where engine.bpm stayed 120).
+    await page.evaluate(() => {
+      document.getElementById('bpm-input').value = '138';
+    });
+
     await setKnobValue(page, 'drive', '9.0');
     const driveSetVal = await page.locator('#pedestal-faceplate .hw-knob[data-param="drive"] [role="slider"]').first().getAttribute('aria-valuenow');
     await setPushbuttonState(page, /chop/i, true);
@@ -338,6 +343,11 @@ async function run() {
     const singleStatus = await readStatus(page);
     if (singleStatus.isError && /Wasm error/i.test(singleStatus.text)) {
       fail(`Single mode #audio-status shows Wasm error: "${singleStatus.text}"`);
+    }
+    if (/@\s*138\s*BPM\b/i.test(singleStatus.text)) {
+      pass(`Pre-start BPM synced to AudioWorklet playback status ("${singleStatus.text}")`);
+    } else {
+      fail(`Expected pre-start BPM @ 138 BPM in status text, got "${singleStatus.text}"`);
     }
 
     // Compare against bypass/clean setting (drive = 0, punish = OFF)

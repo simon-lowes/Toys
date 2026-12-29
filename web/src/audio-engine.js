@@ -268,7 +268,7 @@ export class ToysAudioEngine {
     if (!msg || !w) return;
     switch (msg.type) {
       case 'mode': this.modeSingle = Boolean(msg.single); break;
-      case 'bpm': this.bpm = Number(msg.bpm) || 120.0; break;
+      case 'bpm': this.bpm = Math.max(40, Math.min(240, Number(msg.bpm) || 120)); break;
       case 'midi': this.midiNote = Number.isFinite(msg.note) ? msg.note : -1; break;
       case 'reset': w._toys_reset(); break;
       case 'rackGlobal': w._toys_rack_set_global(msg.idx, msg.val); break;
@@ -300,6 +300,13 @@ export class ToysAudioEngine {
   }
 
   send(msg) {
+    if (msg?.type === 'bpm') {
+      this.bpm = Math.max(40, Math.min(240, Number(msg.bpm) || 120));
+    } else if (msg?.type === 'mode') {
+      this.modeSingle = Boolean(msg.single);
+    } else if (msg?.type === 'midi') {
+      this.midiNote = Number.isFinite(msg.note) ? msg.note : -1;
+    }
     if (this.worklet) {
       this.worklet.port.postMessage(msg);
     } else if (this.mainWasm) {
