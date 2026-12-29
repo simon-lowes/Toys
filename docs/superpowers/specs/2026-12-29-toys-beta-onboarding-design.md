@@ -5,7 +5,7 @@
 **Repo:** `simon-lowes/Toys` (public, AGPL-3.0)  
 **Live site:** `https://toys.simonlowes.cloud`  
 **Unlisted beta URL:** `https://toys.simonlowes.cloud/b/t9k4m/` (`noindex, nofollow`)  
-**Status:** Final Draft — awaiting Simon's approval after Builder Check  
+**Status:** Approved  
 **Reference templates:** Keel beta (`https://simonlowes.cloud/b/p64ky/`, `simon-lowes/keel/packaging/*`, Simon's Keel beta email) and Drenched report relay (`simon-lowes/Drenched/server/reports/*`, `CrashReports.*`, `ReportSender.*`)
 
 ---
