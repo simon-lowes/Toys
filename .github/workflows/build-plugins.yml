@@ -392,7 +392,7 @@ jobs:
         run: bash scripts/build-wasm.sh
 
       - name: Package Web Studio
-        run: zip -r Toys-Web-Studio.zip web README.md LICENSE THIRD_PARTY_NOTICES.txt
+        run: zip -r Toys-Web-Studio.zip web README.md LICENSE THIRD_PARTY_NOTICES.txt -x 'web/beta/*'
 
       - name: Upload Web Studio bundle
         uses: actions/upload-artifact@v4

@@ -30,6 +30,7 @@ export class ToysAudioEngine {
     this.engineTier = 'none';
     this.hasFatalError = false;
     this.audioUnlocked = false;
+    this.startPromise = null;
     this.onEngineReady = null;
     this.onMeters = null;
     this.onRackState = null;
@@ -191,67 +192,75 @@ export class ToysAudioEngine {
   }
 
   async ensureStarted() {
+    if (this.startPromise) return this.startPromise;
     if (this.ctx && this.getActiveNode()) {
       if (this.ctx.state === 'suspended') await this.ctx.resume();
       this.audioUnlocked = this.ctx.state === 'running';
       return;
     }
-    if (!this.wasmBytes) {
-      await this.loadMetadata();
-    }
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    this.ctx = new AudioCtx({ sampleRate: 48000 });
-    if (this.ctx.state === 'suspended') await this.ctx.resume();
+    this.startPromise = (async () => {
+      if (!this.wasmBytes) {
+        await this.loadMetadata();
+      }
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioCtx({ sampleRate: 48000 });
+      if (this.ctx.state === 'suspended') await this.ctx.resume();
 
-    // Tier 1: Direct AudioWorklet module
-    if (this.ctx.audioWorklet) {
-      let moduleLoaded = false;
-      try {
-        await this.ctx.audioWorklet.addModule('./src/worklet-processor.js');
-        moduleLoaded = true;
-        this.engineTier = 'AudioWorklet';
-        await this.wireWorkletNode();
-      } catch (err1) {
-        if (moduleLoaded) {
-          console.warn('AudioWorklet handshake failed, falling back to ScriptProcessorNode Wasm engine:', err1);
-          this.setupScriptProcessorFallback();
-        } else {
-          // Tier 2: Inline Blob AudioWorklet (works around restricted webview worklet fetch policies)
-          try {
-            const [wasmJsResp, workletResp] = await Promise.all([
-              fetch('./src/wasm/toys_dsp.js'),
-              fetch('./src/worklet-processor.js')
-            ]);
-            if (!wasmJsResp.ok || !workletResp.ok) throw new Error('Could not fetch worklet assets');
-            let wasmJs = await wasmJsResp.text();
-            wasmJs = wasmJs.replace(/export\s+default\s+Module\s*;?/g, 'const initToysWasm = Module;');
-            wasmJs = wasmJs.replace(/import\.meta\.url/g, '""');
-            let workletJs = await workletResp.text();
-            workletJs = workletJs.replace(/import\s+initToysWasm\s+from\s+['"]\.\/wasm\/toys_dsp\.js['"];?/g, '');
-            const blob = new Blob([`${wasmJs}\n${workletJs}`], { type: 'text/javascript' });
-            const blobUrl = URL.createObjectURL(blob);
-            try {
-              await this.ctx.audioWorklet.addModule(blobUrl);
-              this.engineTier = 'Blob AudioWorklet';
-              await this.wireWorkletNode();
-            } finally {
-              URL.revokeObjectURL(blobUrl);
-            }
-          } catch (err2) {
-            // Tier 3: Main-thread ScriptProcessorNode backed directly by Wasm module
-            console.warn('AudioWorklet unavailable, falling back to ScriptProcessorNode Wasm engine:', err1, err2);
+      // Tier 1: Direct AudioWorklet module
+      if (this.ctx.audioWorklet) {
+        let moduleLoaded = false;
+        try {
+          await this.ctx.audioWorklet.addModule('./src/worklet-processor.js');
+          moduleLoaded = true;
+          this.engineTier = 'AudioWorklet';
+          await this.wireWorkletNode();
+        } catch (err1) {
+          if (moduleLoaded) {
+            console.warn('AudioWorklet handshake failed, falling back to ScriptProcessorNode Wasm engine:', err1);
             this.setupScriptProcessorFallback();
+          } else {
+            // Tier 2: Inline Blob AudioWorklet (works around restricted webview worklet fetch policies)
+            try {
+              const [wasmJsResp, workletResp] = await Promise.all([
+                fetch('./src/wasm/toys_dsp.js'),
+                fetch('./src/worklet-processor.js')
+              ]);
+              if (!wasmJsResp.ok || !workletResp.ok) throw new Error('Could not fetch worklet assets');
+              let wasmJs = await wasmJsResp.text();
+              wasmJs = wasmJs.replace(/export\s+default\s+Module\s*;?/g, 'const initToysWasm = Module;');
+              wasmJs = wasmJs.replace(/import\.meta\.url/g, '""');
+              let workletJs = await workletResp.text();
+              workletJs = workletJs.replace(/import\s+initToysWasm\s+from\s+['"]\.\/wasm\/toys_dsp\.js['"];?/g, '');
+              const blob = new Blob([`${wasmJs}\n${workletJs}`], { type: 'text/javascript' });
+              const blobUrl = URL.createObjectURL(blob);
+              try {
+                await this.ctx.audioWorklet.addModule(blobUrl);
+                this.engineTier = 'Blob AudioWorklet';
+                await this.wireWorkletNode();
+              } finally {
+                URL.revokeObjectURL(blobUrl);
+              }
+            } catch (err2) {
+              // Tier 3: Main-thread ScriptProcessorNode backed directly by Wasm module
+              console.warn('AudioWorklet unavailable, falling back to ScriptProcessorNode Wasm engine:', err1, err2);
+              this.setupScriptProcessorFallback();
+            }
           }
         }
+      } else {
+        this.setupScriptProcessorFallback();
       }
-    } else {
-      this.setupScriptProcessorFallback();
-    }
 
-    if (this.ctx.state === 'suspended') await this.ctx.resume();
-    this.audioUnlocked = this.ctx.state === 'running';
-    this.hasFatalError = false;
-    this.onEngineReady?.();
+      if (this.ctx.state === 'suspended') await this.ctx.resume();
+      this.audioUnlocked = this.ctx.state === 'running';
+      this.hasFatalError = false;
+      this.onEngineReady?.();
+    })();
+    try {
+      await this.startPromise;
+    } finally {
+      this.startPromise = null;
+    }
   }
 
   writeUtf8Main(str) {

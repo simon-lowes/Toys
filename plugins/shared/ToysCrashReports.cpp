@@ -518,7 +518,7 @@ namespace
         static wchar_t cmdWide[pathLength * 2 + reportUrlLength + 256];
         BufferWriter cw;
         cw.reset(cmdUtf8, sizeof(cmdUtf8));
-        cw << "cmd.exe /c curl.exe -fsS --max-time 8 -H \"Content-Type: application/json\" --data-binary @\""
+        cw << "C:\\Windows\\System32\\cmd.exe /c C:\\Windows\\System32\\curl.exe -fsS --max-time 8 -H \"Content-Type: application/json\" --data-binary \"@"
            << jsonPath << "\" \"" << reportUrl.data()
            << "\" && del /q \"" << jsonPath << "\" \"" << txtPath << "\"";
 
@@ -528,7 +528,7 @@ namespace
         STARTUPINFOW si {};
         si.cb = sizeof(si);
         PROCESS_INFORMATION pi {};
-        if (CreateProcessW(nullptr, cmdWide, nullptr, nullptr, FALSE,
+        if (CreateProcessW(L"C:\\Windows\\System32\\cmd.exe", cmdWide, nullptr, nullptr, FALSE,
                            CREATE_NO_WINDOW | DETACHED_PROCESS, nullptr, nullptr, &si, &pi))
         {
             CloseHandle(pi.hThread);
