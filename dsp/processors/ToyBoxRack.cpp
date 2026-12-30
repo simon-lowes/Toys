@@ -89,80 +89,63 @@ int ToyBoxRackProcessor::computeTotalLatencyLocked() const noexcept {
     for (int si = 0; si < kMaxRackSlots; ++si) {
         const auto& b = bays_[static_cast<size_t>(slotOrder_[static_cast<size_t>(si)])];
         if (!b.occupied || b.bypassed || (anySolo && !b.solo)) continue;
-        const int ti = static_cast<int>(b.activeId);
-        if (ti >= 0 && ti < kNumIndividualToys) {
-            if (const auto* proc = b.pool[static_cast<size_t>(ti)].get()) {
-                total += std::max(0, proc->getLatencySamples());
-            }
+        if (const auto* proc = b.proc.get()) {
+            total += std::max(0, proc->getLatencySamples());
         }
     }
     return total;
 }
 
-void ToyBoxRackProcessor::ensureBayPrepared(int bayIndex) {
-    if (bayIndex < 0 || bayIndex >= kMaxRackSlots) return;
-    auto& bay = bays_[static_cast<size_t>(bayIndex)];
-    bay.mixSmooth.prepare(sampleRate_, 10.0f);
-    bay.mixSmooth.setCurrentAndTarget(bay.mix);
-    bay.activeSmooth.prepare(sampleRate_, 8.0f);
-    bay.activeSmooth.setCurrentAndTarget(bay.bypassed ? 0.0f : 1.0f);
-    for (int t = 0; t < kNumIndividualToys; ++t) {
-        if (!bay.pool[static_cast<size_t>(t)]) {
-            bay.pool[static_cast<size_t>(t)] = createToyProcessor(static_cast<ToyId>(t));
-        }
-        if (auto& proc = bay.pool[static_cast<size_t>(t)]) {
-            const int np = proc->getNumParams();
-            for (int pi = 0; pi < np && pi < kMaxParamsPerToy; ++pi) {
-                proc->setParam(pi, bay.savedParams[static_cast<size_t>(t)][static_cast<size_t>(pi)]);
-            }
-            proc->prepare(sampleRate_, maxBlockSize_);
-        }
-    }
-}
-
-void ToyBoxRackProcessor::applyDefaultsToBayToy(int bayIndex, ToyId id) {
-    const int ti = static_cast<int>(id);
-    if (bayIndex < 0 || bayIndex >= kMaxRackSlots || ti < 0 || ti >= kNumIndividualToys) return;
-    const auto& meta = getToyMetadata(id);
-    auto& arr = bays_[static_cast<size_t>(bayIndex)].savedParams[static_cast<size_t>(ti)];
-    for (size_t pi = 0; pi < meta.params.size() && pi < kMaxParamsPerToy; ++pi) {
-        arr[pi] = meta.params[pi].defaultVal;
-    }
-    if (auto& proc = bays_[static_cast<size_t>(bayIndex)].pool[static_cast<size_t>(ti)]) {
-        for (size_t pi = 0; pi < meta.params.size() && pi < kMaxParamsPerToy; ++pi) {
-            proc->setParam(static_cast<int>(pi), arr[pi]);
-        }
-        if (prepared_.load(std::memory_order_acquire)) {
-            proc->reset();
-        }
-    }
-}
-
 void ToyBoxRackProcessor::prepare(double sampleRate, int maxBlockSize) {
-    ScopedSpinLock lock(rackLock_);
-    sampleRate_ = std::max(8000.0, sampleRate);
-    maxBlockSize_ = std::max(64, maxBlockSize);
+    // Release any unused slot processors after rackLock_ unlocks so teardown never stalls audio
+    std::array<std::unique_ptr<ToyProcessor>, kMaxRackSlots> retired{};
+    {
+        ScopedSpinLock lock(rackLock_);
+        sampleRate_ = std::max(8000.0, sampleRate);
+        maxBlockSize_ = std::max(64, maxBlockSize);
 
-    const size_t n = static_cast<size_t>(maxBlockSize_);
-    dryL_.assign(n, 0.0f);
-    dryR_.assign(n, 0.0f);
-    workL_.assign(n, 0.0f);
-    workR_.assign(n, 0.0f);
-    slotDryL_.assign(n, 0.0f);
-    slotDryR_.assign(n, 0.0f);
-    rackDryDelayL_.prepare(sampleRate_, 0.25f);
-    rackDryDelayR_.prepare(sampleRate_, 0.25f);
-    globals_.prepare(sampleRate_, 12.0f);
+        const size_t n = static_cast<size_t>(maxBlockSize_);
+        dryL_.assign(n, 0.0f);
+        dryR_.assign(n, 0.0f);
+        workL_.assign(n, 0.0f);
+        workR_.assign(n, 0.0f);
+        slotDryL_.assign(n, 0.0f);
+        slotDryR_.assign(n, 0.0f);
+        rackDryDelayL_.prepare(sampleRate_, 0.25f);
+        rackDryDelayR_.prepare(sampleRate_, 0.25f);
+        globals_.prepare(sampleRate_, 12.0f);
 
-    if (recycleCond_) recycleCond_->prepare(sampleRate_);
+        if (recycleCond_) recycleCond_->prepare(sampleRate_);
 
-    // Pre-create & prepare all 8 x 22 slot processors up front so audio/UI swaps never allocate!
-    for (int s = 0; s < kMaxRackSlots; ++s) {
-        ensureBayPrepared(s);
+        ++prepEpoch_;
+        // Only allocate & prepare the active processor inside occupied bays (not 8 x 22 = 176!)
+        for (int s = 0; s < kMaxRackSlots; ++s) {
+            auto& bay = bays_[static_cast<size_t>(s)];
+            bay.mixSmooth.prepare(sampleRate_, 10.0f);
+            bay.mixSmooth.setCurrentAndTarget(bay.mix);
+            bay.activeSmooth.prepare(sampleRate_, 8.0f);
+            bay.activeSmooth.setCurrentAndTarget(bay.bypassed ? 0.0f : 1.0f);
+            if (bay.occupied) {
+                const int ti = static_cast<int>(bay.activeId);
+                if (!bay.proc || bay.proc->getId() != bay.activeId) {
+                    retired[static_cast<size_t>(s)] = std::move(bay.proc);
+                    bay.proc = createToyProcessor(bay.activeId);
+                }
+                if (bay.proc && ti >= 0 && ti < kNumIndividualToys) {
+                    const int np = bay.proc->getNumParams();
+                    for (int pi = 0; pi < np && pi < kMaxParamsPerToy; ++pi) {
+                        bay.proc->setParam(pi, bay.savedParams[static_cast<size_t>(ti)][static_cast<size_t>(pi)]);
+                    }
+                    bay.proc->prepare(sampleRate_, maxBlockSize_);
+                }
+            } else {
+                retired[static_cast<size_t>(s)] = std::move(bay.proc);
+            }
+        }
+        prepared_.store(true, std::memory_order_release);
+        cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
+        fbSampleL_ = fbSampleR_ = 0.0f;
     }
-    prepared_.store(true, std::memory_order_release);
-    cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
-    fbSampleL_ = fbSampleR_ = 0.0f;
 }
 
 void ToyBoxRackProcessor::reset() noexcept {
@@ -176,9 +159,7 @@ void ToyBoxRackProcessor::reset() noexcept {
         bay.lastLevel = 0.0f;
         bay.mixSmooth.setCurrentAndTarget(bay.mix);
         bay.activeSmooth.setCurrentAndTarget(bay.bypassed ? 0.0f : 1.0f);
-        for (auto& proc : bay.pool) {
-            if (proc) proc->reset();
-        }
+        if (bay.proc) bay.proc->reset();
     }
 }
 
@@ -282,9 +263,7 @@ void ToyBoxRackProcessor::process(float* const* channels, int numChannels, int n
                 bay.lastLevel *= 0.7f;
                 continue;
             }
-            const int ti = static_cast<int>(bay.activeId);
-            if (ti < 0 || ti >= kNumIndividualToys) continue;
-            auto* proc = bay.pool[static_cast<size_t>(ti)].get();
+            auto* proc = bay.proc.get();
             if (!proc) continue;
 
             if (active) runningLatency += std::max(0, proc->getLatencySamples());
@@ -383,24 +362,67 @@ MeterSnapshot ToyBoxRackProcessor::getMeters() const noexcept {
 
 bool ToyBoxRackProcessor::addSlot(ToyId id) {
     if (id == ToyId::ToyBoxRack || static_cast<int>(id) < 0 || static_cast<int>(id) >= kNumIndividualToys) return false;
-    ScopedSpinLock lock(rackLock_);
-    for (int si = 0; si < kMaxRackSlots; ++si) {
-        const int bayIdx = slotOrder_[static_cast<size_t>(si)];
-        auto& bay = bays_[static_cast<size_t>(bayIdx)];
-        if (!bay.occupied) {
-            bay.occupied = true;
-            bay.activeId = id;
-            bay.bypassed = false;
-            bay.solo = false;
-            bay.mix = 1.0f;
-            bay.mixSmooth.setCurrentAndTarget(1.0f);
-            bay.activeSmooth.setCurrentAndTarget(1.0f);
-            applyDefaultsToBayToy(bayIdx, id);
-            if (!prepared_.load(std::memory_order_acquire) && !bay.pool[static_cast<size_t>(id)]) {
-                bay.pool[static_cast<size_t>(id)] = createToyProcessor(id);
+    bool isPrep = false;
+    double sr = 48000.0;
+    int blk = 512;
+    uint64_t epoch = 0;
+    {
+        ScopedSpinLock lock(rackLock_);
+        bool hasFree = false;
+        for (int si = 0; si < kMaxRackSlots; ++si) {
+            if (!bays_[static_cast<size_t>(slotOrder_[static_cast<size_t>(si)])].occupied) {
+                hasFree = true;
+                break;
             }
-            cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
-            return true;
+        }
+        if (!hasFree) return false;
+        isPrep = prepared_.load(std::memory_order_acquire);
+        sr = sampleRate_;
+        blk = maxBlockSize_;
+        epoch = prepEpoch_;
+    }
+
+    // Allocate, initialize defaults, and prepare strictly OUTSIDE rackLock_ so audio tryLock never stalls
+    auto fresh = createToyProcessor(id);
+    if (!fresh) return false;
+    const auto& meta = getToyMetadata(id);
+    for (size_t pi = 0; pi < meta.params.size() && pi < kMaxParamsPerToy; ++pi) {
+        fresh->setParam(static_cast<int>(pi), meta.params[pi].defaultVal);
+    }
+    if (isPrep) {
+        fresh->prepare(sr, blk);
+    }
+
+    std::unique_ptr<ToyProcessor> retired;
+    {
+        ScopedSpinLock lock(rackLock_);
+        for (int si = 0; si < kMaxRackSlots; ++si) {
+            const int bayIdx = slotOrder_[static_cast<size_t>(si)];
+            auto& bay = bays_[static_cast<size_t>(bayIdx)];
+            if (!bay.occupied) {
+                if (prepared_.load(std::memory_order_acquire) && prepEpoch_ != epoch) {
+                    fresh->prepare(sampleRate_, maxBlockSize_);
+                }
+                const int ti = static_cast<int>(id);
+                for (size_t pi = 0; pi < meta.params.size() && pi < kMaxParamsPerToy; ++pi) {
+                    const float defVal = meta.params[pi].defaultVal;
+                    bay.savedParams[static_cast<size_t>(ti)][pi] = defVal;
+                    fresh->setParam(static_cast<int>(pi), defVal);
+                }
+                retired = std::move(bay.proc);
+                bay.proc = std::move(fresh);
+                bay.occupied = true;
+                bay.activeId = id;
+                bay.bypassed = false;
+                bay.solo = false;
+                bay.mix = 1.0f;
+                bay.mixSmooth.prepare(sampleRate_, 10.0f);
+                bay.mixSmooth.setCurrentAndTarget(1.0f);
+                bay.activeSmooth.prepare(sampleRate_, 8.0f);
+                bay.activeSmooth.setCurrentAndTarget(1.0f);
+                cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
+                return true;
+            }
         }
     }
     return false;
@@ -408,52 +430,100 @@ bool ToyBoxRackProcessor::addSlot(ToyId id) {
 
 bool ToyBoxRackProcessor::setSlotToy(int slotIndex, ToyId id) {
     if (id == ToyId::ToyBoxRack || static_cast<int>(id) < 0 || static_cast<int>(id) >= kNumIndividualToys) return false;
-    ScopedSpinLock lock(rackLock_);
-    const int bayIdx = findBayForLogicalLocked(slotIndex);
-    if (bayIdx < 0) return false;
-    auto& bay = bays_[static_cast<size_t>(bayIdx)];
-    bay.occupied = true;
-    bay.activeId = id;
-    if (auto* proc = bay.pool[static_cast<size_t>(id)].get()) {
-        if (prepared_.load(std::memory_order_acquire)) proc->reset();
-    } else if (!prepared_.load(std::memory_order_acquire)) {
-        bay.pool[static_cast<size_t>(id)] = createToyProcessor(id);
+    std::array<float, kMaxParamsPerToy> saved{};
+    bool isPrep = false;
+    double sr = 48000.0;
+    int blk = 512;
+    uint64_t epoch = 0;
+    {
+        ScopedSpinLock lock(rackLock_);
+        const int bayIdx = findBayForLogicalLocked(slotIndex);
+        if (bayIdx < 0) return false;
+        auto& bay = bays_[static_cast<size_t>(bayIdx)];
+        if (bay.occupied && bay.activeId == id && bay.proc != nullptr) {
+            if (prepared_.load(std::memory_order_acquire)) bay.proc->reset();
+            cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
+            return true;
+        }
+        saved = bay.savedParams[static_cast<size_t>(id)];
+        isPrep = prepared_.load(std::memory_order_acquire);
+        sr = sampleRate_;
+        blk = maxBlockSize_;
+        epoch = prepEpoch_;
     }
-    cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
-    return true;
+
+    // Allocate & prepare outside rackLock_
+    auto fresh = createToyProcessor(id);
+    if (!fresh) return false;
+    const int np = fresh->getNumParams();
+    for (int pi = 0; pi < np && pi < kMaxParamsPerToy; ++pi) {
+        fresh->setParam(pi, saved[static_cast<size_t>(pi)]);
+    }
+    if (isPrep) {
+        fresh->prepare(sr, blk);
+    }
+
+    std::unique_ptr<ToyProcessor> retired;
+    {
+        ScopedSpinLock lock(rackLock_);
+        const int bayIdx = findBayForLogicalLocked(slotIndex);
+        if (bayIdx < 0) return false;
+        auto& bay = bays_[static_cast<size_t>(bayIdx)];
+        if (prepared_.load(std::memory_order_acquire) && prepEpoch_ != epoch) {
+            fresh->prepare(sampleRate_, maxBlockSize_);
+        }
+        const int ti = static_cast<int>(id);
+        for (int pi = 0; pi < np && pi < kMaxParamsPerToy; ++pi) {
+            fresh->setParam(pi, bay.savedParams[static_cast<size_t>(ti)][static_cast<size_t>(pi)]);
+        }
+        retired = std::move(bay.proc);
+        bay.proc = std::move(fresh);
+        bay.occupied = true;
+        bay.activeId = id;
+        cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
+        return true;
+    }
 }
 
 void ToyBoxRackProcessor::removeSlot(int slotIndex) {
     if (slotIndex < 0 || slotIndex >= kMaxRackSlots) return;
-    ScopedSpinLock lock(rackLock_);
-    const int removedBay = slotOrder_[static_cast<size_t>(slotIndex)];
-    for (int i = slotIndex; i < kMaxRackSlots - 1; ++i) {
-        slotOrder_[static_cast<size_t>(i)] = slotOrder_[static_cast<size_t>(i + 1)];
-    }
-    slotOrder_[static_cast<size_t>(kMaxRackSlots - 1)] = removedBay;
-    auto& bay = bays_[static_cast<size_t>(removedBay)];
-    bay.occupied = false;
-    bay.bypassed = false;
-    bay.solo = false;
-    bay.mix = 1.0f;
-    bay.lastLevel = 0.0f;
-    bay.activeSmooth.setCurrentAndTarget(0.0f);
-    cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
-}
-
-void ToyBoxRackProcessor::clearSlots() {
-    ScopedSpinLock lock(rackLock_);
-    for (int i = 0; i < kMaxRackSlots; ++i) {
-        slotOrder_[static_cast<size_t>(i)] = i;
-        auto& bay = bays_[static_cast<size_t>(i)];
+    std::unique_ptr<ToyProcessor> retired;
+    {
+        ScopedSpinLock lock(rackLock_);
+        const int removedBay = slotOrder_[static_cast<size_t>(slotIndex)];
+        for (int i = slotIndex; i < kMaxRackSlots - 1; ++i) {
+            slotOrder_[static_cast<size_t>(i)] = slotOrder_[static_cast<size_t>(i + 1)];
+        }
+        slotOrder_[static_cast<size_t>(kMaxRackSlots - 1)] = removedBay;
+        auto& bay = bays_[static_cast<size_t>(removedBay)];
+        retired = std::move(bay.proc);
         bay.occupied = false;
         bay.bypassed = false;
         bay.solo = false;
         bay.mix = 1.0f;
         bay.lastLevel = 0.0f;
         bay.activeSmooth.setCurrentAndTarget(0.0f);
+        cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
     }
-    cachedLatency_.store(0, std::memory_order_relaxed);
+}
+
+void ToyBoxRackProcessor::clearSlots() {
+    std::array<std::unique_ptr<ToyProcessor>, kMaxRackSlots> retired{};
+    {
+        ScopedSpinLock lock(rackLock_);
+        for (int i = 0; i < kMaxRackSlots; ++i) {
+            slotOrder_[static_cast<size_t>(i)] = i;
+            auto& bay = bays_[static_cast<size_t>(i)];
+            retired[static_cast<size_t>(i)] = std::move(bay.proc);
+            bay.occupied = false;
+            bay.bypassed = false;
+            bay.solo = false;
+            bay.mix = 1.0f;
+            bay.lastLevel = 0.0f;
+            bay.activeSmooth.setCurrentAndTarget(0.0f);
+        }
+        cachedLatency_.store(0, std::memory_order_relaxed);
+    }
 }
 
 bool ToyBoxRackProcessor::moveSlot(int fromIndex, int toIndex) {
@@ -501,8 +571,9 @@ void ToyBoxRackProcessor::setSlotParam(int slotIndex, int paramIndex, float valu
     const int ti = static_cast<int>(bay.activeId);
     if (ti < 0 || ti >= kNumIndividualToys) return;
     bay.savedParams[static_cast<size_t>(ti)][static_cast<size_t>(paramIndex)] = value;
-    if (auto* proc = bay.pool[static_cast<size_t>(ti)].get()) {
+    if (auto* proc = bay.proc.get()) {
         proc->setParam(paramIndex, value);
+        cachedLatency_.store(computeTotalLatencyLocked(), std::memory_order_relaxed);
     }
 }
 

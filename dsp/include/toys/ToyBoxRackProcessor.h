@@ -104,12 +104,10 @@ private:
         dsp::SmoothedValue mixSmooth{};
         dsp::SmoothedValue activeSmooth{};
         float lastLevel = 0.0f;
-        std::array<std::unique_ptr<ToyProcessor>, kNumIndividualToys> pool{};
+        std::unique_ptr<ToyProcessor> proc{};
         std::array<std::array<float, kMaxParamsPerToy>, kNumIndividualToys> savedParams{};
     };
 
-    void ensureBayPrepared(int bayIndex);
-    void applyDefaultsToBayToy(int bayIndex, ToyId id);
     int computeTotalLatencyLocked() const noexcept;
     int findBayForLogicalLocked(int slotIndex) const noexcept;
 
@@ -120,6 +118,7 @@ private:
     std::atomic<int> cachedLatency_{0};
     double sampleRate_ = 48000.0;
     int maxBlockSize_ = 512;
+    uint64_t prepEpoch_ = 0;
     std::atomic<bool> prepared_{false};
 
     std::vector<float> dryL_, dryR_, workL_, workR_, slotDryL_, slotDryR_;

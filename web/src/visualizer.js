@@ -2,7 +2,7 @@
 // Pure ES module, zero external dependencies, HiDPI ResizeObserver + idle RAF throttle.
 // Preserves 100% v1 StudioVisualizer API compatibility plus mount/setContext/setParams/destroy.
 
-import { createWebGlCrtOverlay } from './webgl-crt.js?v=1.0.0-b19';
+import { createWebGlCrtOverlay } from './webgl-crt.js?v=1.0.0-b24';
 
 const FONT_MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
 const FONT_DISP = '"Space Grotesk", system-ui, -apple-system, sans-serif';

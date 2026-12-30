@@ -76,6 +76,84 @@ jobs:
         shell: bash
         run: ctest --test-dir build -C Release --output-on-failure
 
+      - name: Validate all 23 macOS Audio Units with auval
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          USER_COMP_DIR="$HOME/Library/Audio/Plug-Ins/Components"
+          mkdir -p "$USER_COMP_DIR"
+          rm -rf "$USER_COMP_DIR"/*.component
+          find build -maxdepth 4 -path "*_artefacts/Release/AU/*.component" -exec cp -R {} "$USER_COMP_DIR/" \;
+          count="$(find "$USER_COMP_DIR" -mindepth 1 -maxdepth 1 -name '*.component' | wc -l | tr -d ' ')"
+          echo "Validating ${count} AU component(s) with auval -v..."
+          test "$count" -eq 23
+          for comp in "$USER_COMP_DIR"/*.component; do
+            codesign --force --deep --sign - "$comp" >/dev/null
+          done
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 2
+          ok=0
+          for comp in "$USER_COMP_DIR"/*.component; do
+            plist="$comp/Contents/Info.plist"
+            au_type="$(/usr/libexec/PlistBuddy -c "Print :AudioComponents:0:type" "$plist")"
+            au_sub="$(/usr/libexec/PlistBuddy -c "Print :AudioComponents:0:subtype" "$plist")"
+            au_mfg="$(/usr/libexec/PlistBuddy -c "Print :AudioComponents:0:manufacturer" "$plist")"
+            echo "auval -v ${au_type} ${au_sub} ${au_mfg} ($(basename "$comp"))"
+            if ! out="$(auval -v "$au_type" "$au_sub" "$au_mfg" 2>&1)"; then
+              echo "$out" | tail -n 40 >&2
+              echo "ERROR: auval failed for $(basename "$comp")" >&2
+              rm -rf "$USER_COMP_DIR"/*.component
+              exit 1
+            fi
+            if ! grep -q "AU VALIDATION SUCCEEDED" <<<"$out"; then
+              echo "$out" | tail -n 40 >&2
+              echo "ERROR: auval did not report AU VALIDATION SUCCEEDED for $(basename "$comp")" >&2
+              rm -rf "$USER_COMP_DIR"/*.component
+              exit 1
+            fi
+            ok=$((ok + 1))
+          done
+          rm -rf "$USER_COMP_DIR"/*.component
+          echo "PASS: ${ok}/23 Audio Units passed auval -v"
+
+      - name: Validate all 23 Windows VST3 plugins with pluginval
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path build\tools\pluginval | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip" -OutFile "build\tools\pluginval_Windows.zip"
+          Expand-Archive -Path "build\tools\pluginval_Windows.zip" -DestinationPath "build\tools\pluginval" -Force
+          $pvExe = Get-ChildItem -Path "build\tools\pluginval" -Filter "pluginval.exe" -Recurse | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $pvExe) { throw "pluginval.exe not found after extracting pluginval_Windows.zip" }
+          $vst3Bundles = @(Get-ChildItem -Path build -Filter "*.vst3" -Directory -Recurse | Where-Object { $_.Parent.Name -eq "VST3" -and $_.Parent.Parent.Name -eq "Release" } | Sort-Object Name)
+          if ($vst3Bundles.Count -ne 23) { throw "Expected 23 VST3 bundles for pluginval, found $($vst3Bundles.Count)" }
+          $ok = 0
+          foreach ($v in $vst3Bundles) {
+            Write-Host "pluginval (strictness 8): $($v.Name)"
+            $outFile = Join-Path "build\tools\pluginval" "pv_out.txt"
+            $errFile = Join-Path "build\tools\pluginval" "pv_err.txt"
+            Remove-Item -Force $outFile, $errFile -ErrorAction SilentlyContinue
+            $argList = @(
+              "--strictness-level", "8",
+              "--skip-gui-tests",
+              "--validate-in-process",
+              "--timeout-ms", "60000",
+              "--validate", "`"$($v.FullName)`""
+            )
+            $proc = Start-Process -FilePath $pvExe -ArgumentList $argList -RedirectStandardOutput $outFile -RedirectStandardError $errFile -NoNewWindow -Wait -PassThru
+            $outText = if (Test-Path -LiteralPath $outFile) { Get-Content -LiteralPath $outFile -Raw } else { "" }
+            $errText = if (Test-Path -LiteralPath $errFile) { Get-Content -LiteralPath $errFile -Raw } else { "" }
+            if ($proc.ExitCode -ne 0 -or $outText -notmatch '(?m)^SUCCESS\s*$') {
+              Write-Host $outText
+              if ($errText) { Write-Host $errText }
+              throw "pluginval failed for $($v.Name) (exit $($proc.ExitCode))"
+            }
+            $ok++
+          }
+          Write-Host "PASS: $ok/23 Windows VST3 plugins passed pluginval strictness 8"
+
       - name: Validate Linux VST3 & CLAP binaries
         if: runner.os == 'Linux'
         run: ./build/toys_validate_plugins build
@@ -93,6 +171,25 @@ jobs:
             echo "Validating $c"
             ./build/tools/clap-validator validate --only-failed "$c"
           done
+
+      - name: Certify all 23 Linux VST3 plugins with pluginval
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          mkdir -p build/tools/pluginval
+          curl -fsSL -o build/tools/pluginval_Linux.zip \
+            https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
+          unzip -oq build/tools/pluginval_Linux.zip -d build/tools/pluginval
+          PV="$(find build/tools/pluginval -type f -name 'pluginval' | head -n 1)"
+          chmod +x "$PV"
+          ok=0
+          while IFS= read -r -d '' v; do
+            echo "pluginval (strictness 8): $v"
+            "$PV" --strictness-level 8 --skip-gui-tests --validate-in-process --timeout-ms 60000 --validate "$v"
+            ok=$((ok + 1))
+          done < <(find build -path "*_artefacts/Release/VST3/*.vst3" -print0 | sort -z)
+          test "$ok" -eq 23
+          echo "PASS: ${ok}/23 Linux VST3 plugins passed pluginval strictness 8"
 
       - name: Package macOS Universal installer, symbols & beta zip
         if: runner.os == 'macOS' && github.event_name != 'pull_request'

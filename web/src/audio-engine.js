@@ -1,5 +1,5 @@
-const ASSET_VER = 'v=1.0.0-b19';
-import initToysWasm from './wasm/toys_dsp.js?v=1.0.0-b19';
+const ASSET_VER = 'v=1.0.0-b24';
+import initToysWasm from './wasm/toys_dsp.js?v=1.0.0-b24';
 
 function formatSampleRate(sr) {
   const khz = Number(sr) / 1000;

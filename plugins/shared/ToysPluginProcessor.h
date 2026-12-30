@@ -82,6 +82,13 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout(const ToyMetadata& meta);
     void processInternal(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages, bool forceBypass);
+    void syncLatencyOnMessageThread(bool refreshFromDsp = false);
+
+    struct LatencySyncTimer final : juce::Timer {
+        explicit LatencySyncTimer(ToysPluginProcessor& o) noexcept : owner(o) {}
+        void timerCallback() override { owner.syncLatencyOnMessageThread(false); }
+        ToysPluginProcessor& owner;
+    };
 
     ToyId toyId_;
     const ToyMetadata& meta_;
@@ -95,6 +102,7 @@ private:
     float activeMidiVel_ = 0.0f;
     std::atomic<int> reportedLatency_{0};
     std::atomic<double> lastBpm_{120.0};
+    LatencySyncTimer latencyTimer_{*this};
 
     // Pre-allocated real-time safe scratch buffers for sidechain, chunked processing, & smooth latency-aligned bypass
     std::atomic<double> sampleRate_{48000.0};

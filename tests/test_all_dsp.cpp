@@ -2,14 +2,43 @@
 #include "toys/ToyProcessor.h"
 #include "toys/DspPrimitives.h"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <ctime>
 #include <iostream>
 #include <memory>
+#include <new>
 #include <string>
 #include <thread>
 #include <vector>
+
+namespace {
+thread_local bool gForbidAudioThreadAlloc = false;
+std::atomic<size_t> gAudioThreadAllocViolations{0};
+thread_local bool gCountHeapBytes = false;
+std::atomic<size_t> gCountedHeapBytes{0};
+} // namespace
+
+void* operator new(std::size_t sz) {
+    if (gForbidAudioThreadAlloc) gAudioThreadAllocViolations.fetch_add(1, std::memory_order_relaxed);
+    if (gCountHeapBytes) gCountedHeapBytes.fetch_add(sz, std::memory_order_relaxed);
+    void* p = std::malloc(sz ? sz : 1);
+    if (!p) throw std::bad_alloc();
+    return p;
+}
+
+void operator delete(void* p) noexcept {
+    std::free(p);
+}
+
+void operator delete(void* p, std::size_t) noexcept {
+    std::free(p);
+}
 
 using namespace toys;
 using namespace toys::dsp;
@@ -717,6 +746,219 @@ void testProReadinessBenchmarks() {
     }
 }
 
+void testRealtimeSafetyAndPerformance() {
+    const double sr = 48000.0;
+    constexpr int kBs = 64;
+    TransportInfo tr;
+    tr.bpm = 124.0;
+    tr.isPlaying = true;
+    tr.midiNote = 60;
+
+    std::vector<float> l(kBs), r(kBs);
+    auto fillComplex = [&](int b) {
+        for (int i = 0; i < kBs; ++i) {
+            const float t = static_cast<float>((b * kBs + i) / sr);
+            l[static_cast<size_t>(i)] =
+                0.22f * std::sin(kTwoPi * 220.0f * t) +
+                0.15f * std::sin(kTwoPi * 440.0f * t) +
+                0.08f * std::sin(kTwoPi * 1760.0f * t);
+            r[static_cast<size_t>(i)] = l[static_cast<size_t>(i)] * 0.92f;
+        }
+    };
+
+    // 1. Zero audio-thread heap allocations across all 23 processors + heavy 8-slot ToyBoxRack
+    {
+        gAudioThreadAllocViolations.store(0, std::memory_order_relaxed);
+        for (ToyId id : getAllToyIds()) {
+            auto proc = createToyProcessor(id);
+            const auto& meta = getToyMetadata(id);
+            proc->prepare(sr, kBs);
+            if (id == ToyId::Guillotine) proc->setParam(13, 2.0f);
+            if (id == ToyId::AlterKid) {
+                proc->setParam(3, 1.0f);
+                proc->setParam(7, 2.0f);
+                proc->setParam(8, 0.7f);
+            }
+            for (int b = 0; b < 64; ++b) {
+                fillComplex(b);
+                const float mod = 0.5f + 0.4f * std::sin(0.05f * static_cast<float>(b));
+                float* ptrs[2] = {l.data(), r.data()};
+                gForbidAudioThreadAlloc = true;
+                if (proc->getNumParams() > 1) {
+                    const auto& p1 = meta.params[1];
+                    proc->setParam(1, p1.minVal + (p1.maxVal - p1.minVal) * mod);
+                }
+                proc->process(ptrs, 2, kBs, tr);
+                gForbidAudioThreadAlloc = false;
+            }
+        }
+        // Heavy 8-slot ToyBoxRack with Recycle + PitchShift
+        {
+            ToyBoxRackProcessor rack;
+            rack.prepare(sr, kBs);
+            rack.clearSlots();
+            rack.addSlot(ToyId::Guillotine);
+            rack.addSlot(ToyId::AlterKid);
+            rack.addSlot(ToyId::EchoKid);
+            rack.addSlot(ToyId::PrismGrain);
+            rack.addSlot(ToyId::UltraPlate);
+            rack.addSlot(ToyId::NebulaBlender);
+            rack.addSlot(ToyId::FreakFilter2);
+            rack.addSlot(ToyId::KlangQ);
+            rack.setSlotParam(0, 13, 2.0f);
+            rack.setSlotParam(1, 3, 1.0f);
+            rack.setParam(ToyBoxRackProcessor::kRecycle, 0.75f);
+            rack.setParam(ToyBoxRackProcessor::kRecyclePitchShift, 7.0f);
+            for (int b = 0; b < 64; ++b) {
+                fillComplex(b);
+                float* ptrs[2] = {l.data(), r.data()};
+                gForbidAudioThreadAlloc = true;
+                rack.process(ptrs, 2, kBs, tr);
+                gForbidAudioThreadAlloc = false;
+            }
+        }
+        const size_t violations = gAudioThreadAllocViolations.load(std::memory_order_relaxed);
+        std::cout << "  [OK] Zero Audio-Thread Allocations (23/23 + 8-slot heavy rack): " << violations << " allocs\n";
+        check(violations == 0, "Detected " + std::to_string(violations) + " audio-thread heap allocations");
+    }
+
+    // 2. Multi-Instance 96 kHz ToyBoxRack RAM & prepare() Speed Gate + live slot swaps
+    {
+        std::array<std::unique_ptr<ToyBoxRackProcessor>, 4> racks{};
+        gCountedHeapBytes.store(0, std::memory_order_relaxed);
+        const auto t0 = std::chrono::steady_clock::now();
+        gCountHeapBytes = true;
+        for (auto& rk : racks) {
+            rk = std::make_unique<ToyBoxRackProcessor>();
+            rk->prepare(96000.0, 512);
+        }
+        gCountHeapBytes = false;
+        const auto t1 = std::chrono::steady_clock::now();
+        const size_t bytes = gCountedHeapBytes.load(std::memory_order_relaxed);
+        const double ramMb = static_cast<double>(bytes) / (1024.0 * 1024.0);
+        const double prepMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        std::cout << "  [OK] 4x ToyBoxRack @ 96 kHz: RAM=" << ramMb << " MB, prepare=" << prepMs << " ms\n";
+        check(bytes < static_cast<size_t>(96) * 1024u * 1024u,
+              "4x ToyBoxRack @ 96 kHz exceeded 96 MB budget (got " + std::to_string(ramMb) + " MB)");
+        check(prepMs < 600.0,
+              "4x ToyBoxRack @ 96 kHz exceeded 600 ms prepare budget (got " + std::to_string(prepMs) + " ms)");
+
+        // Exercise post-prepare lazy addSlot, setSlotToy, setSlotParam, and removeSlot alongside audio
+        auto& r0 = *racks[0];
+        bool bad = false;
+        gAudioThreadAllocViolations.store(0, std::memory_order_relaxed);
+        r0.clearSlots();
+        check(r0.addSlot(ToyId::NebulaBlender), "Post-prepare addSlot(NebulaBlender) failed");
+        check(r0.setSlotToy(0, ToyId::AlterKid), "Post-prepare setSlotToy(AlterKid) failed");
+        r0.setSlotParam(0, 3, 1.0f);
+        r0.addSlot(ToyId::Guillotine);
+        r0.setSlotParam(1, 13, 2.0f);
+        check(r0.getLatencySamples() > 0, "Rack latency should reflect AlterKid + Guillotine 4x after setSlotParam");
+        std::vector<float> blkL(512), blkR(512);
+        for (int b = 0; b < 8; ++b) {
+            fillSine(blkL, blkR, 96000.0, 220.0, 0.35f);
+            float* ptrs[2] = {blkL.data(), blkR.data()};
+            gForbidAudioThreadAlloc = true;
+            r0.process(ptrs, 2, 512, tr);
+            gForbidAudioThreadAlloc = false;
+            for (int i = 0; i < 512; ++i) {
+                if (!std::isfinite(blkL[static_cast<size_t>(i)]) || !std::isfinite(blkR[static_cast<size_t>(i)])) bad = true;
+            }
+        }
+        r0.removeSlot(0);
+        check(!bad, "Post-prepare lazy ToyBoxRack swaps produced NaN/Inf");
+        check(gAudioThreadAllocViolations.load(std::memory_order_relaxed) == 0,
+              "Post-prepare lazy ToyBoxRack process() allocated on audio thread");
+    }
+
+    // 3. Periodic Block-Spike & Throughput Gate (POSIX CLOCK_THREAD_CPUTIME_ID)
+#if defined(__linux__) || defined(__APPLE__)
+    {
+        auto threadCpuUs = []() -> double {
+            struct timespec ts{};
+            clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+            return static_cast<double>(ts.tv_sec) * 1.0e6 + static_cast<double>(ts.tv_nsec) * 1.0e-3;
+        };
+        const double budgetUs = (static_cast<double>(kBs) / sr) * 1.0e6;
+        constexpr int kMeasBlocks = 600;
+
+        auto benchCpu = [&](ToyId id, const char* label, bool checkSpikeRatio) {
+            auto proc = createToyProcessor(id);
+            proc->prepare(sr, kBs);
+            if (id == ToyId::AlterKid) {
+                proc->setParam(3, 1.0f); // Quantize (YIN active)
+                proc->setParam(7, 2.0f); // TwinHarmony
+                proc->setParam(8, 0.7f);
+            }
+            // Warmup with voiced complex signal so YIN frameActive stays engaged
+            for (int b = 0; b < 60; ++b) {
+                fillComplex(b);
+                float* ptrs[2] = {l.data(), r.data()};
+                proc->process(ptrs, 2, kBs, tr);
+            }
+            std::vector<double> times(kMeasBlocks);
+            for (int b = 0; b < kMeasBlocks; ++b) {
+                fillComplex(b + 60);
+                float* ptrs[2] = {l.data(), r.data()};
+                const double t0 = threadCpuUs();
+                proc->process(ptrs, 2, kBs, tr);
+                const double t1 = threadCpuUs();
+                times[static_cast<size_t>(b)] = t1 - t0;
+            }
+            std::sort(times.begin(), times.end());
+            double sum = 0.0;
+            for (double v : times) sum += v;
+            const double avgPct = (sum / static_cast<double>(kMeasBlocks)) / budgetUs * 100.0;
+            const double medUs = std::max(0.1, times[kMeasBlocks / 2]);
+            const double p95Us = times[static_cast<size_t>(kMeasBlocks * 0.95)];
+            const double p99Us = times[static_cast<size_t>(kMeasBlocks * 0.99)];
+            const double p99Pct = p99Us / budgetUs * 100.0;
+            const double ratio = p95Us / medUs;
+            std::cout << "  [OK] CPU " << label << " @ 48 kHz/64: avg=" << avgPct
+                      << "%, med=" << medUs << " us, p95=" << p95Us << " us, p99=" << p99Us
+                      << " us (" << p99Pct << "%), p95/med=" << ratio << "\n";
+            check(avgPct < 20.0, std::string(label) + " exceeded 20% single-core CPU budget (got " + std::to_string(avgPct) + "%)");
+            if (checkSpikeRatio) {
+                check(p99Pct < 25.0, std::string(label) + " P99 block CPU exceeded 25% (got " + std::to_string(p99Pct) + "%)");
+                check(ratio <= 4.5, std::string(label) + " periodic block spike p95/med exceeded 4.5 (got " + std::to_string(ratio) + ")");
+            }
+        };
+
+        benchCpu(ToyId::AlterKid, "AlterKid", true);
+        benchCpu(ToyId::NebulaBlender, "NebulaBlender", false);
+    }
+#endif
+
+    // 4. Silence / Denormal Tail Gate across all 23 processors
+    {
+        bool bad = false;
+        const auto t0 = std::chrono::steady_clock::now();
+        for (ToyId id : getAllToyIds()) {
+            auto proc = createToyProcessor(id);
+            proc->prepare(sr, kBs);
+            for (int b = 0; b < 8; ++b) {
+                fillComplex(b);
+                float* ptrs[2] = {l.data(), r.data()};
+                proc->process(ptrs, 2, kBs, tr);
+            }
+            for (int b = 0; b < 200; ++b) {
+                std::fill(l.begin(), l.end(), 0.0f);
+                std::fill(r.begin(), r.end(), 0.0f);
+                float* ptrs[2] = {l.data(), r.data()};
+                proc->process(ptrs, 2, kBs, tr);
+                for (int i = 0; i < kBs; ++i) {
+                    if (!std::isfinite(l[static_cast<size_t>(i)]) || !std::isfinite(r[static_cast<size_t>(i)])) bad = true;
+                }
+            }
+        }
+        const auto t1 = std::chrono::steady_clock::now();
+        const double silMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        std::cout << "  [OK] Silence / Denormal Tail Gate (23/23 x 200 blocks): " << silMs << " ms total\n";
+        check(!bad, "Silence/denormal tail gate produced NaN/Inf");
+        check(silMs < 2000.0, "Silence/denormal tail gate exceeded 2000 ms (got " + std::to_string(silMs) + " ms)");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -724,7 +966,7 @@ int main() {
     const auto& allIds = getAllToyIds();
     check(static_cast<int>(allIds.size()) == 23, "Expected exactly 23 TOYS plugins");
 
-    static constexpr double kRates[] = {44100.0, 48000.0, 96000.0};
+    static constexpr double kRates[] = {11025.0, 44100.0, 48000.0, 96000.0, 192000.0};
     static constexpr int kBlocks[] = {1, 64, 128, 512, 1024};
 
     for (ToyId id : allIds) {
@@ -741,9 +983,11 @@ int main() {
     testAcousticCharacteristics();
     std::cout << "\n==> Running pro-readiness quantitative benchmarks...\n";
     testProReadinessBenchmarks();
+    std::cout << "\n==> Running real-time safety & performance regression gates...\n";
+    testRealtimeSafetyAndPerformance();
 
     if (gFailures == 0) {
-        std::cout << "\n==> ALL 23 DSP processor suites + ToyBox Rack + pro benchmarks PASSED (0 failures)!\n";
+        std::cout << "\n==> ALL 23 DSP processor suites + ToyBox Rack + pro/RT benchmarks PASSED (0 failures)!\n";
         return 0;
     } else {
         std::cerr << "\n==> FAILED with " << gFailures << " error(s)!\n";
