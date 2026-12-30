@@ -132,8 +132,24 @@ jobs:
           $ok = 0
           foreach ($v in $vst3Bundles) {
             Write-Host "pluginval (strictness 8): $($v.Name)"
-            & $pvExe --strictness-level 8 --skip-gui-tests --validate-in-process --timeout-ms 60000 --validate $v.FullName
-            if ($LASTEXITCODE -ne 0) { throw "pluginval failed for $($v.Name) (exit $LASTEXITCODE)" }
+            $outFile = Join-Path "build\tools\pluginval" "pv_out.txt"
+            $errFile = Join-Path "build\tools\pluginval" "pv_err.txt"
+            Remove-Item -Force $outFile, $errFile -ErrorAction SilentlyContinue
+            $argList = @(
+              "--strictness-level", "8",
+              "--skip-gui-tests",
+              "--validate-in-process",
+              "--timeout-ms", "60000",
+              "--validate", "`"$($v.FullName)`""
+            )
+            $proc = Start-Process -FilePath $pvExe -ArgumentList $argList -RedirectStandardOutput $outFile -RedirectStandardError $errFile -NoNewWindow -Wait -PassThru
+            $outText = if (Test-Path -LiteralPath $outFile) { Get-Content -LiteralPath $outFile -Raw } else { "" }
+            $errText = if (Test-Path -LiteralPath $errFile) { Get-Content -LiteralPath $errFile -Raw } else { "" }
+            if ($proc.ExitCode -ne 0 -or $outText -notmatch '(?m)^SUCCESS\s*$') {
+              Write-Host $outText
+              if ($errText) { Write-Host $errText }
+              throw "pluginval failed for $($v.Name) (exit $($proc.ExitCode))"
+            }
             $ok++
           }
           Write-Host "PASS: $ok/23 Windows VST3 plugins passed pluginval strictness 8"

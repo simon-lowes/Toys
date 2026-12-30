@@ -1,4 +1,4 @@
-import { createWebTelemetry } from '/src/telemetry.js?v=1.0.0-b21';
+import { createWebTelemetry } from '/src/telemetry.js?v=1.0.0-b23';
 
 const OS_KEYS = ['mac', 'win', 'linux'];
 

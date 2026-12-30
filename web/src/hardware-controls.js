@@ -682,7 +682,7 @@ export function openParamContextMenu(triggerEl, clientX, clientY, spec, currentV
 // 1c. 3D Raytraced Hardware Sprite Preloader (Blender Cycles WebP Strips)
 // ---------------------------------------------------------------------------
 
-const HW_ASSET_VER = 'v=1.0.0-b21';
+const HW_ASSET_VER = 'v=1.0.0-b23';
 let spritesPreloaded = false;
 const SPRITE_ASSETS = Object.freeze({
   bakelite: `./assets/hardware/knob-bakelite.webp?${HW_ASSET_VER}`,
