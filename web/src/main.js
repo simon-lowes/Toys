@@ -1,6 +1,6 @@
-import { ToysAudioEngine } from './audio-engine.js?v=1.0.0-b23';
-import { StudioVisualizer } from './visualizer.js?v=1.0.0-b23';
-import { createWebTelemetry } from './telemetry.js?v=1.0.0-b23';
+import { ToysAudioEngine } from './audio-engine.js?v=1.0.0-b24';
+import { StudioVisualizer } from './visualizer.js?v=1.0.0-b24';
+import { createWebTelemetry } from './telemetry.js?v=1.0.0-b24';
 import {
   getParamSkew,
   isBipolarParam,
@@ -10,7 +10,7 @@ import {
   createLedLadder,
   createHardwareSwitch,
   openParamContextMenu,
-} from './hardware-controls.js?v=1.0.0-b23';
+} from './hardware-controls.js?v=1.0.0-b24';
 
 // ---------------------------------------------------------------------------
 // Hardware Material, Layout & Silkscreen Label Specs (All 22 Individual Toys)

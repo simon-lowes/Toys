@@ -1,4 +1,4 @@
-import initToysWasm from './wasm/toys_dsp.js?v=1.0.0-b23';
+import initToysWasm from './wasm/toys_dsp.js?v=1.0.0-b24';
 
 class ToysWorkletProcessor extends AudioWorkletProcessor {
   constructor(options) {

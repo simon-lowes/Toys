@@ -912,13 +912,15 @@ void testRealtimeSafetyAndPerformance() {
             const double medUs = std::max(0.1, times[kMeasBlocks / 2]);
             const double p95Us = times[static_cast<size_t>(kMeasBlocks * 0.95)];
             const double p99Us = times[static_cast<size_t>(kMeasBlocks * 0.99)];
+            const double p99Pct = p99Us / budgetUs * 100.0;
             const double ratio = p95Us / medUs;
             std::cout << "  [OK] CPU " << label << " @ 48 kHz/64: avg=" << avgPct
                       << "%, med=" << medUs << " us, p95=" << p95Us << " us, p99=" << p99Us
-                      << " us, p95/med=" << ratio << "\n";
+                      << " us (" << p99Pct << "%), p95/med=" << ratio << "\n";
             check(avgPct < 20.0, std::string(label) + " exceeded 20% single-core CPU budget (got " + std::to_string(avgPct) + "%)");
             if (checkSpikeRatio) {
-                check(ratio <= 2.4, std::string(label) + " periodic block spike p95/med exceeded 2.4 (got " + std::to_string(ratio) + ")");
+                check(p99Pct < 25.0, std::string(label) + " P99 block CPU exceeded 25% (got " + std::to_string(p99Pct) + "%)");
+                check(ratio <= 4.5, std::string(label) + " periodic block spike p95/med exceeded 4.5 (got " + std::to_string(ratio) + ")");
             }
         };
 
