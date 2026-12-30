@@ -513,6 +513,9 @@ void ToysPluginProcessor::getStateInformation(juce::MemoryBlock& destData) {
     auto state = apvts_.copyState();
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     if (toyId_ == ToyId::ToyBoxRack && dsp_) {
+        for (size_t i = 0; i < paramPtrs_.size(); ++i) {
+            if (auto* ptr = paramPtrs_[i]) dsp_->setParam(static_cast<int>(i), ptr->load(std::memory_order_relaxed));
+        }
         xml->setAttribute("rackJson", juce::String(dsp_->getStateJson()));
     }
     xml->setAttribute("program", currentProgram_.load(std::memory_order_relaxed));
@@ -701,6 +704,9 @@ bool ToysPluginProcessor::saveUserPreset(const juce::File& file) {
     auto state = apvts_.copyState();
     root->addChildElement(state.createXml().release());
     if (toyId_ == ToyId::ToyBoxRack && dsp_) {
+        for (size_t i = 0; i < paramPtrs_.size(); ++i) {
+            if (auto* ptr = paramPtrs_[i]) dsp_->setParam(static_cast<int>(i), ptr->load(std::memory_order_relaxed));
+        }
         root->setAttribute("rackJson", juce::String(dsp_->getStateJson()));
     }
     const bool ok = root->writeTo(target);
