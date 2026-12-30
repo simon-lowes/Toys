@@ -32,26 +32,40 @@ float quantizeMidiNote(float midi, int scaleMode) noexcept {
     return best;
 }
 
-// Real-time decimated YIN vocal pitch tracker (immune to harmonic zero-crossing octave errors!)
+// Real-time sample-rate-adaptive amortized YIN vocal pitch tracker (no periodic hop spikes!)
 struct YinPitchTracker {
     static constexpr int kBufSize = 2048;
     static constexpr int kMask = kBufSize - 1;
     static constexpr int kHop = 64;
-    static constexpr int kMaxLag = 512; // @ decimated sr/2 covers down to ~47 Hz @ 48 kHz
+    static constexpr int kMaxLag = 512; // @ ~16 kHz decimated covers down to ~31 Hz
 
     std::array<float, kBufSize> ring{};
     std::array<float, kMaxLag> diff{};
     std::array<float, kMaxLag> cmnd{};
     int writeIdx = 0;
+    int snapWriteIdx = 0;
     int hopCounter = 0;
-    int decToggle = 0;
+    int decFactor = 3;
+    int decCount = 0;
     float decAcc = 0.0f;
     double sr = 48000.0;
+    double decSr = 16000.0;
+    int minTau = 14;
+    int maxTau = 290;
+    int winLen = 320;
+    int nextTau = 1;
+    float runSum = 0.0f;
+    bool frameActive = false;
     float detectedHz = 220.0f;
     float voicedConf = 0.0f;
 
     void prepare(double sampleRate) noexcept {
         sr = std::max(8000.0, sampleRate);
+        decFactor = std::max(1, static_cast<int>(std::round(sr / 16000.0)));
+        decSr = sr / static_cast<double>(decFactor);
+        minTau = clampi(static_cast<int>(decSr / 1100.0), 4, kMaxLag - 4);
+        maxTau = clampi(static_cast<int>(decSr / 55.0), minTau + 4, kMaxLag - 2);
+        winLen = std::min(320, kBufSize - maxTau - kHop - 8);
         reset();
     }
 
@@ -60,65 +74,80 @@ struct YinPitchTracker {
         diff.fill(0.0f);
         cmnd.fill(1.0f);
         writeIdx = 0;
+        snapWriteIdx = 0;
         hopCounter = 0;
-        decToggle = 0;
+        decCount = 0;
         decAcc = 0.0f;
+        nextTau = 1;
+        runSum = 0.0f;
+        frameActive = false;
         detectedHz = 220.0f;
         voicedConf = 0.0f;
     }
 
     void pushSample(float mono) noexcept {
-        // Simple boxcar anti-alias decimate-by-2
+        // Sample-rate-adaptive boxcar anti-alias decimation targeting ~16 kHz
         decAcc += mono;
-        decToggle ^= 1;
-        if (decToggle == 0) {
-            ring[static_cast<size_t>(writeIdx)] = decAcc * 0.5f;
+        ++decCount;
+        if (decCount >= decFactor) {
+            ring[static_cast<size_t>(writeIdx)] = decAcc / static_cast<float>(decFactor);
             writeIdx = (writeIdx + 1) & kMask;
             decAcc = 0.0f;
-            ++hopCounter;
-            if (hopCounter >= kHop) {
-                hopCounter = 0;
-                analyze();
-            }
+            decCount = 0;
+            stepAnalysis();
         }
     }
 
-    void analyze() noexcept {
-        const double decSr = sr * 0.5;
-        const int minTau = clampi(static_cast<int>(decSr / 1100.0), 4, kMaxLag - 4);
-        const int maxTau = clampi(static_cast<int>(decSr / 55.0), minTau + 4, kMaxLag - 2);
-        const int winLen = std::min(512, kBufSize - maxTau - 4);
-
-        // Check signal energy for unvoiced/silence gate
-        float energy = 0.0f;
-        for (int i = 0; i < winLen; i += 2) {
-            const float s = ring[static_cast<size_t>((writeIdx - 1 - i) & kMask)];
-            energy += s * s;
-        }
-        const float rms = std::sqrt(energy / static_cast<float>(winLen / 2));
-        if (rms < 0.004f) {
-            voicedConf *= 0.85f;
-            return;
-        }
-
-        // Step 1: Difference function (stride-2 inner loop for ultra-low CPU)
-        diff[0] = 0.0f;
-        cmnd[0] = 1.0f;
-        float runSum = 0.0f;
-        for (int tau = 1; tau <= maxTau; ++tau) {
-            float d = 0.0f;
-            for (int j = 0; j < winLen; j += 2) {
-                const float x0 = ring[static_cast<size_t>((writeIdx - 1 - j) & kMask)];
-                const float xt = ring[static_cast<size_t>((writeIdx - 1 - j - tau) & kMask)];
-                const float delta = x0 - xt;
-                d += delta * delta;
+    void stepAnalysis() noexcept {
+        if (hopCounter == 0) {
+            // Snapshot write position safely (kBufSize > maxTau + winLen + kHop)
+            snapWriteIdx = writeIdx;
+            float energy = 0.0f;
+            for (int i = 0; i < winLen; i += 2) {
+                const float s = ring[static_cast<size_t>((snapWriteIdx - 1 - i) & kMask)];
+                energy += s * s;
             }
-            diff[static_cast<size_t>(tau)] = d;
-            runSum += d;
-            cmnd[static_cast<size_t>(tau)] = (runSum > 1.0e-9f) ? (d * static_cast<float>(tau) / runSum) : 1.0f;
+            const float rms = std::sqrt(energy / static_cast<float>(winLen / 2));
+            if (rms < 0.004f) {
+                voicedConf *= 0.85f;
+                frameActive = false;
+            } else {
+                frameActive = true;
+                diff[0] = 0.0f;
+                cmnd[0] = 1.0f;
+                runSum = 0.0f;
+                nextTau = 1;
+            }
         }
 
-        // Step 2: Absolute threshold search for FIRST true period dip (avoids subharmonic jumps)
+        if (frameActive) {
+            const int tauEnd = ((hopCounter + 1) * maxTau) / kHop;
+            for (; nextTau <= tauEnd; ++nextTau) {
+                float d = 0.0f;
+                for (int j = 0; j < winLen; j += 2) {
+                    const float x0 = ring[static_cast<size_t>((snapWriteIdx - 1 - j) & kMask)];
+                    const float xt = ring[static_cast<size_t>((snapWriteIdx - 1 - j - nextTau) & kMask)];
+                    const float delta = x0 - xt;
+                    d += delta * delta;
+                }
+                diff[static_cast<size_t>(nextTau)] = d;
+                runSum += d;
+                cmnd[static_cast<size_t>(nextTau)] = (runSum > 1.0e-9f)
+                                                         ? (d * static_cast<float>(nextTau) / runSum)
+                                                         : 1.0f;
+            }
+
+            if (hopCounter == kHop - 1) {
+                finishFrame();
+                frameActive = false;
+            }
+        }
+
+        hopCounter = (hopCounter + 1) & (kHop - 1);
+    }
+
+    void finishFrame() noexcept {
+        // Absolute threshold search for FIRST true period dip (avoids subharmonic jumps)
         constexpr float kThreshold = 0.16f;
         int bestTau = -1;
         float globalMin = 10.0f;
@@ -170,7 +199,7 @@ struct FormantEnvelopeShaper {
         170.0f, 270.0f, 420.0f, 660.0f, 1050.0f, 1650.0f, 2600.0f, 4100.0f, 6400.0f
     };
 
-    std::array<SvfFilter, kBands> anaDryL{}, anaDryR{}, anaWetL{}, anaWetR{}, resL{}, resR{};
+    std::array<SvfFilter, kBands> anaDry{}, anaWet{}, resL{}, resR{};
     std::array<EnvelopeFollower, kBands> envDry{}, envWet{};
     std::array<float, kBands> bandGain{};
     double sr = 48000.0;
@@ -180,16 +209,12 @@ struct FormantEnvelopeShaper {
         for (int b = 0; b < kBands; ++b) {
             const float fc = kFreqs[static_cast<size_t>(b)];
             const float q = 1.65f;
-            anaDryL[static_cast<size_t>(b)].prepare(sr);
-            anaDryR[static_cast<size_t>(b)].prepare(sr);
-            anaWetL[static_cast<size_t>(b)].prepare(sr);
-            anaWetR[static_cast<size_t>(b)].prepare(sr);
+            anaDry[static_cast<size_t>(b)].prepare(sr);
+            anaWet[static_cast<size_t>(b)].prepare(sr);
             resL[static_cast<size_t>(b)].prepare(sr);
             resR[static_cast<size_t>(b)].prepare(sr);
-            anaDryL[static_cast<size_t>(b)].setCoeffs(SvfFilter::Mode::BP, fc, q);
-            anaDryR[static_cast<size_t>(b)].setCoeffs(SvfFilter::Mode::BP, fc, q);
-            anaWetL[static_cast<size_t>(b)].setCoeffs(SvfFilter::Mode::BP, fc, q);
-            anaWetR[static_cast<size_t>(b)].setCoeffs(SvfFilter::Mode::BP, fc, q);
+            anaDry[static_cast<size_t>(b)].setCoeffs(SvfFilter::Mode::BP, fc, q);
+            anaWet[static_cast<size_t>(b)].setCoeffs(SvfFilter::Mode::BP, fc, q);
             resL[static_cast<size_t>(b)].setCoeffs(SvfFilter::Mode::BP, fc, q);
             resR[static_cast<size_t>(b)].setCoeffs(SvfFilter::Mode::BP, fc, q);
             envDry[static_cast<size_t>(b)].prepare(sr, 4.0f, 28.0f);
@@ -200,10 +225,8 @@ struct FormantEnvelopeShaper {
 
     void reset() noexcept {
         for (int b = 0; b < kBands; ++b) {
-            anaDryL[static_cast<size_t>(b)].reset();
-            anaDryR[static_cast<size_t>(b)].reset();
-            anaWetL[static_cast<size_t>(b)].reset();
-            anaWetR[static_cast<size_t>(b)].reset();
+            anaDry[static_cast<size_t>(b)].reset();
+            anaWet[static_cast<size_t>(b)].reset();
             resL[static_cast<size_t>(b)].reset();
             resR[static_cast<size_t>(b)].reset();
             envDry[static_cast<size_t>(b)].reset();
@@ -216,13 +239,13 @@ struct FormantEnvelopeShaper {
         const float octShift = clampf(formantSt, -12.0f, 12.0f) / 12.0f;
         // 9 bands span 170..6400 Hz (~5.23 octaves, ~0.65 oct/band)
         const float bandShift = octShift * 1.53f;
+        const float refMono = 0.5f * (refL + refR);
+        const float wetMono = 0.5f * (wL + wR);
 
         for (int b = 0; b < kBands; ++b) {
             const size_t idx = static_cast<size_t>(b);
-            const float dM = 0.5f * (anaDryL[idx].process(refL) + anaDryR[idx].process(refR));
-            const float wM = 0.5f * (anaWetL[idx].process(wL) + anaWetR[idx].process(wR));
-            envDry[idx].process(dM);
-            envWet[idx].process(wM);
+            envDry[idx].process(anaDry[idx].process(refMono));
+            envWet[idx].process(anaWet[idx].process(wetMono));
         }
 
         if ((sampleIdx & 15) == 0) {

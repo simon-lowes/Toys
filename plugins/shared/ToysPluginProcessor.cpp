@@ -28,6 +28,18 @@ juce::String cpuArchLabel() {
 #endif
 }
 
+void snapNormalizedParameters(juce::AudioProcessor& proc) {
+    for (auto* p : proc.getParameters()) {
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p)) {
+            const float cur01 = ranged->getValue();
+            const float snapped01 = ranged->convertTo0to1(ranged->convertFrom0to1(cur01));
+            if (!juce::approximatelyEqual(cur01, snapped01)) {
+                ranged->setValueNotifyingHost(snapped01);
+            }
+        }
+    }
+}
+
 } // namespace
 
 ToysPluginProcessor::ToysPluginProcessor(ToyId id)
@@ -49,6 +61,17 @@ ToysPluginProcessor::ToysPluginProcessor(ToyId id)
     bypassDelayMask_ = 16383;
     bypassGain_.setCurrentAndTarget(0.0f);
 
+    if (dsp_) {
+        for (size_t i = 0; i < paramPtrs_.size(); ++i) {
+            if (auto* ptr = paramPtrs_[i]) {
+                dsp_->setParam(static_cast<int>(i), ptr->load(std::memory_order_relaxed));
+            }
+        }
+        const int initLat = dsp_->getLatencySamples();
+        reportedLatency_.store(initLat, std::memory_order_relaxed);
+        setLatencySamples(initLat);
+    }
+
     if (toys::buildInfo::autoCrashReportEnabled()) {
         const juce::String about = toys::buildInfo::diagnosticHeader()
                                  + "\nPlugin: " + juce::String(meta_.name)
@@ -60,18 +83,21 @@ ToysPluginProcessor::ToysPluginProcessor(ToyId id)
     recordStep("Loaded " + juce::String(meta_.name) + " (" + wrapperFormatLabel(wrapperType) + ")");
     updateCrashSnapshot();
 
-    if (toys::buildInfo::autoCrashReportEnabled()
-        && toys::ReportSender::server().isNotEmpty()
-        && juce::MessageManager::getInstanceWithoutCreating() != nullptr) {
-        const auto alive = alive_;
-        juce::MessageManager::callAsync([this, alive] {
-            if (alive->load(std::memory_order_acquire))
-                drainPendingCrashReports();
-        });
+    if (juce::MessageManager::getInstanceWithoutCreating() != nullptr) {
+        latencyTimer_.startTimerHz(20);
+        if (toys::buildInfo::autoCrashReportEnabled()
+            && toys::ReportSender::server().isNotEmpty()) {
+            const auto alive = alive_;
+            juce::MessageManager::callAsync([this, alive] {
+                if (alive->load(std::memory_order_acquire))
+                    drainPendingCrashReports();
+            });
+        }
     }
 }
 
 ToysPluginProcessor::~ToysPluginProcessor() {
+    latencyTimer_.stopTimer();
     alive_->store(false, std::memory_order_release);
     crashDrainSender_.reset();
     if (inFlightCrash_.has_value()) {
@@ -236,7 +262,6 @@ void ToysPluginProcessor::processInternal(juce::AudioBuffer<float>& buffer, juce
     const int curLat = dsp_->getLatencySamples();
     if (curLat != reportedLatency_.load(std::memory_order_relaxed)) {
         reportedLatency_.store(curLat, std::memory_order_relaxed);
-        setLatencySamples(curLat);
     }
 
     const bool bypassed = forceBypass || (bypassParam_ != nullptr && bypassParam_->get());
@@ -417,6 +442,19 @@ bool ToysPluginProcessor::hasLockedParams() const {
     return !lockedParamIds_.empty();
 }
 
+void ToysPluginProcessor::syncLatencyOnMessageThread(bool refreshFromDsp) {
+    if (refreshFromDsp && dsp_) {
+        reportedLatency_.store(dsp_->getLatencySamples(), std::memory_order_relaxed);
+    }
+    if (auto* mm = juce::MessageManager::getInstanceWithoutCreating()) {
+        if (!mm->isThisTheMessageThread()) return;
+    }
+    const int lat = reportedLatency_.load(std::memory_order_relaxed);
+    if (lat != getLatencySamples()) {
+        setLatencySamples(lat);
+    }
+}
+
 void ToysPluginProcessor::loadPresetByIndex(int index) {
     currentProgram_.store(index, std::memory_order_relaxed);
     if (toyId_ == ToyId::ToyBoxRack) {
@@ -447,6 +485,7 @@ void ToysPluginProcessor::loadPresetByIndex(int index) {
                 }
             }
         }
+        syncLatencyOnMessageThread(true);
         recordStep("Loaded rack preset #" + juce::String(index) + " (" + getProgramName(index) + ")");
         updateCrashSnapshot();
         return;
@@ -460,6 +499,12 @@ void ToysPluginProcessor::loadPresetByIndex(int index) {
             param->setValueNotifyingHost(param->convertTo0to1(preset.values[i]));
         }
     }
+    if (dsp_) {
+        for (size_t i = 0; i < paramPtrs_.size(); ++i) {
+            if (auto* ptr = paramPtrs_[i]) dsp_->setParam(static_cast<int>(i), ptr->load(std::memory_order_relaxed));
+        }
+    }
+    syncLatencyOnMessageThread(true);
     recordStep("Loaded preset #" + juce::String(index) + " (" + juce::String(preset.name) + ")");
     updateCrashSnapshot();
 }
@@ -483,6 +528,13 @@ void ToysPluginProcessor::setStateInformation(const void* data, int sizeInBytes)
         dsp_->setStateJson(xml->getStringAttribute("rackJson").toStdString());
     }
     apvts_.replaceState(juce::ValueTree::fromXml(*xml));
+    snapNormalizedParameters(*this);
+    if (dsp_) {
+        for (size_t i = 0; i < paramPtrs_.size(); ++i) {
+            if (auto* ptr = paramPtrs_[i]) dsp_->setParam(static_cast<int>(i), ptr->load(std::memory_order_relaxed));
+        }
+    }
+    syncLatencyOnMessageThread(true);
     recordStep("Restored state (" + juce::String(sizeInBytes) + " bytes)");
     updateCrashSnapshot();
 }
@@ -693,6 +745,7 @@ bool ToysPluginProcessor::loadUserPreset(const juce::File& file) {
     }
     if (auto* paramsXml = root->getChildByName(apvts_.state.getType())) {
         apvts_.replaceState(juce::ValueTree::fromXml(*paramsXml));
+        snapNormalizedParameters(*this);
         for (const auto& sp : savedLocked) {
             if (auto* param = apvts_.getParameter(sp.id)) {
                 param->setValueNotifyingHost(param->convertTo0to1(sp.value));
@@ -701,6 +754,12 @@ bool ToysPluginProcessor::loadUserPreset(const juce::File& file) {
                 dsp_->setParam(sp.idx, sp.value);
             }
         }
+        if (dsp_) {
+            for (size_t i = 0; i < paramPtrs_.size(); ++i) {
+                if (auto* ptr = paramPtrs_[i]) dsp_->setParam(static_cast<int>(i), ptr->load(std::memory_order_relaxed));
+            }
+        }
+        syncLatencyOnMessageThread(true);
         recordStep("Loaded user preset " + file.getFileName());
         updateCrashSnapshot();
         return true;

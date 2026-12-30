@@ -291,8 +291,8 @@ public:
         preL_.prepare(sr_, 2.05f);
         preR_.prepare(sr_, 2.05f);
         preDelayMsSmooth_.prepare(sr_, 20.0f);
-        swarmL_.prepare(sr_, 22.0f);
-        swarmR_.prepare(sr_, 22.0f);
+        swarmL_.prepare(sr_, 20.2f);
+        swarmR_.prepare(sr_, 20.2f);
         for (int z = 0; z < kZones; ++z) {
             zoneLpL_[static_cast<size_t>(z)].prepare(sr_);
             zoneLpR_[static_cast<size_t>(z)].prepare(sr_);
@@ -307,10 +307,14 @@ public:
         params_.prepare(sr_, 16.0f);
 
         // Precompute golden-ratio velvet-spaced normalized tap positions (0.02..0.99)
+        // and angle-addition trig tables so per-block LFO updates need only 1 sin/cos pair
         for (int t = 0; t < kTaps; ++t) {
             const float base = (static_cast<float>(t) + 0.5f) / static_cast<float>(kTaps);
             const float golden = std::fmod(static_cast<float>(t + 1) * 0.61803398875f, 1.0f) - 0.5f;
             tapBasePos_[static_cast<size_t>(t)] = clampf(base + golden * (0.65f / static_cast<float>(kTaps)), 0.02f, 0.99f);
+            const float tapAngle = kTwoPi * static_cast<float>(t) * 0.071f;
+            tapModCos_[static_cast<size_t>(t)] = std::cos(tapAngle);
+            tapModSin_[static_cast<size_t>(t)] = std::sin(tapAngle);
         }
         reset();
     }
@@ -462,20 +466,40 @@ public:
             swarmL_.write(writeL);
             swarmR_.write(writeR);
 
+            // Update 32-tap LFO delays and binaural orbit rotation at control rate (every 16 samples)
+            if ((i & 15) == 0) {
+                const float sinP = std::sin(kTwoPi * modPhase_);
+                const float cosP = std::cos(kTwoPi * modPhase_);
+                const float modScale = mod * 110.0f;
+                for (int t = 0; t < kTaps; ++t) {
+                    const size_t ti = static_cast<size_t>(t);
+                    const float modOff = (sinP * tapModCos_[ti] + cosP * tapModSin_[ti]) * modScale;
+                    const float d = std::max(8.0f, tapSamp[ti] + modOff);
+                    curTapDelay_[ti] = d;
+                    curTapDelaySpread_[ti] = d * 1.012f;
+                }
+                if (orbit > 0.02f) {
+                    const float angle = kTwoPi * orbitPhase_ * orbit;
+                    orbitCos_ = std::cos(angle);
+                    orbitSin_ = std::sin(angle);
+                }
+            }
+
             // Accumulate 32 velvet-spaced taps into 4 spectral evolution zones
             std::array<float, kZones> zL{}, zR{};
             for (int t = 0; t < kTaps; ++t) {
                 const int zone = t >> 3; // 0..3 (8 taps per zone)
-                const float modOff = std::sin(kTwoPi * (modPhase_ + static_cast<float>(t) * 0.071f)) * mod * 110.0f;
-                const float d = std::max(8.0f, tapSamp[static_cast<size_t>(t)] + modOff);
-                const float w = tapW[static_cast<size_t>(t)] * wNorm;
+                const size_t ti = static_cast<size_t>(t);
+                const float d = curTapDelay_[ti];
+                const float dSpread = curTapDelaySpread_[ti];
+                const float w = tapW[ti] * wNorm;
                 const size_t zi = static_cast<size_t>(zone);
                 if ((t & 1) == 0) {
                     zL[zi] += swarmL_.readLinear(d) * w;
-                    zR[zi] += swarmR_.readLinear(d * 1.012f) * w * 0.82f;
+                    zR[zi] += swarmR_.readLinear(dSpread) * w * 0.82f;
                 } else {
                     zR[zi] += swarmR_.readLinear(d) * w;
-                    zL[zi] += swarmL_.readLinear(d * 1.012f) * w * 0.82f;
+                    zL[zi] += swarmL_.readLinear(dSpread) * w * 0.82f;
                 }
             }
 
@@ -492,11 +516,8 @@ public:
             }
 
             if (orbit > 0.02f) {
-                const float angle = kTwoPi * orbitPhase_ * orbit;
-                const float c = std::cos(angle);
-                const float s = std::sin(angle);
-                const float rL = sL * c - sR * s;
-                const float rR = sL * s + sR * c;
+                const float rL = sL * orbitCos_ - sR * orbitSin_;
+                const float rR = sL * orbitSin_ + sR * orbitCos_;
                 sL = lerp(sL, rL, orbit * 0.7f);
                 sR = lerp(sR, rR, orbit * 0.7f);
             }
@@ -534,9 +555,13 @@ private:
     InterpolatedDelayLine swarmL_{}, swarmR_{};
     PlateReverbTank tank_{};
     std::array<float, kTaps> tapBasePos_{};
+    std::array<float, kTaps> tapModCos_{}, tapModSin_{};
+    std::array<float, kTaps> curTapDelay_{}, curTapDelaySpread_{};
     std::array<SvfFilter, kZones> zoneLpL_{}, zoneLpR_{}, zoneHpL_{}, zoneHpR_{};
     std::array<SvfFilter, 2> resA_{}, resB_{};
     float orbitPhase_ = 0.0f;
+    float orbitCos_ = 1.0f;
+    float orbitSin_ = 0.0f;
     float modPhase_ = 0.0f;
     MeterSnapshot meters_{};
 };
