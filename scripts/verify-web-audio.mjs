@@ -572,7 +572,10 @@ async function run() {
 
     // Copy Diagnostics updates sibling role="status"
     await copyBtn.click();
-    await page.waitForTimeout(150);
+    await page.waitForFunction(() => {
+      const el = document.querySelector('#dialog-report [data-report-copy-status]');
+      return Boolean(el && (el.textContent || '').trim().length > 0);
+    }, { timeout: 2500 }).catch(() => {});
     const copyStatusText = (await copyStatus.textContent())?.trim() || '';
     if (copyStatusText.length > 0) {
       pass(`Copy Diagnostics updated [data-report-copy-status]: "${copyStatusText}"`);
