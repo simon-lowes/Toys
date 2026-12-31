@@ -9,7 +9,7 @@
 An independent, clean-room suite of **23 real-time C++20 creative audio effects** (22 individual processors plus the modular 8-slot **ToyBox Rack**), shipped as:
 
 - **Native DAW Plugins**: Universal **macOS** (`AU` + `VST®3` + `CLAP`), **Windows x64** (`VST3` + `CLAP`), and **Linux x64** (`VST3` + `CLAP`).
-- **Browser WebAssembly Studio**: Zero-install 48 kHz **ToyBox Rack** and all 22 individual pedals running inside an `AudioWorklet` (with automatic `ScriptProcessor` fallback), featuring a live **WebGL2 CRT FFT & stereo oscilloscope analyser**, 3D raytraced hardware controls and 512 px chassis finishes, self-hosted SIL OFL typography, pro-audio mouse gestures, built-in synthesized stems, mic input, file upload, and offline `.wav` bounce.
+- **Browser WebAssembly Studio**: Zero-install 48 kHz **ToyBox Rack** and all 22 individual pedals running inside an `AudioWorklet` (with automatic `ScriptProcessor` fallback), featuring a live **WebGL2 CRT FFT & stereo oscilloscope analyser**, 3D raytraced hardware controls and 512 px chassis finishes, self-hosted SIL OFL typography, pro-audio mouse gestures, a numbered two-column 22-pedal selector, 21 real-world Western, world-percussion & tuned-percussion studio loops (seamless 48 kHz crossfaded grooves normalised to −16 LUFS), mic input, file upload, and offline `.wav` bounce.
 
 Every plugin uses manufacturer name `Toys` (`TyAu`), a unique 4-character plugin code, and bundle prefix `com.toysaudio.<slug>`.
 
@@ -88,7 +88,7 @@ All metrics below are measured in `Release` builds (`v1.0.0-beta build 24`) acro
 | **Tracktion `pluginval 1.0.4` (`--strictness-level 8`)** | **23/23** `.vst3` bundles passed on **Linux x64** and **23/23** on **Windows x64** |
 | **`clap-validator 0.4.1`** | **23/23** `.clap` plugins passed (`0` failures, incl. `ToyBox Rack` binary state reproducibility) |
 | **`toys_validate_plugins` (out-of-process smoke test)** | **46/46** binaries OK (`23/23 CLAP`, `23/23 VST3`) |
-| **WebAssembly Studio E2E (`verify-web-audio.mjs`)** | **30/30** headless Chromium checks passed (`0` console/page errors) |
+| **WebAssembly Studio E2E (`verify-web-audio.mjs`)** | **37/37** headless Chromium checks passed (`0` console/page errors, `22/22` unclipped pedals, `0` UI layout/knob jitter, live loop playback) |
 
 ---
 
@@ -99,7 +99,7 @@ bash scripts/build-wasm.sh
 node web/serve.mjs
 ```
 
-Open `http://localhost:8765`, pick a stem (Drum Break, Vocal Formant, Vintage Tine EP, Acid Bassline, Pluck Guitar, Ambient Pad, uploaded WAV/MP3, or live mic), and press **Start Audio**.
+Open `http://localhost:8765`, pick any of the **21 real-world Western & world studio loops** (Western drums/breaks/brushes/congas, West African djembe, Brazilian samba, Middle Eastern darbuka, Indian tabla, marimba, kalimba, Balinese gamelan, steel handpan, vibraphone, acoustic & flamenco guitar, Rhodes & upright bass, koto/guzheng, 303 bass, chamber strings/brass, soul vocal — or an uploaded audio file / live mic), and press **Start Audio**.
 
 ---
 
@@ -149,7 +149,7 @@ bash scripts/validate-all.sh build
 |------|-------------|
 | `dsp/` | Pure C++20 real-time audio engine (zero heap allocation in `process()`, FTZ/DAZ guard, lazy per-slot rack allocation, hop-amortised ~16 kHz YIN + Bark formant engine, 17th-order Butterworth polyphase oversampling, ADAA, 8-line FDN tank, 32-tap swarm, 250 factory presets) |
 | `plugins/` | Single-compile `toys_juce_shared` static library wrapping JUCE 9.0.6 + `clap-juce-extensions`, hardware-inspired plugin editors, host bypass/PDC/sidechain, pro-audio mouse suite, `.toyspreset` disk I/O, and opt-in report/crash telemetry |
-| `wasm/` & `web/` | Strict ES6 Emscripten WebAssembly DSP bridge (`-sINCOMING_MODULE_JS_API`, `-sEXPORT_ES6`) and browser Effect Rack / Single Pedestal Studio with WebGL2 CRT analyser and 3D hardware assets |
+| `wasm/` & `web/` | Strict ES6 Emscripten WebAssembly DSP bridge (`-sINCOMING_MODULE_JS_API`, `-sEXPORT_ES6`), browser Effect Rack / 22-Pedal Studio with WebGL2 CRT analyser, 3D hardware assets, and 21 `48 kHz` Western & world audio loops |
 | `packaging/` | macOS `.pkg`/`.dmg` build scripts, Windows Inno Setup `.iss`, offline `user-guide.html`, and combined third-party licences |
 | `server/reports/` | Zero-dependency Node 22 diagnostic and crash `report-relay` service |
 | `tests/` | Automated C++20 DSP, real-time safety/CPU/RAM, and telemetry tests (`test_all_dsp.cpp`) plus out-of-process plugin validator (`validate_plugins.cpp`) |
