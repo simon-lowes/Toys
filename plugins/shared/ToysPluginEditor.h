@@ -63,6 +63,9 @@ private:
     juce::TextButton btnA_{"A"};
     juce::TextButton btnB_{"B"};
     juce::TextButton copyAbBtn_{"A>B"};
+    juce::TextButton bypassBtn_{"BYPASS"};
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAtt_;
+    bool lastBypassed_ = false;
     juce::TextButton reportBtn_{"Report"};
     std::unique_ptr<ToysReportOverlay> reportOverlay_;
     bool viewingB_ = false;

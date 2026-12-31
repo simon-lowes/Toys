@@ -89,6 +89,10 @@ expect 200 image/webp /assets/hardware/switch-toggle.webp
 expect 200 image/webp /assets/hardware/vu-frame.webp
 expect 200 font/woff2 /assets/fonts/space-grotesk-normal.woff2
 expect 200 audio/mpeg /assets/loops/drums.mp3
+expect 200 audio/mpeg /assets/loops/solo_snare.mp3
+expect 200 audio/mpeg /assets/loops/solo_vocal.mp3
+expect 200 audio/mpeg /assets/loops/solo_clean_eguitar.mp3
+expect 200 audio/mpeg /assets/loops/solo_marimba.mp3
 expect 200 application/json /assets/loops/manifest.json
 expect_header 200 /src/main.js 'Cache-Control' 'no-cache|must-revalidate'
 expect_header 200 /src/wasm/toys_dsp.js 'Cache-Control' 'no-cache|must-revalidate'

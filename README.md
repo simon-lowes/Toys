@@ -9,7 +9,7 @@
 An independent, clean-room suite of **23 real-time C++20 creative audio effects** (22 individual processors plus the modular 8-slot **ToyBox Rack**), shipped as:
 
 - **Native DAW Plugins**: Universal **macOS** (`AU` + `VST®3` + `CLAP`), **Windows x64** (`VST3` + `CLAP`), and **Linux x64** (`VST3` + `CLAP`).
-- **Browser WebAssembly Studio**: Zero-install 48 kHz **ToyBox Rack** and all 22 individual pedals running inside an `AudioWorklet` (with automatic `ScriptProcessor` fallback), featuring a live **WebGL2 CRT FFT & stereo oscilloscope analyser**, 3D raytraced hardware controls and 512 px chassis finishes, self-hosted SIL OFL typography, pro-audio mouse gestures, a numbered two-column 22-pedal selector, 21 real-world Western, world-percussion & tuned-percussion studio loops (seamless 48 kHz crossfaded grooves normalised to −16 LUFS), mic input, file upload, and offline `.wav` bounce.
+- **Browser WebAssembly Studio**: Zero-install 48 kHz **ToyBox Rack** and all 22 individual pedals running inside an `AudioWorklet` (with automatic `ScriptProcessor` fallback), featuring click-free hardware bypass on every single pedal and the rack chain, a live **WebGL2 CRT FFT & stereo oscilloscope analyser**, 3D raytraced hardware controls and 512 px chassis finishes, self-hosted SIL OFL typography, pro-audio mouse gestures, a numbered two-column 22-pedal selector, **37 real-world studio audio sources** (16 isolated singular component sounds + 21 Western, world-percussion & tuned-percussion ensemble loops, seamless 48 kHz crossfaded grooves normalised to −16 LUFS), mic input, file upload, and offline `.wav` bounce.
 
 Every plugin uses manufacturer name `Toys` (`TyAu`), a unique 4-character plugin code, and bundle prefix `com.toysaudio.<slug>`.
 

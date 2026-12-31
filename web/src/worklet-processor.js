@@ -1,10 +1,21 @@
-import initToysWasm from './wasm/toys_dsp.js?v=1.0.0-b25';
+import initToysWasm from './wasm/toys_dsp.js?v=1.0.0-b26';
 
 class ToysWorkletProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
     this.ready = false;
     this.modeSingle = false;
+    this.singleBypassed = false;
+    this.singleBypassGain = 0.0;
+    this.rackBypassed = false;
+    this.rackBypassGain = 0.0;
+    this.bypassSlew = 1.0 - Math.exp(-1.0 / (0.005 * (typeof sampleRate === 'number' && sampleRate > 0 ? sampleRate : 48000)));
+    this.dryL = new Float32Array(512);
+    this.dryR = new Float32Array(512);
+    this.bypOutPeakL = 0.0;
+    this.bypOutPeakR = 0.0;
+    this.bypOutRmsL = 0.0;
+    this.bypOutRmsR = 0.0;
     this.bpm = 120.0;
     this.midiNote = -1;
     this.blockSize = 128;
@@ -147,6 +158,12 @@ class ToysWorkletProcessor extends AudioWorkletProcessor {
       case 'singleLoadPreset':
         w._toys_single_load_preset(msg.presetIdx);
         break;
+      case 'singleBypass':
+        this.singleBypassed = Boolean(msg.bypassed);
+        break;
+      case 'rackBypass':
+        this.rackBypassed = Boolean(msg.bypassed);
+        break;
       default:
         break;
     }
@@ -180,6 +197,12 @@ class ToysWorkletProcessor extends AudioWorkletProcessor {
       return true;
     }
 
+    // Preserve dry input for click-free 5ms single/rack bypass crossfade
+    if (inL) this.dryL.set(inL.subarray(0, n), 0);
+    else this.dryL.fill(0, 0, n);
+    if (inR) this.dryR.set(inR.subarray(0, n), 0);
+    else this.dryR.fill(0, 0, n);
+
     // Re-read HEAPF32 fresh in case ALLOW_MEMORY_GROWTH resized Wasm memory.
     let heapF32 = this.wasm.HEAPF32;
     const idxL = this.inPtrL >> 2;
@@ -191,7 +214,7 @@ class ToysWorkletProcessor extends AudioWorkletProcessor {
     if (inR) heapF32.set(inR, idxR);
     else heapF32.fill(0, idxR, idxR + n);
 
-    // Process entire contiguous block in one single JS->Wasm call!
+    // Process entire contiguous block in one single JS->Wasm call so DSP buffers remain warm!
     if (this.modeSingle) {
       this.wasm._toys_single_process(this.inPtrL, this.inPtrR, n, this.bpm, this.midiNote);
     } else {
@@ -202,6 +225,50 @@ class ToysWorkletProcessor extends AudioWorkletProcessor {
     outL.set(heapF32.subarray(idxL, idxL + n));
     if (outR !== outL) outR.set(heapF32.subarray(idxR, idxR + n));
 
+    const targetByp = (this.modeSingle ? this.singleBypassed : this.rackBypassed) ? 1.0 : 0.0;
+    let g = this.modeSingle ? this.singleBypassGain : this.rackBypassGain;
+    if (g !== targetByp || g > 1e-5) {
+      const slew = this.bypassSlew;
+      const dL = this.dryL;
+      const dR = this.dryR;
+      const stereo = outR !== outL;
+      let pkL = 0.0;
+      let pkR = 0.0;
+      let sumSqL = 0.0;
+      let sumSqR = 0.0;
+      for (let i = 0; i < n; i += 1) {
+        g += (targetByp - g) * slew;
+        const wet = 1.0 - g;
+        const sL = outL[i] * wet + dL[i] * g;
+        outL[i] = sL;
+        const aL = Math.abs(sL);
+        if (aL > pkL) pkL = aL;
+        sumSqL += sL * sL;
+        if (stereo) {
+          const sR = outR[i] * wet + dR[i] * g;
+          outR[i] = sR;
+          const aR = Math.abs(sR);
+          if (aR > pkR) pkR = aR;
+          sumSqR += sR * sR;
+        }
+      }
+      if (Math.abs(targetByp - g) < 1e-4) g = targetByp;
+      if (this.modeSingle) this.singleBypassGain = g;
+      else this.rackBypassGain = g;
+      if (!stereo) {
+        pkR = pkL;
+        sumSqR = sumSqL;
+      }
+      if (pkL > this.bypOutPeakL) this.bypOutPeakL = pkL;
+      if (pkR > this.bypOutPeakR) this.bypOutPeakR = pkR;
+      const invN = n > 0 ? 1.0 / n : 0.0;
+      this.bypOutRmsL = Math.sqrt(sumSqL * invN);
+      this.bypOutRmsR = Math.sqrt(sumSqR * invN);
+    } else {
+      this.bypOutPeakL = 0.0;
+      this.bypOutPeakR = 0.0;
+    }
+
     // Emit meter telemetry ~62.5 fps at 48 kHz
     if (++this.meterCounter >= 6) {
       this.meterCounter = 0;
@@ -209,6 +276,21 @@ class ToysWorkletProcessor extends AudioWorkletProcessor {
       heapF32 = this.wasm.HEAPF32;
       const mIdx = this.meterPtr >> 2;
       const meters = heapF32.slice(mIdx, mIdx + 52);
+      const effG = this.modeSingle ? this.singleBypassGain : this.rackBypassGain;
+      if (effG > 0.001) {
+        const wetScale = Math.max(0.0, 1.0 - effG);
+        meters[2] = this.bypOutPeakL;
+        meters[3] = this.bypOutPeakR;
+        meters[6] = this.bypOutRmsL;
+        meters[7] = this.bypOutRmsR;
+        meters[8] *= wetScale;
+        meters[10] *= wetScale;
+        if (!this.modeSingle) {
+          for (let s = 12; s < 20; s += 1) meters[s] *= wetScale;
+        }
+      }
+      this.bypOutPeakL = 0.0;
+      this.bypOutPeakR = 0.0;
       this.port.postMessage({ type: 'meters', data: meters }, [meters.buffer]);
     }
     return true;

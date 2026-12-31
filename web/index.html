@@ -6,9 +6,9 @@
   <title>TOYS — 23-Plugin Real-Time Audio Suite &amp; ToyBox Rack</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23212327' stroke='%23d48c38' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23d95d39'/%3E%3Cline x1='16' y1='16' x2='21' y2='10' stroke='%23f2eee6' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
   <meta name="description" content="WebAssembly browser studio and 19-inch modular effect rack hosting all 22 TOYS real-time C++20 audio processors plus ToyBox Rack.">
-  <link rel="stylesheet" href="./styles/tokens.css?v=1.0.0-b25">
-  <link rel="stylesheet" href="./styles/faceplates.css?v=1.0.0-b25">
-  <link rel="stylesheet" href="./styles/studio.css?v=1.0.0-b25">
+  <link rel="stylesheet" href="./styles/tokens.css?v=1.0.0-b26">
+  <link rel="stylesheet" href="./styles/faceplates.css?v=1.0.0-b26">
+  <link rel="stylesheet" href="./styles/studio.css?v=1.0.0-b26">
 </head>
 <body>
   <div class="studio-shell">
@@ -39,26 +39,48 @@
         <label class="field-inline" for="source-select">
           Stem
           <select id="source-select">
-            <optgroup label="Western Drums &amp; Percussion">
-              <option value="drums">Live Studio Drum Kit</option>
+            <optgroup label="Isolated — Drums &amp; Percussion">
+              <option value="solo_snare">Solo Dry Snare &amp; Rimshots</option>
+              <option value="solo_kick">Solo Dry Kick Drum</option>
+              <option value="solo_hihat">Solo Crisp Hi-Hats</option>
+              <option value="solo_clap_wood">Solo Handclaps &amp; Wood Clave</option>
+              <option value="solo_conga">Solo Dry Tumbadora Conga</option>
+              <option value="solo_djembe">Solo Dry Goat-Skin Djembe</option>
+            </optgroup>
+            <optgroup label="Isolated — Tuned Percussion">
+              <option value="solo_marimba">Solo Dry Rosewood Marimba</option>
+              <option value="solo_kalimba">Solo Dry Kalimba Tines</option>
+              <option value="solo_vibraphone">Solo Dry Jazz Vibraphone</option>
+              <option value="solo_handpan">Solo Dry Steel Handpan</option>
+            </optgroup>
+            <optgroup label="Isolated — Voice, Strings &amp; Keys">
+              <option value="solo_vocal">Solo Dry A Cappella Voice</option>
+              <option value="solo_clean_eguitar">Solo Clean Electric Guitar</option>
+              <option value="solo_acoustic_guitar">Solo Dry Acoustic Guitar</option>
+              <option value="solo_electric_bass">Solo Fingered Electric Bass</option>
+              <option value="solo_rhodes">Solo Dry Suitcase Rhodes</option>
+              <option value="solo_piano">Solo Dry Concert Piano</option>
+            </optgroup>
+            <optgroup label="Ensemble — Western Drums &amp; Percussion">
+              <option value="drums" selected>Live Studio Drum Kit</option>
               <option value="funk_break">70s Funk Soul Breakbeat</option>
               <option value="jazz_brushes">Brushed Jazz Kit</option>
               <option value="latin_conga">Afro-Cuban Conga &amp; Bongo</option>
             </optgroup>
-            <optgroup label="World Percussion">
+            <optgroup label="Ensemble — World Percussion">
               <option value="djembe">West African Djembe Ensemble</option>
               <option value="samba">Brazilian Samba Batucada</option>
               <option value="darbuka">Middle Eastern Darbuka &amp; Riq</option>
               <option value="tabla">Indian Tabla &amp; Dholak</option>
             </optgroup>
-            <optgroup label="Tuned Percussion">
+            <optgroup label="Ensemble — Tuned Percussion">
               <option value="marimba">Rosewood Concert Marimba</option>
               <option value="kalimba">African Kalimba / Mbira</option>
               <option value="gamelan">Balinese Gamelan Metallophones</option>
               <option value="handpan">Acoustic Steel Handpan</option>
               <option value="vibraphone">Jazz Vibraphone Chords</option>
             </optgroup>
-            <optgroup label="Western &amp; World Instruments">
+            <optgroup label="Ensemble — Western &amp; World Music">
               <option value="guitar">Fingerpicked Acoustic Guitar</option>
               <option value="flamenco">Spanish Flamenco Nylon Guitar</option>
               <option value="epiano">Suitcase Rhodes &amp; Upright Bass</option>
@@ -121,6 +143,7 @@
               <select id="add-toy-select"></select>
             </label>
             <button id="btn-add-slot" type="button" class="btn btn-primary">+ Add Toy</button>
+            <button id="btn-rack-bypass" type="button" class="btn fp-rack-bypass-btn" aria-pressed="false" title="Bypass entire 8-slot ToyBox Rack chain">Bypass Chain</button>
             <button id="btn-clear-rack" type="button" class="btn">Clear</button>
             <button id="btn-browse-all-toys" type="button" class="btn btn-sm" title="Switch to standalone pedal view showing all 22 processors">Browse All 22 Pedals →</button>
           </div>
@@ -301,6 +324,6 @@
     </form>
   </dialog>
 
-  <script type="module" src="./src/main.js?v=1.0.0-b25"></script>
+  <script type="module" src="./src/main.js?v=1.0.0-b26"></script>
 </body>
 </html>

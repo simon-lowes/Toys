@@ -1,32 +1,51 @@
-const ASSET_VER = 'v=1.0.0-b25';
-import initToysWasm from './wasm/toys_dsp.js?v=1.0.0-b25';
+const ASSET_VER = 'v=1.0.0-b26';
+import initToysWasm from './wasm/toys_dsp.js?v=1.0.0-b26';
 
 export const STUDIO_LOOPS = [
-  // Western Drums & Percussion
-  { id: 'drums', label: 'Live Studio Drum Kit', group: 'Western Drums & Percussion', file: './assets/loops/drums.mp3', baseBpm: 120 },
-  { id: 'funk_break', label: '70s Funk Soul Breakbeat', group: 'Western Drums & Percussion', file: './assets/loops/funk_break.mp3', baseBpm: 120 },
-  { id: 'jazz_brushes', label: 'Brushed Jazz Kit', group: 'Western Drums & Percussion', file: './assets/loops/jazz_brushes.mp3', baseBpm: 120 },
-  { id: 'latin_conga', label: 'Afro-Cuban Conga & Bongo', group: 'Western Drums & Percussion', file: './assets/loops/latin_conga.mp3', baseBpm: 120 },
-  // World Percussion
-  { id: 'djembe', label: 'West African Djembe Ensemble', group: 'World Percussion', file: './assets/loops/djembe.mp3', baseBpm: 120 },
-  { id: 'samba', label: 'Brazilian Samba Batucada', group: 'World Percussion', file: './assets/loops/samba.mp3', baseBpm: 120 },
-  { id: 'darbuka', label: 'Middle Eastern Darbuka & Riq', group: 'World Percussion', file: './assets/loops/darbuka.mp3', baseBpm: 120 },
-  { id: 'tabla', label: 'Indian Tabla & Dholak', group: 'World Percussion', file: './assets/loops/tabla.mp3', baseBpm: 120 },
-  // Tuned Percussion
-  { id: 'marimba', label: 'Rosewood Concert Marimba', group: 'Tuned Percussion', file: './assets/loops/marimba.mp3', baseBpm: 120 },
-  { id: 'kalimba', label: 'African Kalimba / Mbira', group: 'Tuned Percussion', file: './assets/loops/kalimba.mp3', baseBpm: 120 },
-  { id: 'gamelan', label: 'Balinese Gamelan Metallophones', group: 'Tuned Percussion', file: './assets/loops/gamelan.mp3', baseBpm: 120 },
-  { id: 'handpan', label: 'Acoustic Steel Handpan', group: 'Tuned Percussion', file: './assets/loops/handpan.mp3', baseBpm: 120 },
-  { id: 'vibraphone', label: 'Jazz Vibraphone Chords', group: 'Tuned Percussion', file: './assets/loops/vibraphone.mp3', baseBpm: 120 },
-  // Western & World Instruments
-  { id: 'guitar', label: 'Fingerpicked Acoustic Guitar', group: 'Western & World Instruments', file: './assets/loops/guitar.mp3', baseBpm: 120 },
-  { id: 'flamenco', label: 'Spanish Flamenco Nylon Guitar', group: 'Western & World Instruments', file: './assets/loops/flamenco.mp3', baseBpm: 120 },
-  { id: 'epiano', label: 'Suitcase Rhodes & Upright Bass', group: 'Western & World Instruments', file: './assets/loops/epiano.mp3', baseBpm: 120 },
-  { id: 'upright_bass', label: 'Plucked Upright Double Bass', group: 'Western & World Instruments', file: './assets/loops/upright_bass.mp3', baseBpm: 120 },
-  { id: 'koto', label: 'Japanese Koto & Guzheng Zither', group: 'Western & World Instruments', file: './assets/loops/koto.mp3', baseBpm: 120 },
-  { id: 'acid', label: 'Analog 303 & Sub Bass Groove', group: 'Western & World Instruments', file: './assets/loops/acid.mp3', baseBpm: 120 },
-  { id: 'pad', label: 'Cinematic Chamber Strings & Brass', group: 'Western & World Instruments', file: './assets/loops/pad.mp3', baseBpm: 120 },
-  { id: 'vocal', label: 'Expressive Soul Vocal Phrase', group: 'Western & World Instruments', file: './assets/loops/vocal.mp3', baseBpm: 120 },
+  // Isolated — Drums & Percussion (singular)
+  { id: 'solo_snare', label: 'Solo Dry Snare & Rimshots', group: 'Isolated — Drums & Percussion', file: './assets/loops/solo_snare.mp3', baseBpm: 120 },
+  { id: 'solo_kick', label: 'Solo Dry Kick Drum', group: 'Isolated — Drums & Percussion', file: './assets/loops/solo_kick.mp3', baseBpm: 120 },
+  { id: 'solo_hihat', label: 'Solo Crisp Hi-Hats', group: 'Isolated — Drums & Percussion', file: './assets/loops/solo_hihat.mp3', baseBpm: 120 },
+  { id: 'solo_clap_wood', label: 'Solo Handclaps & Wood Clave', group: 'Isolated — Drums & Percussion', file: './assets/loops/solo_clap_wood.mp3', baseBpm: 120 },
+  { id: 'solo_conga', label: 'Solo Dry Tumbadora Conga', group: 'Isolated — Drums & Percussion', file: './assets/loops/solo_conga.mp3', baseBpm: 120 },
+  { id: 'solo_djembe', label: 'Solo Dry Goat-Skin Djembe', group: 'Isolated — Drums & Percussion', file: './assets/loops/solo_djembe.mp3', baseBpm: 120 },
+  // Isolated — Tuned Percussion (singular)
+  { id: 'solo_marimba', label: 'Solo Dry Rosewood Marimba', group: 'Isolated — Tuned Percussion', file: './assets/loops/solo_marimba.mp3', baseBpm: 120 },
+  { id: 'solo_kalimba', label: 'Solo Dry Kalimba Tines', group: 'Isolated — Tuned Percussion', file: './assets/loops/solo_kalimba.mp3', baseBpm: 120 },
+  { id: 'solo_vibraphone', label: 'Solo Dry Jazz Vibraphone', group: 'Isolated — Tuned Percussion', file: './assets/loops/solo_vibraphone.mp3', baseBpm: 120 },
+  { id: 'solo_handpan', label: 'Solo Dry Steel Handpan', group: 'Isolated — Tuned Percussion', file: './assets/loops/solo_handpan.mp3', baseBpm: 120 },
+  // Isolated — Voice, Strings & Keys (singular)
+  { id: 'solo_vocal', label: 'Solo Dry A Cappella Voice', group: 'Isolated — Voice, Strings & Keys', file: './assets/loops/solo_vocal.mp3', baseBpm: 120 },
+  { id: 'solo_clean_eguitar', label: 'Solo Clean Electric Guitar', group: 'Isolated — Voice, Strings & Keys', file: './assets/loops/solo_clean_eguitar.mp3', baseBpm: 120 },
+  { id: 'solo_acoustic_guitar', label: 'Solo Dry Acoustic Guitar', group: 'Isolated — Voice, Strings & Keys', file: './assets/loops/solo_acoustic_guitar.mp3', baseBpm: 120 },
+  { id: 'solo_electric_bass', label: 'Solo Fingered Electric Bass', group: 'Isolated — Voice, Strings & Keys', file: './assets/loops/solo_electric_bass.mp3', baseBpm: 120 },
+  { id: 'solo_rhodes', label: 'Solo Dry Suitcase Rhodes', group: 'Isolated — Voice, Strings & Keys', file: './assets/loops/solo_rhodes.mp3', baseBpm: 120 },
+  { id: 'solo_piano', label: 'Solo Dry Concert Piano', group: 'Isolated — Voice, Strings & Keys', file: './assets/loops/solo_piano.mp3', baseBpm: 120 },
+  // Ensemble — Western Drums & Percussion
+  { id: 'drums', label: 'Live Studio Drum Kit', group: 'Ensemble — Western Drums & Percussion', file: './assets/loops/drums.mp3', baseBpm: 120 },
+  { id: 'funk_break', label: '70s Funk Soul Breakbeat', group: 'Ensemble — Western Drums & Percussion', file: './assets/loops/funk_break.mp3', baseBpm: 120 },
+  { id: 'jazz_brushes', label: 'Brushed Jazz Kit', group: 'Ensemble — Western Drums & Percussion', file: './assets/loops/jazz_brushes.mp3', baseBpm: 120 },
+  { id: 'latin_conga', label: 'Afro-Cuban Conga & Bongo', group: 'Ensemble — Western Drums & Percussion', file: './assets/loops/latin_conga.mp3', baseBpm: 120 },
+  // Ensemble — World Percussion
+  { id: 'djembe', label: 'West African Djembe Ensemble', group: 'Ensemble — World Percussion', file: './assets/loops/djembe.mp3', baseBpm: 120 },
+  { id: 'samba', label: 'Brazilian Samba Batucada', group: 'Ensemble — World Percussion', file: './assets/loops/samba.mp3', baseBpm: 120 },
+  { id: 'darbuka', label: 'Middle Eastern Darbuka & Riq', group: 'Ensemble — World Percussion', file: './assets/loops/darbuka.mp3', baseBpm: 120 },
+  { id: 'tabla', label: 'Indian Tabla & Dholak', group: 'Ensemble — World Percussion', file: './assets/loops/tabla.mp3', baseBpm: 120 },
+  // Ensemble — Tuned Percussion
+  { id: 'marimba', label: 'Rosewood Concert Marimba', group: 'Ensemble — Tuned Percussion', file: './assets/loops/marimba.mp3', baseBpm: 120 },
+  { id: 'kalimba', label: 'African Kalimba / Mbira', group: 'Ensemble — Tuned Percussion', file: './assets/loops/kalimba.mp3', baseBpm: 120 },
+  { id: 'gamelan', label: 'Balinese Gamelan Metallophones', group: 'Ensemble — Tuned Percussion', file: './assets/loops/gamelan.mp3', baseBpm: 120 },
+  { id: 'handpan', label: 'Acoustic Steel Handpan', group: 'Ensemble — Tuned Percussion', file: './assets/loops/handpan.mp3', baseBpm: 120 },
+  { id: 'vibraphone', label: 'Jazz Vibraphone Chords', group: 'Ensemble — Tuned Percussion', file: './assets/loops/vibraphone.mp3', baseBpm: 120 },
+  // Ensemble — Western & World Music
+  { id: 'guitar', label: 'Fingerpicked Acoustic Guitar', group: 'Ensemble — Western & World Music', file: './assets/loops/guitar.mp3', baseBpm: 120 },
+  { id: 'flamenco', label: 'Spanish Flamenco Nylon Guitar', group: 'Ensemble — Western & World Music', file: './assets/loops/flamenco.mp3', baseBpm: 120 },
+  { id: 'epiano', label: 'Suitcase Rhodes & Upright Bass', group: 'Ensemble — Western & World Music', file: './assets/loops/epiano.mp3', baseBpm: 120 },
+  { id: 'upright_bass', label: 'Plucked Upright Double Bass', group: 'Ensemble — Western & World Music', file: './assets/loops/upright_bass.mp3', baseBpm: 120 },
+  { id: 'koto', label: 'Japanese Koto & Guzheng Zither', group: 'Ensemble — Western & World Music', file: './assets/loops/koto.mp3', baseBpm: 120 },
+  { id: 'acid', label: 'Analog 303 & Sub Bass Groove', group: 'Ensemble — Western & World Music', file: './assets/loops/acid.mp3', baseBpm: 120 },
+  { id: 'pad', label: 'Cinematic Chamber Strings & Brass', group: 'Ensemble — Western & World Music', file: './assets/loops/pad.mp3', baseBpm: 120 },
+  { id: 'vocal', label: 'Expressive Soul Vocal Phrase', group: 'Ensemble — Western & World Music', file: './assets/loops/vocal.mp3', baseBpm: 120 },
 ];
 
 const STUDIO_LOOP_MAP = new Map(STUDIO_LOOPS.map((l) => [l.id, l]));
@@ -36,7 +55,7 @@ function formatSampleRate(sr) {
   return `${Number.isInteger(khz) ? khz : Number(khz.toFixed(1))} kHz`;
 }
 
-// Loads studio-grade Western & world audio loops (with procedural fallback),
+// Loads studio-grade Western & world audio loops and isolated singular sounds (with procedural fallback),
 // manages resilient 3-tier Web Audio engine (AudioWorklet -> Blob Worklet -> ScriptProcessorNode),
 // plus live mic, file upload, and offline WAV bounce.
 export class ToysAudioEngine {
@@ -63,6 +82,10 @@ export class ToysAudioEngine {
     this.currentStem = 'drums';
     this.bpm = 120;
     this.modeSingle = false;
+    this.singleBypassed = false;
+    this.singleBypassGain = 0.0;
+    this.rackBypassed = false;
+    this.rackBypassGain = 0.0;
     this.midiNote = -1;
     this.scriptPtrL = 0;
     this.scriptPtrR = 0;
@@ -318,6 +341,14 @@ export class ToysAudioEngine {
     this.scriptPtrR = w._malloc(512 * 4);
     this.scriptMeterPtr = w._malloc(52 * 4);
 
+    const bypassSlew = 1.0 - Math.exp(-1.0 / (0.005 * (this.ctx.sampleRate || 48000)));
+    const dryL = new Float32Array(512);
+    const dryR = new Float32Array(512);
+    let bypOutPeakL = 0.0;
+    let bypOutPeakR = 0.0;
+    let bypOutRmsL = 0.0;
+    let bypOutRmsR = 0.0;
+
     const node = this.ctx.createScriptProcessor(512, 2, 2);
     node.onaudioprocess = (ev) => {
       const inL = ev.inputBuffer.getChannelData(0);
@@ -325,6 +356,9 @@ export class ToysAudioEngine {
       const outL = ev.outputBuffer.getChannelData(0);
       const outR = ev.outputBuffer.getChannelData(1);
       const n = outL.length;
+
+      dryL.set(inL.subarray(0, n), 0);
+      dryR.set(inR.subarray(0, n), 0);
 
       let heap = w.HEAPF32;
       const idxL = this.scriptPtrL >> 2;
@@ -342,12 +376,61 @@ export class ToysAudioEngine {
       outL.set(heap.subarray(idxL, idxL + n));
       outR.set(heap.subarray(idxR, idxR + n));
 
+      const targetByp = (this.modeSingle ? this.singleBypassed : this.rackBypassed) ? 1.0 : 0.0;
+      let g = this.modeSingle ? this.singleBypassGain : this.rackBypassGain;
+      if (g !== targetByp || g > 1e-5) {
+        let pkL = 0.0;
+        let pkR = 0.0;
+        let sumSqL = 0.0;
+        let sumSqR = 0.0;
+        for (let i = 0; i < n; i += 1) {
+          g += (targetByp - g) * bypassSlew;
+          const wet = 1.0 - g;
+          const sL = outL[i] * wet + dryL[i] * g;
+          const sR = outR[i] * wet + dryR[i] * g;
+          outL[i] = sL;
+          outR[i] = sR;
+          const aL = Math.abs(sL);
+          const aR = Math.abs(sR);
+          if (aL > pkL) pkL = aL;
+          if (aR > pkR) pkR = aR;
+          sumSqL += sL * sL;
+          sumSqR += sR * sR;
+        }
+        if (Math.abs(targetByp - g) < 1e-4) g = targetByp;
+        if (this.modeSingle) this.singleBypassGain = g;
+        else this.rackBypassGain = g;
+        if (pkL > bypOutPeakL) bypOutPeakL = pkL;
+        if (pkR > bypOutPeakR) bypOutPeakR = pkR;
+        bypOutRmsL = Math.sqrt(sumSqL / Math.max(1, n));
+        bypOutRmsR = Math.sqrt(sumSqR / Math.max(1, n));
+      } else {
+        bypOutPeakL = 0.0;
+        bypOutPeakR = 0.0;
+      }
+
       if (++this.scriptMeterTick >= 3) {
         this.scriptMeterTick = 0;
         w._toys_get_meters(this.modeSingle ? 1 : 0, this.scriptMeterPtr);
         heap = w.HEAPF32;
         const mIdx = this.scriptMeterPtr >> 2;
-        if (this.onMeters) this.onMeters(heap.slice(mIdx, mIdx + 52));
+        const meters = heap.slice(mIdx, mIdx + 52);
+        const effG = this.modeSingle ? this.singleBypassGain : this.rackBypassGain;
+        if (effG > 0.001) {
+          const wetScale = Math.max(0.0, 1.0 - effG);
+          meters[2] = bypOutPeakL;
+          meters[3] = bypOutPeakR;
+          meters[6] = bypOutRmsL;
+          meters[7] = bypOutRmsR;
+          meters[8] *= wetScale;
+          meters[10] *= wetScale;
+          if (!this.modeSingle) {
+            for (let s = 12; s < 20; s += 1) meters[s] *= wetScale;
+          }
+        }
+        bypOutPeakL = 0.0;
+        bypOutPeakR = 0.0;
+        if (this.onMeters) this.onMeters(meters);
       }
     };
     this.ensureAnalysers();
@@ -499,6 +582,8 @@ export class ToysAudioEngine {
       case 'singleSelect': w._toys_single_select(msg.toyId); break;
       case 'singleParam': w._toys_single_set_param(msg.paramIdx, msg.val); break;
       case 'singleLoadPreset': w._toys_single_load_preset(msg.presetIdx); break;
+      case 'singleBypass': this.singleBypassed = Boolean(msg.bypassed); break;
+      case 'rackBypass': this.rackBypassed = Boolean(msg.bypassed); break;
       default: break;
     }
   }
@@ -510,6 +595,10 @@ export class ToysAudioEngine {
       this.modeSingle = Boolean(msg.single);
     } else if (msg?.type === 'midi') {
       this.midiNote = Number.isFinite(msg.note) ? msg.note : -1;
+    } else if (msg?.type === 'singleBypass') {
+      this.singleBypassed = Boolean(msg.bypassed);
+    } else if (msg?.type === 'rackBypass') {
+      this.rackBypassed = Boolean(msg.bypassed);
     }
     if (this.worklet) {
       this.worklet.port.postMessage(msg);
@@ -646,7 +735,56 @@ export class ToysAudioEngine {
       return ((rng >>> 0) / 4294967296) * 2 - 1;
     };
 
-    if (stem === 'drums') {
+    if (stem === 'solo_snare' || stem === 'solo_clap_wood') {
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const step16 = Math.floor((t / beatSec) * 4) % 16;
+        const local = ((t / beatSec) * 4) % 1 * (beatSec / 4);
+        let s = 0;
+        if ([4, 12, 15].includes(step16)) {
+          const vel = step16 === 15 ? 0.42 : 0.92;
+          const body = stem === 'solo_snare' ? Math.sin(2 * Math.PI * 195 * local) * 0.36 : 0;
+          const crack = stem === 'solo_snare' ? noise() * 0.72 : noise() * 0.85 * Math.sin(2 * Math.PI * 1150 * local);
+          s = (crack + body) * Math.exp(-local * (stem === 'solo_snare' ? 18 : 28)) * vel;
+        }
+        L[i] = R[i] = Math.tanh(s * 1.1) * 0.78;
+      }
+    } else if (stem === 'solo_kick') {
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const step16 = Math.floor((t / beatSec) * 4) % 16;
+        const local = ((t / beatSec) * 4) % 1 * (beatSec / 4);
+        let s = 0;
+        if ([0, 4, 8, 12].includes(step16)) {
+          const pitch = 140 * Math.exp(-local * 28) + 48;
+          s = Math.sin(2 * Math.PI * pitch * local) * Math.exp(-local * 10.5) * 0.85;
+        }
+        L[i] = R[i] = Math.tanh(s * 1.15) * 0.82;
+      }
+    } else if (stem === 'solo_hihat') {
+      let prev = 0;
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const step16 = Math.floor((t / beatSec) * 4) % 16;
+        const local = ((t / beatSec) * 4) % 1 * (beatSec / 4);
+        const raw = noise();
+        const hp = raw - prev * 0.92;
+        prev = raw;
+        const env = (step16 % 4 === 2 ? 22 : 54);
+        L[i] = R[i] = hp * Math.exp(-local * env) * (step16 % 2 === 0 ? 0.36 : 0.2);
+      }
+    } else if (stem === 'solo_electric_bass' || stem === 'upright_bass') {
+      const notes = [55, 55, 65.41, 73.42, 82.41, 73.42, 65.41, 49.0];
+      for (let i = 0; i < len; i++) {
+        const t = i / sr;
+        const idx = Math.floor((t / beatSec) * 2) % notes.length;
+        const lt = ((t / beatSec) * 2) % 1 * (beatSec / 2);
+        const f = notes[idx];
+        const env = (1 - Math.exp(-lt * 120)) * Math.exp(-lt * 4.5);
+        const s = (Math.sin(2 * Math.PI * f * t) * 0.72 + Math.sin(4 * Math.PI * f * t) * 0.22 * Math.exp(-lt * 8)) * env;
+        L[i] = R[i] = Math.tanh(s * 1.4) * 0.68;
+      }
+    } else if (stem === 'drums') {
       for (let i = 0; i < len; i++) {
         const t = i / sr;
         const b = t / beatSec;
@@ -664,7 +802,7 @@ export class ToysAudioEngine {
         s += noise() * Math.exp(-local * hatEnv) * (step16 % 2 === 0 ? 0.16 : 0.08);
         L[i] = R[i] = Math.tanh(s * 1.15) * 0.75;
       }
-    } else if (stem === 'vocal') {
+    } else if (stem === 'vocal' || stem === 'solo_vocal') {
       const notes = [220, 261.63, 293.66, 329.63, 293.66, 261.63, 246.94, 220];
       const vowels = [[730, 1090], [530, 1840], [300, 870], [570, 840]];
       let ph = 0;
@@ -683,7 +821,7 @@ export class ToysAudioEngine {
         const y = (glot + form * glot) * env * 0.65;
         L[i] = R[i] = y;
       }
-    } else if (stem === 'epiano') {
+    } else if (stem === 'epiano' || stem === 'solo_rhodes' || stem === 'solo_piano' || stem === 'solo_vibraphone') {
       const chords = [
         [261.63, 329.63, 392.00, 493.88],
         [220.00, 261.63, 329.63, 392.00],
@@ -720,7 +858,7 @@ export class ToysAudioEngine {
         const env = Math.exp(-lt * 2.2);
         L[i] = R[i] = Math.tanh(lp * 2.1) * env * 0.58;
       }
-    } else if (stem === 'guitar') {
+    } else if (stem === 'guitar' || stem.startsWith('solo_')) {
       const arp = [329.63, 493.88, 659.25, 493.88, 392.00, 587.33, 783.99, 587.33];
       for (let i = 0; i < len; i++) {
         const t = i / sr;
@@ -765,10 +903,23 @@ export class ToysAudioEngine {
     const ratio = srcRate / sr;
     const rawLen = srcBuf.length;
     const len = ratio === 1 ? rawLen : Math.floor(rawLen / ratio);
-    const tailLen = Math.floor(sr * 1.5);
+    const bypassed = (modeSingle && this.singleBypassed) || (!modeSingle && this.rackBypassed);
+    const tailLen = bypassed ? 0 : Math.floor(sr * 1.5);
     const total = len + tailLen;
     const inL = srcBuf.getChannelData(0);
     const inR = srcBuf.numberOfChannels > 1 ? srcBuf.getChannelData(1) : inL;
+
+    const outL = new Float32Array(total);
+    const outR = new Float32Array(total);
+
+    if (bypassed) {
+      for (let i = 0; i < len; i++) {
+        const srcIdx = ratio === 1 ? i : Math.min(rawLen - 1, Math.floor(i * ratio));
+        outL[i] = inL[srcIdx];
+        outR[i] = inR[srcIdx];
+      }
+      return encodeStereoWav(outL, outR, sr);
+    }
 
     w._toys_init(sr, 512);
     if (modeSingle) {
@@ -780,8 +931,6 @@ export class ToysAudioEngine {
       w._free(p);
     }
 
-    const outL = new Float32Array(total);
-    const outR = new Float32Array(total);
     const ptrL = w._malloc(512 * 4);
     const ptrR = w._malloc(512 * 4);
 

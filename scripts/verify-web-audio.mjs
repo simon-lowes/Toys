@@ -520,6 +520,55 @@ async function run() {
       fail(`Expected pre-start BPM @ 138 BPM in status text, got "${singleStatus.text}"`);
     }
 
+    // Build 26: Single-plugin hardware BYPASS button visibility, 0 px header shift, dry pass-through, and B key toggle
+    const bypassBtn = page.locator('#btn-single-bypass');
+    await bypassBtn.waitFor({ state: 'visible', timeout: 5000 });
+    const headerBefore = await page.evaluate(() => {
+      const bar = document.querySelector('#pedestal-faceplate .fp-utility-bar');
+      return bar ? [...bar.children].map((c) => Math.round(c.getBoundingClientRect().x)) : [];
+    });
+    await bypassBtn.click();
+    await page.waitForTimeout(350);
+    const headerAfter = await page.evaluate(() => {
+      const bar = document.querySelector('#pedestal-faceplate .fp-utility-bar');
+      const fp = document.getElementById('pedestal-faceplate');
+      const btn = document.getElementById('btn-single-bypass');
+      return {
+        xs: bar ? [...bar.children].map((c) => Math.round(c.getBoundingClientRect().x)) : [],
+        pressed: btn?.getAttribute('aria-pressed'),
+        text: btn?.textContent?.trim(),
+        hasCls: Boolean(fp?.classList.contains('is-bypassed')),
+        dbgBypassed: Boolean(window.__toysDebug?.singleBypassed),
+      };
+    });
+    const maxHeaderShift = headerBefore.reduce((m, x, i) => Math.max(m, Math.abs(x - (headerAfter.xs[i] ?? x))), 0);
+    const bypassedStats = await sampleTelemetry(page, 900, 100, []);
+    await page.keyboard.press('b');
+    await page.waitForTimeout(350);
+    const reengagedStats = await sampleTelemetry(page, 900, 100, []);
+    const reengagedDbg = await readDebug(page);
+    if (
+      headerAfter.pressed === 'true' &&
+      /BYPASSED/i.test(headerAfter.text || '') &&
+      headerAfter.hasCls &&
+      headerAfter.dbgBypassed &&
+      maxHeaderShift <= 0 &&
+      bypassedStats.maxGrDb < 0.25 &&
+      !reengagedDbg?.singleBypassed &&
+      reengagedStats.maxGrDb > 2.0
+    ) {
+      pass(
+        `Single-plugin BYPASS verified (0px header shift, hot GR ${hotStats.maxGrDb.toFixed(2)} dB -> ` +
+        `bypassed ${bypassedStats.maxGrDb.toFixed(2)} dB -> key 'b' re-engaged ${reengagedStats.maxGrDb.toFixed(2)} dB)`
+      );
+    } else {
+      fail(
+        `Single-plugin BYPASS check failed: headerAfter=${JSON.stringify(headerAfter)}, maxHeaderShift=${maxHeaderShift}px, ` +
+        `bypassedGr=${bypassedStats.maxGrDb.toFixed(2)}, reengagedGr=${reengagedStats.maxGrDb.toFixed(2)}, ` +
+        `reengagedBypassed=${reengagedDbg?.singleBypassed}`
+      );
+    }
+
     // Compare against bypass/clean setting (drive = 0, punish = OFF)
     await setKnobValue(page, 'drive', '0');
     await setPushbuttonState(page, /chop/i, false);
@@ -857,8 +906,22 @@ async function run() {
       }
     }
 
-    // Verify Western / World / Tuned Percussion Lyria loops load & output live audio
-    for (const loopId of ['drums', 'djembe', 'marimba', 'kalimba']) {
+    // Verify 37 studio audio sources (16 isolated singular + 21 ensemble loops) + mic/file = 39 options
+    const optStats = await page.evaluate(() => {
+      const sel = document.getElementById('source-select');
+      const opts = sel ? [...sel.querySelectorAll('option')].map((o) => o.value) : [];
+      const solo = opts.filter((v) => v.startsWith('solo_')).length;
+      const ensemble = opts.filter((v) => !v.startsWith('solo_') && v !== 'mic' && v !== 'file').length;
+      return { total: opts.length, solo, ensemble, selected: sel?.value || '' };
+    });
+    if (optStats.total === 39 && optStats.solo === 16 && optStats.ensemble === 21) {
+      pass(`#source-select exposes all 37 studio audio sources (${optStats.solo} isolated singular + ${optStats.ensemble} ensemble loops + mic/file)`);
+    } else {
+      fail(`Unexpected #source-select counts: ${JSON.stringify(optStats)}`);
+    }
+
+    // Verify Isolated Singular + Ensemble Western / World / Tuned Percussion Lyria loops load & output live audio
+    for (const loopId of ['solo_snare', 'solo_clean_eguitar', 'solo_vocal', 'solo_marimba', 'drums', 'djembe', 'marimba', 'kalimba']) {
       await page.selectOption('#source-select', loopId);
       await page.waitForTimeout(550);
       const loopStats = await sampleTelemetry(page, 800, 100, baselineTransforms);

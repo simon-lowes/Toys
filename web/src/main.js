@@ -1,6 +1,6 @@
-import { ToysAudioEngine } from './audio-engine.js?v=1.0.0-b24';
-import { StudioVisualizer } from './visualizer.js?v=1.0.0-b24';
-import { createWebTelemetry } from './telemetry.js?v=1.0.0-b24';
+import { ToysAudioEngine } from './audio-engine.js?v=1.0.0-b26';
+import { StudioVisualizer } from './visualizer.js?v=1.0.0-b26';
+import { createWebTelemetry } from './telemetry.js?v=1.0.0-b26';
 import {
   getParamSkew,
   isBipolarParam,
@@ -10,7 +10,7 @@ import {
   createLedLadder,
   createHardwareSwitch,
   openParamContextMenu,
-} from './hardware-controls.js?v=1.0.0-b24';
+} from './hardware-controls.js?v=1.0.0-b26';
 
 // ---------------------------------------------------------------------------
 // Hardware Material, Layout & Silkscreen Label Specs (All 22 Individual Toys)
@@ -133,6 +133,7 @@ const btnRackPrev = document.getElementById('btn-rack-prev');
 const btnRackNext = document.getElementById('btn-rack-next');
 const addToySelect = document.getElementById('add-toy-select');
 const btnAddSlot = document.getElementById('btn-add-slot');
+const btnRackBypass = document.getElementById('btn-rack-bypass');
 const btnClearRack = document.getElementById('btn-clear-rack');
 const rackSlotsEl = document.getElementById('rack-slots');
 const rackVentPlatesEl = document.getElementById('rack-vent-plates');
@@ -166,6 +167,8 @@ let rackState = { globals: [], slots: [] };
 let expandedRackSlot = -1;
 
 let modeSingle = false;
+let singleBypassed = false;
+let rackBypassed = false;
 let selectedToyId = 0;
 let singleParams = [];
 let activeSinglePreset = -1;
@@ -199,6 +202,7 @@ let pedestalGrLadder = null;
 let pedestalReadoutEl = null;
 let pedestalVizMount = null;
 let pedestalActivePresetBtn = null;
+let pedestalBypassBtn = null;
 let pedestalMixLockBtn = null;
 let pedestalUndoBtn = null;
 let pedestalRedoBtn = null;
@@ -1620,6 +1624,41 @@ function buildPresetBrowser(meta) {
   return wrap;
 }
 
+function setSingleBypass(bypassed, metaArg = null) {
+  singleBypassed = Boolean(bypassed);
+  engine.send({ type: 'singleBypass', bypassed: singleBypassed });
+  const meta = metaArg || catalog.find((m) => m.id === selectedToyId);
+  if (pedestalBypassBtn) {
+    pedestalBypassBtn.setAttribute('aria-pressed', String(singleBypassed));
+    const txt = pedestalBypassBtn.querySelector('.fp-bypass-text');
+    if (txt) txt.textContent = singleBypassed ? 'BYPASSED' : 'BYPASS';
+  }
+  pedestalFaceplate?.classList.toggle('is-bypassed', singleBypassed);
+  pedestalJewel?.setLit(!singleBypassed);
+  if (pedestalReadoutEl && meta) {
+    pedestalReadoutEl.textContent = singleBypassed
+      ? `${meta.name.toUpperCase()} — BYPASSED (dry input pass-through)`
+      : `${meta.name.toUpperCase()} — ACTIVE (${meta.tagline})`;
+  }
+  telemetry.step(`${meta ? meta.name : 'Single Toy'} ${singleBypassed ? 'bypassed' : 'engaged'}`);
+}
+
+function setRackBypass(bypassed) {
+  rackBypassed = Boolean(bypassed);
+  engine.send({ type: 'rackBypass', bypassed: rackBypassed });
+  if (btnRackBypass) {
+    btnRackBypass.setAttribute('aria-pressed', String(rackBypassed));
+    btnRackBypass.textContent = rackBypassed ? 'Chain Bypassed' : 'Bypass Chain';
+  }
+  viewRack?.classList.toggle('is-chain-bypassed', rackBypassed);
+  if (rackReadoutText) {
+    rackReadoutText.textContent = rackBypassed
+      ? 'TOYBOX RACK — CHAIN BYPASSED (dry input pass-through)'
+      : 'TOYBOX RACK — CHAIN ACTIVE';
+  }
+  telemetry.step(`ToyBox Rack chain ${rackBypassed ? 'bypassed' : 'engaged'}`);
+}
+
 function renderPedestalFaceplate(meta) {
   for (const fn of pedestalCleanups) fn();
   pedestalCleanups = [];
@@ -1631,6 +1670,7 @@ function renderPedestalFaceplate(meta) {
   pedestalFaceplate.dataset.finish = hw.finish;
   pedestalFaceplate.dataset.toy = meta.slug;
   pedestalFaceplate.dataset.category = String(meta.categoryId);
+  pedestalFaceplate.classList.toggle('is-bypassed', singleBypassed);
   pedestalFaceplate.style.setProperty('--fp-accent', meta.accent);
   // IMPORTANT: pass CSS vars only — never clobber material texture with inline background!
   updateFaceplateTints(meta);
@@ -1638,23 +1678,30 @@ function renderPedestalFaceplate(meta) {
 
   // ZONE 5 created early so controls can reference readoutEl directly
   const readoutBar = el('div', 'readout-bar');
-  const readoutText = el('span', '', `${meta.name.toUpperCase()} — ${meta.tagline}`);
-  const readoutHint = el('span', 'readout-bar-hint', 'Wheel = adjust · Shift = 5× fine · Mid/Dbl-click = reset · Right-click = menu');
+  const readoutText = el('span', '', singleBypassed ? `${meta.name.toUpperCase()} — BYPASSED (dry input pass-through)` : `${meta.name.toUpperCase()} — ${meta.tagline}`);
+  const readoutHint = el('span', 'readout-bar-hint', 'B = bypass · Wheel = adjust · Shift = 5× fine · Mid/Dbl-click = reset · Right-click = menu');
   readoutBar.append(readoutText, readoutHint);
   pedestalReadoutEl = readoutText;
 
   // ZONE 1: Slim Utility Header
   const header = el('header', 'fp-zone-header');
   const identity = el('div', 'fp-identity');
-  const jewel = createHardwareSwitch({ id: `fp-jewel-${meta.slug}`, name: `${meta.name} active`, kind: 2, min: 0, max: 1, def: 1 }, 1, {
+  const jewel = createHardwareSwitch({ id: `fp-jewel-${meta.slug}`, name: `${meta.name} active`, kind: 2, min: 0, max: 1, def: 1 }, singleBypassed ? 0 : 1, {
     variant: 'jewel',
     color: hw.finish === 'hammered-olive' ? 'amber' : (meta.categoryId === 1 ? 'emerald' : (meta.categoryId === 2 ? 'teal' : 'red')),
     size: 17,
     showLabel: false,
   });
-  jewel.setLit(true);
+  jewel.setLit(!singleBypassed);
+  jewel.el.style.cursor = 'pointer';
+  jewel.el.title = 'Click to toggle Bypass (Shortcut: B)';
+  const onJewelClick = () => setSingleBypass(!singleBypassed, meta);
+  jewel.el.addEventListener('click', onJewelClick);
   pedestalJewel = jewel;
-  pedestalCleanups.push(() => jewel.destroy?.());
+  pedestalCleanups.push(() => {
+    jewel.el.removeEventListener('click', onJewelClick);
+    jewel.destroy?.();
+  });
 
   const titleBlock = el('div', 'fp-title-block');
   const titleLine = el('div', 'fp-title-line');
@@ -1663,6 +1710,21 @@ function renderPedestalFaceplate(meta) {
   identity.append(jewel.el, titleBlock);
 
   const utilBar = el('div', 'fp-utility-bar');
+
+  const bypassBtn = el('button', 'fp-util-btn fp-bypass-btn');
+  bypassBtn.id = 'btn-single-bypass';
+  bypassBtn.type = 'button';
+  bypassBtn.setAttribute('aria-pressed', String(singleBypassed));
+  bypassBtn.title = `Bypass ${meta.name} (Shortcut: B)`;
+  bypassBtn.append(
+    el('span', 'fp-bypass-led'),
+    el('span', 'fp-bypass-text', singleBypassed ? 'BYPASSED' : 'BYPASS'),
+  );
+  bypassBtn.firstElementChild.setAttribute('aria-hidden', 'true');
+  bypassBtn.addEventListener('click', () => setSingleBypass(!singleBypassed, meta));
+  pedestalBypassBtn = bypassBtn;
+  utilBar.appendChild(bypassBtn);
+
   utilBar.appendChild(buildPresetBrowser(meta));
 
   // Segmented A | B + Copy A->B
@@ -1977,6 +2039,9 @@ document.addEventListener('keydown', (e) => {
     stepSinglePreset(meta, -1);
   } else if (e.key === ']') {
     stepSinglePreset(meta, 1);
+  } else if ((e.key === 'b' || e.key === 'B') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    setSingleBypass(!singleBypassed, meta);
   }
 });
 
@@ -1994,6 +2059,7 @@ const telemetry = createWebTelemetry({
       stem: engine.currentStem,
       bpm: getCurrentBpm(),
       modeSingle,
+      bypassed: modeSingle ? singleBypassed : rackBypassed,
       playing: engine.playing,
       selectedToy: meta?.slug ?? null,
       selectedToyName: meta?.name ?? null,
@@ -2191,6 +2257,12 @@ btnAddSlot.addEventListener('click', () => {
   telemetry.step(`Added rack slot: ${meta?.name || id}`);
 });
 
+if (btnRackBypass) {
+  btnRackBypass.addEventListener('click', () => {
+    setRackBypass(!rackBypassed);
+  });
+}
+
 btnClearRack.addEventListener('click', () => {
   expandedRackSlot = -1;
   engine.send({ type: 'rackClear' });
@@ -2350,7 +2422,7 @@ engine.onMeters = (data) => {
       else if (meta.slug === 'phasequeen') pedestalWidgetsByIdx.get(1)?.setMod?.((modVal - 0.5) * 0.28);
       else if (meta.slug === 'panbox') pedestalWidgetsByIdx.get(0)?.setMod?.((modVal - 0.5) * 0.35);
       else if (meta.slug === 'klangq') pedestalWidgetsByIdx.get(7)?.setMod?.(modVal * 0.35);
-      if (pedestalJewel && meta.slug === 'glowtube') {
+      if (!singleBypassed && pedestalJewel && meta.slug === 'glowtube') {
         pedestalJewel.setLit(Math.max(0.35, 1 - Math.min(0.6, modVal * 0.6)));
       }
     }
@@ -2366,6 +2438,8 @@ engine.onEngineReady = () => {
   engine.send({ type: 'rackSetState', json: JSON.stringify(rackState), silent: true });
   engine.send({ type: 'singleSelect', toyId: selectedToyId });
   singleParams.forEach((v, i) => engine.send({ type: 'singleParam', paramIdx: i, val: v }));
+  engine.send({ type: 'singleBypass', bypassed: singleBypassed });
+  engine.send({ type: 'rackBypass', bypassed: rackBypassed });
   engine.send({ type: 'mode', single: modeSingle });
 };
 
@@ -2405,6 +2479,8 @@ Object.defineProperty(window, '__toysDebug', {
     sampleRate: engine.ctx?.sampleRate ?? null,
     playing: engine.playing,
     modeSingle,
+    singleBypassed,
+    rackBypassed,
     selectedToyId,
     gpuCrtActive: Boolean(visualizer.isGpuAccelerated?.()),
     gpuStats: visualizer.getGpuStats ? visualizer.getGpuStats() : null,

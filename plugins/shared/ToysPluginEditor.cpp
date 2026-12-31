@@ -77,6 +77,25 @@ ToysPluginEditor::ToysPluginEditor(ToysPluginProcessor& proc)
     };
     addAndMakeVisible(copyAbBtn_);
 
+    bypassBtn_.getProperties().set("switchStyle", "pushbutton");
+    bypassBtn_.getProperties().set("switchColour", static_cast<juce::int64>(0xFFE5A93Bu));
+    bypassBtn_.setClickingTogglesState(true);
+    bypassBtn_.setTooltip("Bypass this plugin (smooth 5 ms crossfade)");
+    bypassBtn_.onClick = [this] {
+        const bool bp = bypassBtn_.getToggleState();
+        bypassBtn_.setButtonText(bp ? "BYPD" : "BYPASS");
+        lastBypassed_ = bp;
+        updateHint(bp ? "PLUGIN BYPASSED (DRY SIGNAL)" : "PLUGIN ACTIVE");
+        repaint(headerRect_);
+    };
+    addAndMakeVisible(bypassBtn_);
+    if (processor_.getApvts().getParameter("host_bypass") != nullptr) {
+        bypassAtt_ = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(
+            processor_.getApvts(), "host_bypass", bypassBtn_);
+        lastBypassed_ = bypassBtn_.getToggleState();
+        bypassBtn_.setButtonText(lastBypassed_ ? "BYPD" : "BYPASS");
+    }
+
     reportBtn_.setTooltip("Report a bug or copy setup diagnostics");
     reportBtn_.onClick = [this] { openReportOverlay(); };
     addAndMakeVisible(reportBtn_);
@@ -409,10 +428,20 @@ void ToysPluginEditor::timerCallback() {
 
     viz_->setMeters(latestMeters_);
 
-    // Subtle jewel intensity pulse on output signal
-    const float outEnv = juce::jmax(latestMeters_.outRmsL, latestMeters_.outRmsR);
-    if (outEnv > 0.02f || latestMeters_.gainReductionDb > 0.2f) {
-        repaint(headerRect_.getX(), headerRect_.getY(), 260, headerRect_.getHeight());
+    const bool isBypassed = processor_.getBypassParameter() != nullptr
+                            && processor_.getBypassParameter()->getValue() >= 0.5f;
+    if (isBypassed != lastBypassed_) {
+        lastBypassed_ = isBypassed;
+        bypassBtn_.setButtonText(isBypassed ? "BYPD" : "BYPASS");
+        repaint(headerRect_);
+    }
+
+    // Subtle jewel intensity pulse on output signal (only when active)
+    if (!isBypassed) {
+        const float outEnv = juce::jmax(latestMeters_.outRmsL, latestMeters_.outRmsR);
+        if (outEnv > 0.02f || latestMeters_.gainReductionDb > 0.2f) {
+            repaint(headerRect_.getX(), headerRect_.getY(), 260, headerRect_.getHeight());
+        }
     }
 }
 
@@ -431,9 +460,11 @@ void ToysPluginEditor::paint(juce::Graphics& g) {
     ToysLookAndFeel::drawRackScrew(g, {fb.getRight() - 12.0f, fb.getBottom() - 12.0f}, 4.5f, -0.25f);
 
     // Zone 1: Jewel Pilot Lamp + Title + Lineage + Engraved Model Plaque
+    const bool isBypassed = processor_.getBypassParameter() != nullptr
+                            && processor_.getBypassParameter()->getValue() >= 0.5f;
     const float outGlow = juce::jlimit(0.65f, 1.25f, 0.65f + juce::jmax(latestMeters_.outRmsL, latestMeters_.outRmsR) * 1.4f);
     ToysLookAndFeel::drawJewelLamp(g, {28.0f, static_cast<float>(headerRect_.getCentreY() - 9), 18.0f, 18.0f},
-                                   accent, true, outGlow);
+                                   accent, !isBypassed, isBypassed ? 0.0f : outGlow);
 
     const int titleSpace = juce::jmax(100, (prevPresetBtn_.getX() - 8) - 54);
     const bool showPlaque = titleSpace >= 205;
@@ -564,8 +595,10 @@ void ToysPluginEditor::resized() {
     headerRect_ = b.removeFromTop(48);
     {
         auto hr = headerRect_;
-        auto right = hr.removeFromRight(juce::jmin(578, juce::jmax(360, hr.getWidth() - 230)));
+        auto right = hr.removeFromRight(juce::jmin(638, juce::jmax(380, hr.getWidth() - 230)));
         reportBtn_.setBounds(right.removeFromRight(52).reduced(1, 10));
+        right.removeFromRight(6);
+        bypassBtn_.setBounds(right.removeFromRight(54).reduced(1, 10));
         right.removeFromRight(6);
         copyAbBtn_.setBounds(right.removeFromRight(38).reduced(1, 10));
         right.removeFromRight(3);
