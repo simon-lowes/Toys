@@ -770,6 +770,108 @@ async function run() {
       await page.locator('#hw-param-ctx-menu [role="menuitem"]', { hasText: /Unlock All/i }).first().click();
     }
 
+    // Build 25: 22-pedal unclipped sidebar visibility + zero jitter + real-world loop playback
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(100);
+    const sbCheck = await page.evaluate(() => {
+      const side = document.getElementById('catalog-sidebar');
+      if (!side) return { total: 0, inSide: 0, inVp: 0, overflowY: 0 };
+      const sr = side.getBoundingClientRect();
+      const btns = [...side.querySelectorAll('.toy-pick-btn')];
+      let inSide = 0;
+      let inVp = 0;
+      for (const b of btns) {
+        const r = b.getBoundingClientRect();
+        if (r.top >= sr.top - 1 && r.bottom <= sr.bottom + 1) inSide += 1;
+        if (r.top >= 0 && r.bottom <= window.innerHeight + 1) inVp += 1;
+      }
+      return { total: btns.length, inSide, inVp, scrollDiff: side.scrollHeight - side.clientHeight };
+    });
+    if (sbCheck.total === 22 && sbCheck.inSide === 22 && sbCheck.scrollDiff <= 2) {
+      pass(`All 22 standalone Toy pedals visible simultaneously in #catalog-sidebar (${sbCheck.inSide}/22, scrollDiff=${sbCheck.scrollDiff}px)`);
+    } else {
+      fail(`Sidebar clipping detected: ${JSON.stringify(sbCheck)}`);
+    }
+
+    // Zero-jitter check on EchoKid Jr. (previous row-wrap culprit) & AlterKid (previous #scope-readout jump culprit)
+    for (const checkSlug of ['echokidjr', 'alterkid']) {
+      await page.evaluate((s) => document.getElementById(`pick-toy-${s}`)?.click(), checkSlug);
+      await page.waitForTimeout(80);
+      const jit = await page.evaluate(async () => {
+        const fp = document.getElementById('pedestal-faceplate');
+        const sr = document.getElementById('scope-readout');
+        const tb = document.querySelector('.transport-bar');
+        const rb = fp?.querySelector('.readout-bar');
+        const knobs = [...(fp?.querySelectorAll('.hw-knob') || [])];
+        const init = knobs.map((k) => {
+          const r = k.getBoundingClientRect();
+          return { x: r.x, y: r.y, w: r.width };
+        });
+        const srWidths = new Set();
+        const tbHeights = new Set();
+        const rbHeights = new Set();
+        const fpHeights = new Set();
+        let maxKnobShift = 0;
+        const sample = () => {
+          if (sr) srWidths.add(Math.round(sr.getBoundingClientRect().width));
+          if (tb) tbHeights.add(Math.round(tb.getBoundingClientRect().height));
+          if (rb) rbHeights.add(Math.round(rb.getBoundingClientRect().height));
+          if (fp) fpHeights.add(Math.round(fp.getBoundingClientRect().height));
+          knobs.forEach((k, i) => {
+            const r = k.getBoundingClientRect();
+            maxKnobShift = Math.max(
+              maxKnobShift,
+              Math.abs(r.x - init[i].x),
+              Math.abs(r.y - init[i].y),
+              Math.abs(r.width - init[i].w)
+            );
+          });
+        };
+        sample();
+        for (const k of knobs) {
+          const d = k.querySelector('.hw-knob-dial');
+          if (!d) continue;
+          d.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }));
+          d.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+          sample();
+          d.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+          sample();
+        }
+        await new Promise((r) => setTimeout(r, 120));
+        sample();
+        return {
+          srW: [...srWidths],
+          tbH: [...tbHeights],
+          rbH: [...rbHeights],
+          fpH: [...fpHeights],
+          maxKnobShift: Number(maxKnobShift.toFixed(2)),
+        };
+      });
+      if (jit.srW.length === 1 && jit.tbH.length === 1 && jit.rbH.length === 1 && jit.fpH.length === 1 && jit.maxKnobShift <= 0.5) {
+        pass(`Zero layout/knob/readout jitter verified on ${checkSlug} (${JSON.stringify(jit)})`);
+      } else {
+        fail(`Jitter regression on ${checkSlug}: ${JSON.stringify(jit)}`);
+      }
+    }
+
+    // Verify Western / World / Tuned Percussion Lyria loops load & output live audio
+    for (const loopId of ['drums', 'djembe', 'marimba', 'kalimba']) {
+      await page.selectOption('#source-select', loopId);
+      await page.waitForTimeout(550);
+      const loopStats = await sampleTelemetry(page, 800, 100, baselineTransforms);
+      const st = loopStats.lastDebug?.statusText || '';
+      if (
+        st.includes(loopId) &&
+        loopStats.maxInPeak > 0.03 &&
+        loopStats.maxOutPeak > 0.03 &&
+        loopStats.maxDestPeak > 0.03
+      ) {
+        pass(`Studio loop '${loopId}' active (outPeak=${loopStats.maxOutPeak.toFixed(4)}, destPeak=${loopStats.maxDestPeak.toFixed(4)})`);
+      } else {
+        fail(`Studio loop '${loopId}' failed: status="${st}", inPeak=${loopStats.maxInPeak.toFixed(4)}, outPeak=${loopStats.maxOutPeak.toFixed(4)}, destPeak=${loopStats.maxDestPeak.toFixed(4)}`);
+      }
+    }
+
     // Final error check
     const finalStatus = await readStatus(page);
     if (finalStatus.isError && /Wasm error/i.test(finalStatus.text)) {

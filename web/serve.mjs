@@ -20,6 +20,10 @@ const MIME = {
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
   '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
   '.ico': 'image/x-icon'
 };
 

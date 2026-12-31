@@ -756,6 +756,7 @@ function ensureStyles() {
   align-items: center;
   gap: 3px;
   min-width: 48px;
+  contain: layout style;
   user-select: none;
   -webkit-user-select: none;
   color: var(--hw-ink);
@@ -868,8 +869,12 @@ html[data-hw3d-chickenhead="1"] .hw-style-chickenhead :is(.hw-knob-rotor, .hw-kn
   font-weight: 500;
   line-height: 1.15;
   min-height: 20px;
-  min-width: 42px;
-  padding: 2px 5px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 2px 4px;
   text-align: center;
   white-space: nowrap;
   cursor: text;
@@ -890,12 +895,15 @@ html[data-hw3d-chickenhead="1"] .hw-style-chickenhead :is(.hw-knob-rotor, .hw-kn
 .hw-knob.is-compact .hw-knob-readout {
   font-size: 9px;
   min-height: 16px;
-  min-width: 36px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: 1px 3px;
 }
 
 .hw-knob-input {
-  width: 68px;
+  width: 100%;
+  max-width: 100%;
   min-height: 20px;
   padding: 1px 4px;
   border-radius: 3px;
@@ -1890,6 +1898,11 @@ export function createRotaryKnob(spec, value, opts = {}) {
   el.dataset.param = spec?.id || '';
   el.dataset.bipolar = bipolar ? 'true' : 'false';
   el.style.setProperty('--hw-knob-accent', accent);
+  const slotW = compact ? Math.max(size + 12, 52) : Math.max(size + 20, isChoiceSpec(spec) ? 86 : 74);
+  el.style.width = `${slotW}px`;
+  el.style.minWidth = `${slotW}px`;
+  el.style.maxWidth = `${slotW}px`;
+  el.style.flex = `0 0 ${slotW}px`;
 
   const labelEl = document.createElement('span');
   labelEl.className = 'hw-knob-label';
@@ -2155,6 +2168,7 @@ export function createRotaryKnob(spec, value, opts = {}) {
     dial.setAttribute('aria-valuenow', String(currentVal));
     dial.setAttribute('aria-valuetext', formatted);
     readoutBtn.textContent = formatted;
+    readoutBtn.title = formatted;
   }
 
   function applyValue(nextVal, notify = true, commit = false) {

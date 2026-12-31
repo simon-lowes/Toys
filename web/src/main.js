@@ -338,7 +338,9 @@ function updateReadout(targetEl, spec, val, extraHint) {
   if (!targetEl || !spec) return;
   const formatted = formatParamValue(spec, val);
   const hint = extraHint || (spec.xmod ? 'X-MOD Upgrade control' : 'Analog circuit parameter');
-  targetEl.textContent = `${spec.name.toUpperCase()} · ${formatted} — ${hint}`;
+  const text = `${spec.name.toUpperCase()} · ${formatted} — ${hint}`;
+  targetEl.textContent = text;
+  targetEl.title = text;
 }
 
 function getCurrentBpm() {
@@ -938,12 +940,13 @@ function paintRackMiniScope(canvas, meta, slotParams, level = 0, bypassed = fals
   } else if (/plate|nebula/.test(slug)) {
     // Reverb decay envelope
     const decay = 0.35 + a1 * 0.62;
+    const ampScale = 0.84 + Math.min(0.16, lv * 0.16);
     for (let i = 0; i <= 44; i += 1) {
       const t = i / 44;
       const env = Math.exp(-t * (4.2 - decay * 2.9));
-      const rip = 0.82 + 0.18 * Math.sin(t * 28 + lv * 8);
+      const rip = 0.82 + 0.18 * Math.sin(t * 28);
       const px = padX + t * pw;
-      const py = padY + ph * (1 - env * rip * 0.9);
+      const py = padY + ph * (1 - env * rip * 0.9 * ampScale);
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
@@ -951,13 +954,14 @@ function paintRackMiniScope(canvas, meta, slotParams, level = 0, bypassed = fals
     // Filter / EQ / Modulation response curve
     const freq = 0.15 + a1 * 0.72;
     const q = 0.12 + a2 * 0.14;
+    const ampScale = 0.88 + Math.min(0.16, lv * 0.14);
     for (let i = 0; i <= 44; i += 1) {
       const t = i / 44;
       const d = (t - freq) / q;
-      const bump = Math.exp(-d * d) * (0.55 + a0 * 0.45);
-      const wob = 0.08 * Math.sin(t * 14 + lv * 10);
+      const bump = Math.exp(-d * d) * (0.55 + a0 * 0.45) * ampScale;
+      const wob = 0.06 * Math.sin(t * 14);
       const px = padX + t * pw;
-      const py = padY + ph * (0.76 - bump * 0.72 - wob);
+      const py = padY + ph * (0.76 - bump * 0.68 - wob);
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
@@ -1367,8 +1371,8 @@ function renderCatalogSidebar() {
   catalogSidebar.replaceChildren();
   const head = el('div', 'sidebar-head');
   head.append(
-    el('h2', 'sidebar-title', '22 Processors'),
-    el('p', 'sidebar-sub', '(+ ToyBox Rack in tab above)'),
+    el('h2', 'sidebar-title', '22 Individual Processors'),
+    el('p', 'sidebar-sub', '01–22 standalone pedals (+ ToyBox Rack)'),
   );
   catalogSidebar.appendChild(head);
 
@@ -1379,21 +1383,27 @@ function renderCatalogSidebar() {
     groups.get(m.category).push(m);
   }
 
+  let indexNum = 0;
   for (const [catName, toys] of groups.entries()) {
-    catalogSidebar.appendChild(el('h3', 'cat-group-title', catName));
+    catalogSidebar.appendChild(el('h3', 'cat-group-title', `${catName} (${toys.length})`));
+    const grid = el('div', 'cat-group-grid');
     for (const m of toys) {
+      indexNum += 1;
       const btn = el('button', 'toy-pick-btn');
       btn.type = 'button';
       btn.id = `pick-toy-${m.slug}`;
+      btn.title = `${String(indexNum).padStart(2, '0')} · ${m.name} — ${m.lineage}`;
       btn.setAttribute('aria-pressed', String(m.id === selectedToyId));
       btn.style.setProperty('--pick-accent', m.accent);
 
+      const numBadge = el('span', 'toy-pick-num', String(indexNum).padStart(2, '0'));
       const textWrap = el('span', 'toy-pick-text');
       textWrap.append(el('span', 'toy-pick-name', m.name), el('span', 'toy-pick-sub', m.lineage));
-      btn.append(textWrap, el('span', 'toy-dot'));
+      btn.append(numBadge, textWrap, el('span', 'toy-dot'));
       btn.addEventListener('click', () => selectSingleToy(m.id));
-      catalogSidebar.appendChild(btn);
+      grid.appendChild(btn);
     }
+    catalogSidebar.appendChild(grid);
   }
 }
 
@@ -2034,6 +2044,13 @@ modeSingleBtn.addEventListener('click', () => {
   const meta = catalog.find((m) => m.id === selectedToyId);
   telemetry.step(`Switched to Single Toy Pedestal${meta ? `: ${meta.name}` : ''}`);
 });
+const btnBrowseAllToys = document.getElementById('btn-browse-all-toys');
+if (btnBrowseAllToys) {
+  btnBrowseAllToys.addEventListener('click', () => {
+    setMode(true);
+    telemetry.step('Clicked Browse All 22 Pedals');
+  });
+}
 
 btnPlay.addEventListener('click', async () => {
   try {

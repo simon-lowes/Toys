@@ -1,4 +1,4 @@
-import initToysWasm from './wasm/toys_dsp.js?v=1.0.0-b24';
+import initToysWasm from './wasm/toys_dsp.js?v=1.0.0-b25';
 
 class ToysWorkletProcessor extends AudioWorkletProcessor {
   constructor(options) {
@@ -202,8 +202,8 @@ class ToysWorkletProcessor extends AudioWorkletProcessor {
     outL.set(heapF32.subarray(idxL, idxL + n));
     if (outR !== outL) outR.set(heapF32.subarray(idxR, idxR + n));
 
-    // Emit meter telemetry ~30 fps
-    if (++this.meterCounter >= 12) {
+    // Emit meter telemetry ~62.5 fps at 48 kHz
+    if (++this.meterCounter >= 6) {
       this.meterCounter = 0;
       this.wasm._toys_get_meters(this.modeSingle ? 1 : 0, this.meterPtr);
       heapF32 = this.wasm.HEAPF32;

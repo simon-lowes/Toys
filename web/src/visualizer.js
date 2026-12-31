@@ -281,6 +281,11 @@ export class StudioVisualizer {
     this.accent = '#d48c38';
     this.meters = new Float32Array(52);
     this.meters[9] = 1.0; // default correlation
+    this.smoothMeters = new Float32Array(52);
+    this.smoothMeters[9] = 1.0;
+    this._snapMeters = true;
+    this._lastReadoutUpdateMs = 0;
+    this._lastReadoutText = '';
     this.onSlotLevels = null;
 
     // Wave 2 context
@@ -522,9 +527,19 @@ export class StudioVisualizer {
   }
 
   setContext(ctxObj = {}) {
-    if (ctxObj.mode) this.mode = ctxObj.mode;
+    if (ctxObj.mode && ctxObj.mode !== this.mode) {
+      this.mode = ctxObj.mode;
+      this._snapMeters = true;
+    } else if (ctxObj.mode) {
+      this.mode = ctxObj.mode;
+    }
     if ('toyMeta' in ctxObj) {
+      const prevSlug = this.toyMeta?.slug;
       this.toyMeta = ctxObj.toyMeta || null;
+      if (this.toyMeta?.slug !== prevSlug) {
+        this._snapMeters = true;
+        this._lastReadoutUpdateMs = 0;
+      }
       if (this.toyMeta && this.toyMeta.accent) this.accent = this.toyMeta.accent;
     }
     if (Array.isArray(ctxObj.params)) {
@@ -555,7 +570,10 @@ export class StudioVisualizer {
   updateMeters(arr) {
     if (!arr || arr.length < 52) return;
     this.meters.set(arr);
-    if (this.onSlotLevels) this.onSlotLevels(arr.subarray(44, 52));
+    if (this._snapMeters) {
+      this.smoothMeters.set(arr);
+    }
+    if (this.onSlotLevels) this.onSlotLevels(this.smoothMeters.subarray(44, 52));
     this._lastMeterTs = typeof performance !== 'undefined' ? performance.now() : Date.now();
     this._wake();
   }
@@ -670,13 +688,34 @@ export class StudioVisualizer {
     const modMoving = Math.abs(mod - this._lastModSeen) > 1e-4;
     this._lastModSeen = mod;
 
+    // Frame-rate-independent smoothing for correlation, mod phases, pitch Hz, vizCurve[32], and slotLevels[8]
+    const aMod = this._snapMeters ? 1 : (1 - Math.exp(-dt * 26));
+    const aCorr = this._snapMeters ? 1 : (1 - Math.exp(-dt * 18));
+    this.smoothMeters[9] += (this.meters[9] - this.smoothMeters[9]) * aCorr;
+    this.smoothMeters[10] += (this.meters[10] - this.smoothMeters[10]) * aMod;
+    const targetHz = this.meters[11] || 0;
+    const curHz = this.smoothMeters[11] || 0;
+    if (this._snapMeters || (curHz <= 20 && targetHz > 20) || targetHz <= 20) {
+      this.smoothMeters[11] = targetHz;
+    } else {
+      this.smoothMeters[11] = curHz + (targetHz - curHz) * (1 - Math.exp(-dt * 20));
+    }
+    let smoothDiff = 0;
+    for (let i = 12; i < 52; i += 1) {
+      const target = this.meters[i] || 0;
+      const next = this.smoothMeters[i] + (target - this.smoothMeters[i]) * aMod;
+      smoothDiff = Math.max(smoothDiff, Math.abs(next - this.smoothMeters[i]));
+      this.smoothMeters[i] = next;
+    }
+    this._snapMeters = false;
+
     const slug = this._slug();
     const isFrozen = (slug === 'timewarp93' && this._getP(9) >= 0.5)
       || (slug === 'pockettap' && this._getP(4) >= 0.5)
       || (slug === 'ultraplate' && this._getP(13) >= 0.5)
       || (slug === 'nebulablender' && this._getP(5) >= 0.5);
 
-    const activeAudio = audioLive || maxRaw > SILENCE_LIN || maxSmoothed > SILENCE_LIN || this._smoothGr > 0.05 || modMoving || isFrozen;
+    const activeAudio = audioLive || maxRaw > SILENCE_LIN || maxSmoothed > SILENCE_LIN || this._smoothGr > 0.05 || modMoving || smoothDiff > 0.002 || isFrozen;
     if (activeAudio && !this._reducedMotion) {
       this._animPhase = (this._animPhase + dt) % 1000;
     }
@@ -916,20 +955,31 @@ export class StudioVisualizer {
   _updateReadoutEl(slug) {
     if (!this.readoutEl) return;
     if (this._crosshair && this._drag) {
-      this.readoutEl.textContent = this._crosshair;
+      if (this._crosshair !== this._lastReadoutText) {
+        this._lastReadoutText = this._crosshair;
+        this.readoutEl.textContent = this._crosshair;
+      }
       return;
     }
-    const corr = this.meters[9];
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (this._lastReadoutUpdateMs > 0 && now - this._lastReadoutUpdateMs < 80) return;
+    this._lastReadoutUpdateMs = now;
+    const corr = this.smoothMeters[9];
     const corrTxt = (corr >= 0 ? '+' : '') + corr.toFixed(2);
     const gr = this._smoothGr;
-    if (slug === 'alterkid' && this.meters[11] > 20) {
-      this.readoutEl.textContent = `IN ${hzToNoteLabel(this.meters[11])} | ${Math.round(this.meters[11])} Hz | GR ${gr.toFixed(1)} dB`;
+    let txt;
+    if (slug === 'alterkid' && this.smoothMeters[11] > 20) {
+      txt = `IN ${hzToNoteLabel(this.smoothMeters[11])} | ${Math.round(this.smoothMeters[11])} Hz | GR ${gr.toFixed(1)} dB`;
     } else if (slug === 'klangq') {
-      this.readoutEl.textContent = `MID ${KLANGQ_MID_LABELS[clamp(Math.round(this._getP(2)), 0, 5)]} | SILK GR ${gr.toFixed(1)} dB`;
+      txt = `MID ${KLANGQ_MID_LABELS[clamp(Math.round(this._getP(2)), 0, 5)]} | SILK GR ${gr.toFixed(1)} dB`;
     } else if (slug === 'toyboxrack') {
-      this.readoutEl.textContent = `MACRO ${Math.round(this._getP(9) * 100)}% | RECYCLE ${Math.round(this._getP(5) * 100)}% | CORR ${corrTxt}`;
+      txt = `MACRO ${Math.round(this._getP(9) * 100)}% | RECYCLE ${Math.round(this._getP(5) * 100)}% | CORR ${corrTxt}`;
     } else {
-      this.readoutEl.textContent = `CORR ${corrTxt} | GR ${gr.toFixed(1)} dB`;
+      txt = `CORR ${corrTxt} | GR ${gr.toFixed(1)} dB`;
+    }
+    if (txt !== this._lastReadoutText) {
+      this._lastReadoutText = txt;
+      this.readoutEl.textContent = txt;
     }
   }
 
@@ -1383,7 +1433,7 @@ export class StudioVisualizer {
     const pdSync = this._getP(10) >= 0.5;
     const pdDiv = clamp(Math.round(this._getP(11)), 0, PRE_DIVISIONS.length - 1);
     const effPdMs = this._preDelayMs(pdDiv);
-    const orbitPhase = this.meters[10] || 0;
+    const orbitPhase = this.smoothMeters[10] || 0;
     const col = this._effectiveAccent('#3e9b8f');
     const colBright = mixHex('#5cc2b3', '#e8a348', clamp((evo + 1) * 0.5, 0, 1) * 0.35);
 
@@ -1434,7 +1484,7 @@ export class StudioVisualizer {
       const base = freeze ? 0.85 : evalNebulaEnvelope(u, shape);
       const rip = texture * 0.11 * Math.sin(u * 40 + this._animPhase * 4.2) * base;
       const vcIdx = Math.min(31, Math.floor(u * 31));
-      const live = this._smoothPeak[2] > SILENCE_LIN * 2 ? lerp(base, this.meters[12 + vcIdx], 0.35) : base;
+      const live = this._smoothPeak[2] > SILENCE_LIN * 2 ? lerp(base, this.smoothMeters[12 + vcIdx], 0.35) : base;
       const v = clamp(live + rip, 0, 1);
       c.lineTo(pL + u * pw, pB - v * (ph - 8));
     }
@@ -1675,7 +1725,7 @@ export class StudioVisualizer {
       c.fillStyle = 'rgba(242,238,230,0.5)';
       c.font = `600 8.5px ${FONT_MONO}`;
       c.textAlign = 'left';
-      c.fillText(`TRIODE SAG ${(this.meters[10] * 100).toFixed(0)}% · BIAS ${Math.round(bias * 100)}%`, pL, plot.y + 13);
+      c.fillText(`TRIODE SAG ${(this.smoothMeters[10] * 100).toFixed(0)}% · BIAS ${Math.round(bias * 100)}%`, pL, plot.y + 13);
     } else if (slug === 'pocketglow') {
       const heat = this._getP(0);
       const hotBias = this._getP(2) >= 0.5;
@@ -1712,7 +1762,7 @@ export class StudioVisualizer {
       c.fillStyle = 'rgba(242,238,230,0.45)';
       c.font = `500 8px ${FONT_MONO}`;
       c.textAlign = 'left';
-      c.fillText(`GATE ${Math.round((this.meters[11] || 1) * 100)}% · RATIO ${ratio.toFixed(1)}:1`, pL, pB + 14);
+      c.fillText(`GATE ${Math.round((this.smoothMeters[11] || 1) * 100)}% · RATIO ${ratio.toFixed(1)}:1`, pL, pB + 14);
     }
 
     // Background grid
@@ -1878,8 +1928,8 @@ export class StudioVisualizer {
     const windowMs = Math.max(1200, effTimeMs * 5.2);
     const tToX = (ms) => pL + clamp(ms / windowMs, 0, 1) * pw;
     const col = this._effectiveAccent('#7fa36e');
-    const wobPhase = this.meters[10] || 0;
-    const duckDepth = clamp(this.meters[11] || 0, 0, 1);
+    const wobPhase = this.smoothMeters[10] || 0;
+    const duckDepth = clamp(this.smoothMeters[11] || 0, 0, 1);
 
     // Beat grid lines
     const beatMs = 60000 / this.bpm;
@@ -2048,8 +2098,8 @@ export class StudioVisualizer {
     const multIdx = clamp(Math.round(this._getP(isFull ? 2 : 3)), 0, 3);
     const mult = 1 << multIdx;
     const fb = clamp(this._getP(isFull ? 4 : 1), 0, 1.08);
-    const freeze = this._getP(isFull ? 9 : 4) >= 0.5 || (this.meters[11] || 0) >= 0.5;
-    const vco = this.meters[10] || 0;
+    const freeze = this._getP(isFull ? 9 : 4) >= 0.5 || (this.smoothMeters[11] || 0) >= 0.5;
+    const vco = this.smoothMeters[10] || 0;
     const grit = isFull ? this._getP(12) : 0.25;
     const col = this._effectiveAccent('#4e8e9e');
 
@@ -2159,7 +2209,7 @@ export class StudioVisualizer {
     const rev = this._getP(4) >= 0.5;
     const cloud = clamp(Math.round(this._getP(9)), 0, 5);
     const scatter = clamp(this._getP(10), 0, 1);
-    const phaseA = this.meters[10] || 0;
+    const phaseA = this.smoothMeters[10] || 0;
     const col = this._effectiveAccent('#c99b3b');
 
     // Octave/5th pitch guide lines
@@ -2260,7 +2310,7 @@ export class StudioVisualizer {
     const scale = clamp(Math.round(this._getP(6)), 0, 2);
     const harmIdx = clamp(Math.round(this._getP(7)), 0, 3);
     const harmMix = clamp(this._getP(8), 0, 1);
-    const detHz = this.meters[11] || 0;
+    const detHz = this.smoothMeters[11] || 0;
     const col = this._effectiveAccent('#cf6a4e');
 
     // Spectral formant silhouette from vizCurve[32]
@@ -2268,7 +2318,7 @@ export class StudioVisualizer {
     c.moveTo(pL, pB);
     for (let i = 0; i < 32; i++) {
       const gx = pL + (i / 31) * pw;
-      const gy = pB - clamp(this.meters[12 + i], 0, 1) * ph * 0.72;
+      const gy = pB - clamp(this.smoothMeters[12 + i], 0, 1) * ph * 0.72;
       c.lineTo(gx, gy);
     }
     c.lineTo(pR, pB);
@@ -2389,7 +2439,7 @@ export class StudioVisualizer {
     const xIdx = isFull ? 4 : 2; // detune / bassfocus
     const xVal = clamp(this._getP(xIdx), 0, 1);
     const monoSafe = isFull ? this._getP(5) : 0.7;
-    const corr = clamp(this.meters[9], -1, 1);
+    const corr = clamp(this.smoothMeters[9], -1, 1);
     const col = this._effectiveAccent('#4c86a8');
 
     // Semicircular stereo spread halo
@@ -2490,7 +2540,7 @@ export class StudioVisualizer {
     const pw = Math.max(60, pR - pL);
     const ph = Math.max(40, pB - pT);
     const col = this._effectiveAccent('#c67b35');
-    const mod = clamp(this.meters[10] || 0.5, 0, 1);
+    const mod = clamp(this.smoothMeters[10] || 0.5, 0, 1);
 
     // Log grid
     c.strokeStyle = 'rgba(242,238,230,0.06)';
@@ -2672,7 +2722,7 @@ export class StudioVisualizer {
     const centerHz = clamp(this._getP(1), 80, 4500);
     const res = clamp(this._getP(2), -0.95, 0.95);
     const barber = clamp(Math.round(this._getP(11)), 0, 2);
-    const phMod = this.meters[10] || 0;
+    const phMod = this.smoothMeters[10] || 0;
     const col = this._effectiveAccent('#a8584d');
 
     c.strokeStyle = 'rgba(242,238,230,0.14)';
@@ -2732,7 +2782,7 @@ export class StudioVisualizer {
     const offset = clamp(this._getP(0), -1, 1);
     const width = clamp(this._getP(1), 0, 1);
     const haas = clamp(this._getP(9), 0, 1);
-    const pan = clamp(this.meters[10] || 0.5, 0, 1);
+    const pan = clamp(this.smoothMeters[10] || 0.5, 0, 1);
     const col = this._effectiveAccent('#6b8fa3');
 
     // Radar arc
@@ -2815,7 +2865,7 @@ export class StudioVisualizer {
     const shape = clamp(Math.round(this._getP(6)), 0, 3);
     const pat = clamp(Math.round(this._getP(7)), 0, 7);
     const harm = clamp(this._getP(11), 0, 1);
-    const liveGain = clamp(this.meters[10] || 1, 0, 1);
+    const liveGain = clamp(this.smoothMeters[10] || 1, 0, 1);
     const col = this._effectiveAccent('#9c8444');
 
     const evalWave = (t) => {
@@ -3164,7 +3214,7 @@ export class StudioVisualizer {
 
       for (let s = 0; s < 8; s++) {
         const bx = sx0 + s * (bw + 4);
-        const lv = clamp(this.meters[44 + s] || 0, 0, 1);
+        const lv = clamp(this.smoothMeters[44 + s] || 0, 0, 1);
         c.fillStyle = 'rgba(0,0,0,0.5)';
         c.fillRect(bx, pT, bw, ph);
         c.strokeStyle = 'rgba(242,238,230,0.12)';
@@ -3194,7 +3244,7 @@ export class StudioVisualizer {
     const col = this._effectiveAccent();
     c.beginPath();
     for (let i = 0; i < 32; i++) {
-      const v = clamp(this.meters[12 + i], 0, 1);
+      const v = clamp(this.smoothMeters[12 + i], 0, 1);
       const x = plot.x + (i / 31) * plot.w;
       const y = plot.y + plot.h - v * plot.h;
       if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);

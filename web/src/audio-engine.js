@@ -1,13 +1,43 @@
-const ASSET_VER = 'v=1.0.0-b24';
-import initToysWasm from './wasm/toys_dsp.js?v=1.0.0-b24';
+const ASSET_VER = 'v=1.0.0-b25';
+import initToysWasm from './wasm/toys_dsp.js?v=1.0.0-b25';
+
+export const STUDIO_LOOPS = [
+  // Western Drums & Percussion
+  { id: 'drums', label: 'Live Studio Drum Kit', group: 'Western Drums & Percussion', file: './assets/loops/drums.mp3', baseBpm: 120 },
+  { id: 'funk_break', label: '70s Funk Soul Breakbeat', group: 'Western Drums & Percussion', file: './assets/loops/funk_break.mp3', baseBpm: 120 },
+  { id: 'jazz_brushes', label: 'Brushed Jazz Kit', group: 'Western Drums & Percussion', file: './assets/loops/jazz_brushes.mp3', baseBpm: 120 },
+  { id: 'latin_conga', label: 'Afro-Cuban Conga & Bongo', group: 'Western Drums & Percussion', file: './assets/loops/latin_conga.mp3', baseBpm: 120 },
+  // World Percussion
+  { id: 'djembe', label: 'West African Djembe Ensemble', group: 'World Percussion', file: './assets/loops/djembe.mp3', baseBpm: 120 },
+  { id: 'samba', label: 'Brazilian Samba Batucada', group: 'World Percussion', file: './assets/loops/samba.mp3', baseBpm: 120 },
+  { id: 'darbuka', label: 'Middle Eastern Darbuka & Riq', group: 'World Percussion', file: './assets/loops/darbuka.mp3', baseBpm: 120 },
+  { id: 'tabla', label: 'Indian Tabla & Dholak', group: 'World Percussion', file: './assets/loops/tabla.mp3', baseBpm: 120 },
+  // Tuned Percussion
+  { id: 'marimba', label: 'Rosewood Concert Marimba', group: 'Tuned Percussion', file: './assets/loops/marimba.mp3', baseBpm: 120 },
+  { id: 'kalimba', label: 'African Kalimba / Mbira', group: 'Tuned Percussion', file: './assets/loops/kalimba.mp3', baseBpm: 120 },
+  { id: 'gamelan', label: 'Balinese Gamelan Metallophones', group: 'Tuned Percussion', file: './assets/loops/gamelan.mp3', baseBpm: 120 },
+  { id: 'handpan', label: 'Acoustic Steel Handpan', group: 'Tuned Percussion', file: './assets/loops/handpan.mp3', baseBpm: 120 },
+  { id: 'vibraphone', label: 'Jazz Vibraphone Chords', group: 'Tuned Percussion', file: './assets/loops/vibraphone.mp3', baseBpm: 120 },
+  // Western & World Instruments
+  { id: 'guitar', label: 'Fingerpicked Acoustic Guitar', group: 'Western & World Instruments', file: './assets/loops/guitar.mp3', baseBpm: 120 },
+  { id: 'flamenco', label: 'Spanish Flamenco Nylon Guitar', group: 'Western & World Instruments', file: './assets/loops/flamenco.mp3', baseBpm: 120 },
+  { id: 'epiano', label: 'Suitcase Rhodes & Upright Bass', group: 'Western & World Instruments', file: './assets/loops/epiano.mp3', baseBpm: 120 },
+  { id: 'upright_bass', label: 'Plucked Upright Double Bass', group: 'Western & World Instruments', file: './assets/loops/upright_bass.mp3', baseBpm: 120 },
+  { id: 'koto', label: 'Japanese Koto & Guzheng Zither', group: 'Western & World Instruments', file: './assets/loops/koto.mp3', baseBpm: 120 },
+  { id: 'acid', label: 'Analog 303 & Sub Bass Groove', group: 'Western & World Instruments', file: './assets/loops/acid.mp3', baseBpm: 120 },
+  { id: 'pad', label: 'Cinematic Chamber Strings & Brass', group: 'Western & World Instruments', file: './assets/loops/pad.mp3', baseBpm: 120 },
+  { id: 'vocal', label: 'Expressive Soul Vocal Phrase', group: 'Western & World Instruments', file: './assets/loops/vocal.mp3', baseBpm: 120 },
+];
+
+const STUDIO_LOOP_MAP = new Map(STUDIO_LOOPS.map((l) => [l.id, l]));
 
 function formatSampleRate(sr) {
   const khz = Number(sr) / 1000;
   return `${Number.isInteger(khz) ? khz : Number(khz.toFixed(1))} kHz`;
 }
 
-// Generates rich procedural studio stems, manages resilient 3-tier Web Audio engine
-// (AudioWorklet -> Blob Worklet -> ScriptProcessorNode Wasm fallback),
+// Loads studio-grade Western & world audio loops (with procedural fallback),
+// manages resilient 3-tier Web Audio engine (AudioWorklet -> Blob Worklet -> ScriptProcessorNode),
 // plus live mic, file upload, and offline WAV bounce.
 export class ToysAudioEngine {
   constructor() {
@@ -25,6 +55,10 @@ export class ToysAudioEngine {
     this._binLogEdges = null;
     this.micStream = null;
     this.uploadedBuffer = null;
+    this.loopRawBytes = new Map();
+    this.loopBuffers = new Map();
+    this.loopPromises = new Map();
+    this._startSeq = 0;
     this.playing = false;
     this.currentStem = 'drums';
     this.bpm = 120;
@@ -79,7 +113,7 @@ export class ToysAudioEngine {
 
   /**
    * Samples live pre/post-FX 64-bin log spectrum and 256-sample waveform into caller buffers.
-   * Zero allocations per call; returns { active, energy }.
+   * Zero allocations per call; uses rising zero-crossing trigger for a steady CRT scope trace.
    */
   sampleAudioVisuals(outBins64, inBins64, wave256) {
     const active = Boolean(this.playing && this.ctx && this.ctx.state === 'running' && this.outAnalyser);
@@ -110,12 +144,56 @@ export class ToysAudioEngine {
       sum += maxOut;
     }
 
+    // Rising-edge zero-crossing trigger inside [4..1020] stabilizes oscilloscope trace horizontally
     const srcW = this._waveScratch;
-    const stride = srcW.length / 256;
+    let trigIdx = 0;
+    for (let i = 4; i <= 1020; i += 1) {
+      if (srcW[i - 1] < 128 && srcW[i] >= 128 && srcW[i + 3] - srcW[i - 3] >= 3) {
+        trigIdx = i;
+        break;
+      }
+    }
     for (let i = 0; i < 256; i += 1) {
-      wave256[i] = srcW[Math.floor(i * stride)];
+      wave256[i] = srcW[trigIdx + i * 4];
     }
     return { active: true, energy: Math.min(1, sum / (64 * 165)) };
+  }
+
+  async prefetchLoopBytes(stem) {
+    const entry = STUDIO_LOOP_MAP.get(stem);
+    if (!entry || this.loopRawBytes.has(stem)) return this.loopRawBytes.get(stem) || null;
+    try {
+      const resp = await fetch(`${entry.file}?${ASSET_VER}`);
+      if (!resp.ok) return null;
+      const bytes = await resp.arrayBuffer();
+      this.loopRawBytes.set(stem, bytes);
+      return bytes;
+    } catch {
+      return null;
+    }
+  }
+
+  async loadLoopBuffer(stem) {
+    const entry = STUDIO_LOOP_MAP.get(stem);
+    if (!entry || !this.ctx) return null;
+    if (this.loopBuffers.has(stem)) return this.loopBuffers.get(stem);
+    if (this.loopPromises.has(stem)) return this.loopPromises.get(stem);
+
+    const p = (async () => {
+      try {
+        const raw = this.loopRawBytes.get(stem) || (await this.prefetchLoopBytes(stem));
+        if (!raw || raw.byteLength < 1024) return null;
+        const decoded = await this.ctx.decodeAudioData(raw.slice(0));
+        this.loopBuffers.set(stem, decoded);
+        return decoded;
+      } catch {
+        return null;
+      } finally {
+        this.loopPromises.delete(stem);
+      }
+    })();
+    this.loopPromises.set(stem, p);
+    return p;
   }
 
   async loadMetadata() {
@@ -124,6 +202,8 @@ export class ToysAudioEngine {
       const resp = await fetch(`./src/wasm/toys_dsp.wasm?${ASSET_VER}`);
       if (!resp.ok) throw new Error(`Failed to fetch toys_dsp.wasm (${resp.status})`);
       this.wasmBytes = await resp.arrayBuffer();
+      // Non-blocking prefetch of default studio loop so first Start Audio feels instant
+      this.prefetchLoopBytes('drums');
       // Main-thread instance used for catalog metadata, offline WAV bounce, and ScriptProcessor fallback
       this.mainWasm = await initToysWasm({ wasmBinary: this.wasmBytes.slice(0) });
       this.mainWasm._toys_init(48000, 512);
@@ -440,14 +520,21 @@ export class ToysAudioEngine {
 
   async start(stem) {
     this.currentStem = stem || this.currentStem;
+    const seq = ++this._startSeq;
     await this.ensureStarted();
+    if (seq !== this._startSeq) return;
     this.stopSourceOnly();
 
     const dest = this.getActiveNode();
     this.ensureAnalysers();
     if (this.currentStem === 'mic') {
       try {
-        this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (seq !== this._startSeq) {
+          for (const tr of stream.getTracks()) tr.stop();
+          return;
+        }
+        this.micStream = stream;
         this.sourceNode = this.ctx.createMediaStreamSource(this.micStream);
         this.sourceNode.connect(dest);
         if (this.inAnalyser) this.sourceNode.connect(this.inAnalyser);
@@ -457,25 +544,42 @@ export class ToysAudioEngine {
         }
         return;
       } catch (err) {
-        this.onStatus?.(`Mic unavailable (${err.message}); falling back to Drum Break`, true);
+        this.onStatus?.(`Mic unavailable (${err.message}); falling back to Live Studio Drum Kit`, true);
         this.currentStem = 'drums';
       }
     }
 
-    const buf = this.currentStem === 'file' && this.uploadedBuffer
-      ? this.uploadedBuffer
-      : this.renderStemBuffer(this.currentStem, this.ctx.sampleRate, this.bpm);
+    const loopEntry = STUDIO_LOOP_MAP.get(this.currentStem);
+    let buf = null;
+    let usedRealLoop = false;
+    if (this.currentStem === 'file' && this.uploadedBuffer) {
+      buf = this.uploadedBuffer;
+    } else if (loopEntry) {
+      if (!this.loopBuffers.has(this.currentStem) && !this.hasFatalError) {
+        this.onStatus?.(`Loading ${loopEntry.label}…`);
+      }
+      buf = await this.loadLoopBuffer(this.currentStem);
+      if (seq !== this._startSeq) return;
+      usedRealLoop = Boolean(buf);
+    }
+    if (!buf) {
+      buf = this.renderStemBuffer(this.currentStem, this.ctx.sampleRate, this.bpm);
+    }
 
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
+    if (usedRealLoop && loopEntry?.baseBpm) {
+      src.playbackRate.value = Math.max(0.25, Math.min(2.5, this.bpm / loopEntry.baseBpm));
+    }
     src.connect(dest);
     if (this.inAnalyser) src.connect(this.inAnalyser);
     src.start();
     this.sourceNode = src;
     this.playing = true;
     if (!this.hasFatalError) {
-      this.onStatus?.(`Playing ${this.currentStem} stem @ ${this.bpm} BPM (${this.engineTier})`);
+      const desc = loopEntry ? `${this.currentStem} (${loopEntry.label})` : this.currentStem;
+      this.onStatus?.(`Playing ${desc} @ ${this.bpm} BPM (${this.engineTier})`);
     }
   }
 
@@ -492,6 +596,7 @@ export class ToysAudioEngine {
   }
 
   stop() {
+    this._startSeq += 1;
     this.stopSourceOnly();
     this.playing = false;
     this.hasFatalError = false;
@@ -511,7 +616,16 @@ export class ToysAudioEngine {
     this.bpm = Math.max(40, Math.min(240, Number(bpm) || 120));
     this.send({ type: 'bpm', bpm: this.bpm });
     if (this.playing && this.currentStem !== 'mic' && this.currentStem !== 'file') {
-      this.start(this.currentStem);
+      const loopEntry = STUDIO_LOOP_MAP.get(this.currentStem);
+      if (this.sourceNode && this.loopBuffers.has(this.currentStem) && this.ctx && loopEntry?.baseBpm) {
+        const rate = Math.max(0.25, Math.min(2.5, this.bpm / loopEntry.baseBpm));
+        this.sourceNode.playbackRate.setTargetAtTime(rate, this.ctx.currentTime, 0.015);
+        if (!this.hasFatalError) {
+          this.onStatus?.(`Playing ${this.currentStem} (${loopEntry.label}) @ ${this.bpm} BPM (${this.engineTier})`);
+        }
+      } else {
+        this.start(this.currentStem);
+      }
     }
   }
 
@@ -642,11 +756,15 @@ export class ToysAudioEngine {
     const w = this.mainWasm;
     if (!w) return null;
     const sr = 48000;
-    const srcBuf = this.currentStem === 'file' && this.uploadedBuffer
+    const targetStem = this.currentStem === 'mic' ? 'drums' : this.currentStem;
+    const srcBuf = targetStem === 'file' && this.uploadedBuffer
       ? this.uploadedBuffer
-      : this.renderStemBuffer(this.currentStem === 'mic' ? 'drums' : this.currentStem, sr, this.bpm);
+      : (this.loopBuffers.get(targetStem) || this.renderStemBuffer(targetStem, sr, this.bpm));
 
-    const len = srcBuf.length;
+    const srcRate = srcBuf.sampleRate || sr;
+    const ratio = srcRate / sr;
+    const rawLen = srcBuf.length;
+    const len = ratio === 1 ? rawLen : Math.floor(rawLen / ratio);
     const tailLen = Math.floor(sr * 1.5);
     const total = len + tailLen;
     const inL = srcBuf.getChannelData(0);
@@ -673,8 +791,15 @@ export class ToysAudioEngine {
       const iL = ptrL >> 2;
       const iR = ptrR >> 2;
       for (let i = 0; i < n; i++) {
-        h[iL + i] = off + i < len ? inL[off + i] : 0;
-        h[iR + i] = off + i < len ? inR[off + i] : 0;
+        const dstIdx = off + i;
+        if (dstIdx < len) {
+          const srcIdx = ratio === 1 ? dstIdx : Math.min(rawLen - 1, Math.floor(dstIdx * ratio));
+          h[iL + i] = inL[srcIdx];
+          h[iR + i] = inR[srcIdx];
+        } else {
+          h[iL + i] = 0;
+          h[iR + i] = 0;
+        }
       }
       if (modeSingle) w._toys_single_process(ptrL, ptrR, n, this.bpm, -1);
       else w._toys_rack_process(ptrL, ptrR, n, this.bpm, -1);
